@@ -8,7 +8,11 @@
 
 ## 2026-11-29
 
-### 2026-11-29 17:45 | `feat`: 增强握拳/张掌/捏合静态几何先验并新增「握拳↔张掌×2」重置页面大小组合手势
+### 2026-11-29 17:51 | `fix`: 为剪刀手补充食/中指与无名/小指伸直差几何先验，消除张开手掌误判剪刀手
+- 在 [src/gesture_gcn/inference/recognizer.py](src/gesture_gcn/inference/recognizer.py) 中基于真实样本标定补充 `static_peace` 几何判定：必须满足食/中指伸直（`>= 1.45`）、无名/小指卷曲（`<= 1.25`）且两者差值 `>= 0.45`，否则将 `static_peace` 权重乘以 `0.06` 强抑制，彻底解决张开手掌被误识别为剪刀手的问题。
+- 在 [tests/test_inference_and_web.py](tests/test_inference_and_web.py) 中补充张开手掌压制剪刀手与真剪刀手放行的回归测试。
+
+### 2026-11-29 17:45 | `feat`: 增强握拳/张掌/捏合静态几何先验并新增「握拳↔张掌×2」重置页面大小组合手势 (`091aeb3`)
 - 在 [src/gesture_gcn/inference/recognizer.py](src/gesture_gcn/inference/recognizer.py) 中基于真实录手数据标定的最新 2 帧指尖/掌骨比例，新增 `static_ok_pinch`、`static_fist`、`static_open_palm` 静态几何先验：真捏合必须同时满足拇食指间距 `<= 0.38`、其余三指伸直 `>= 1.38` 且三指显著高于食指（`>= 0.18`），彻底消除握拳↔张掌快速切换时误判为「拇指食指捏合」的问题。
 - 在 [src/gesture_gcn/inference/events.py](src/gesture_gcn/inference/events.py) 中新增 `combo_fist_palm_x2` 组合手势状态机：3.2 秒内同一只手连续完成 2 次「握拳 ↔ 张开手掌」（兼容 `static_fist` 与 `dynamic_grab_close` 握合过渡态）即可触发 `combo_fist_palm_x2` 事件（带 1.5s 防连发冷却，且触发后自动截断旧窗口）。
 - 在 [configs/pc_control.yaml](configs/pc_control.yaml) 中默认将 `combo_fist_palm_x2` 绑定至 `zoom_reset`（macOS `Cmd+0` / Windows `Ctrl+0`），并在前端 [index.html](src/gesture_gcn/web/static/index.html) 补充中文名显示与 [tests/test_inference_and_web.py](tests/test_inference_and_web.py) 单元测试。

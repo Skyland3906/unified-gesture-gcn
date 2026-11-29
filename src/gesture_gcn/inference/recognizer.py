@@ -193,7 +193,12 @@ class GestureRecognizer:
         tail = min(2, t_len)
         tail_tips = tip_norms[-tail:].mean(dim=0)  # [index, middle, ring, pinky]
         r_idx = float(tail_tips[0].item())
-        r_three = float(tail_tips[1:].mean().item())
+        r_mid = float(tail_tips[1].item())
+        r_ring = float(tail_tips[2].item())
+        r_pinky = float(tail_tips[3].item())
+        r_three = (r_mid + r_ring + r_pinky) / 3.0
+        r_front2 = 0.5 * (r_idx + r_mid)
+        r_back2 = 0.5 * (r_ring + r_pinky)
         r_min4 = float(tail_tips.min().item())
         r_max4 = float(tail_tips.max().item())
         pinch_vec = raw_seq[:2, -tail:, 4] - raw_seq[:2, -tail:, 8]  # (2, tail)
@@ -203,6 +208,7 @@ class GestureRecognizer:
         is_ok_pinch_pose = pinch_dist <= 0.38 and r_three >= 1.38 and (r_three - r_idx) >= 0.18
         is_fist_pose = open_end <= 1.15 and r_max4 <= 1.32
         is_open_palm_pose = open_end >= 1.48 and r_min4 >= 1.25 and pinch_dist >= 0.40
+        is_peace_pose = r_front2 >= 1.45 and r_back2 <= 1.25 and (r_front2 - r_back2) >= 0.45
 
         # Check active return-stroke guard for this hand (clears quickly after a brief stationary pause)
         suppressed_opposite: str | None = None
@@ -264,8 +270,11 @@ class GestureRecognizer:
                 elif is_open_palm_pose:
                     weights[i] *= 1.35
             elif lbl == "static_peace":
-                if is_fist_pose:
-                    weights[i] *= 0.08
+                # Genuine peace requires index+middle extended AND ring+pinky curled
+                if not is_peace_pose:
+                    weights[i] *= 0.06
+                else:
+                    weights[i] *= 1.35
 
             # Return-stroke suppression: damp opposite direction immediately after a swipe/push/pull
             if suppressed_opposite is not None and lbl == suppressed_opposite:

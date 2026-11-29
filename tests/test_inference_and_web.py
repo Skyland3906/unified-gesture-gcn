@@ -358,11 +358,19 @@ def test_static_finger_prior_and_fist_palm_x2_combo() -> None:
     p_mid = rec._apply_kinematic_prior(seq_mid, uniform, 0.04)
     assert p_mid[2] < 0.08
 
-    # 3. Open palm: all 4 fingertips extended (r ~ 1.75), thumb wide apart -> must prefer open_palm over ok_pinch
+    # 3. Open palm: all 4 fingertips extended (r ~ 1.75), thumb wide apart -> must crush both ok_pinch and peace
     seq_palm = make_pose((0.36, 0.42), (0.50, 0.35), (0.50, 0.35))
     p_palm = rec._apply_kinematic_prior(seq_palm, uniform, 0.02)
     assert p_palm[1] > p_palm[2] * 8.0
     assert p_palm[1] > p_palm[0] * 8.0
+    assert p_palm[1] > p_palm[3] * 8.0
+
+    # 3b. True peace: index+middle extended (r ~ 1.85), ring+pinky curled (r ~ 0.75) -> must prefer peace over open_palm
+    seq_peace = make_pose((0.52, 0.56), (0.48, 0.33), (0.50, 0.55))
+    seq_peace[0, :, 12], seq_peace[1, :, 12] = 0.52, 0.32  # middle extended
+    p_peace = rec._apply_kinematic_prior(seq_peace, uniform, 0.02)
+    assert p_peace[3] > p_peace[1] * 8.0
+    assert p_peace[3] > p_peace[0] * 8.0
 
     # 4. True OK pinch: thumb+index close (pinch ~ 0.10), index lower (r=1.20), middle/ring/pinky extended (r=1.75)
     seq_ok = make_pose((0.50, 0.46), (0.52, 0.46), (0.50, 0.35))
