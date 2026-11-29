@@ -46,5 +46,14 @@ class SlidingWindowBuffer:
             frames = pad + frames
         return torch.stack(frames, dim=1)  # (3, T, N)
 
+    def truncate(self, keep_last: int = 3) -> None:
+        """Keep only the most recent `keep_last` frames to clear residue after a dynamic trigger."""
+        keep = max(0, int(keep_last))
+        if keep == 0:
+            self._frames.clear()
+            return
+        while len(self._frames) > keep:
+            self._frames.popleft()
+
     def clear(self) -> None:
         self._frames.clear()

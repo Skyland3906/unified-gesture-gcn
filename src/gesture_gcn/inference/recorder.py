@@ -175,9 +175,18 @@ class CustomGestureStore:
             )
 
         clips: list[tuple[torch.Tensor, int]] = []
+        target_t = data_cfg.seq_len
         for idx, label in enumerate(labels):
             for raw_list in self._clips_by_label[label]:
-                clips.append((torch.tensor(raw_list, dtype=torch.float32), idx))
+                seq = torch.tensor(raw_list, dtype=torch.float32)
+                if seq.shape[1] != target_t:
+                    seq = torch.nn.functional.interpolate(
+                        seq.unsqueeze(0),
+                        size=(target_t, seq.shape[2]),
+                        mode="bilinear",
+                        align_corners=False,
+                    ).squeeze(0)
+                clips.append((seq, idx))
 
         preprocessor = SkeletonPreprocessor(
             spec=spec,

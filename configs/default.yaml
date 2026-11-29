@@ -5,7 +5,7 @@ device: "auto" # "auto" | "cpu" | "cuda" | "mps"
 
 data:
   skeleton_type: "mediapipe_21" # "mediapipe_21" | "shrec_22"
-  seq_len: 32
+  seq_len: 24
   use_bone_fusion: true
   use_velocity: true
   norm_scale_floor: 0.05

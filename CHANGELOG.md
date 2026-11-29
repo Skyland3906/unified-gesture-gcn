@@ -8,7 +8,16 @@
 
 ## 2026-11-29
 
-### 2026-11-29 17:04 | `feat`: 新增浏览器后台防降频 Web Worker 定时器与一键画中画保活
+### 2026-11-29 17:27 | `perf`: 移除画圈手势、优化连续操作窗口截断并加速相对形状分支推理
+- **移除画圈干扰类**：从 [src/gesture_gcn/inference/events.py](src/gesture_gcn/inference/events.py) 与 [src/gesture_gcn/web/static/index.html](src/gesture_gcn/web/static/index.html) 预设中移除 `dynamic_circle_wave`，清理 [src/gesture_gcn/inference/recognizer.py](src/gesture_gcn/inference/recognizer.py) 中的画圈先验计算，并基于 11 类真实样本重训更新 [checkpoints/unified_gesture_gcn.pt](checkpoints/unified_gesture_gcn.pt)（24 帧短窗、含相对形状分支、22 轮准确率 `100.0%`）。
+- **连续操作专项提速与防污染**：
+  - 在 [src/gesture_gcn/inference/buffer.py](src/gesture_gcn/inference/buffer.py) 新增 `SlidingWindowBuffer.truncate(keep_last=3)`，并在 [src/gesture_gcn/web/app.py](src/gesture_gcn/web/app.py) 动态手势触发瞬间自动截断历史窗口并重置 EMA（同时保留回手抑制守卫），消除上一动作残影对连续操作的影响；
+  - 将 [configs/default.yaml](configs/default.yaml) 滑动窗口由 32 帧缩减至 24 帧（~0.92s），[src/gesture_gcn/inference/recorder.py](src/gesture_gcn/inference/recorder.py) 自动重采样兼容旧录制数据；前端录制时长同步调整为 1.0 秒，默认防抖/冷却参数调整为 `hold_frames=3`、`cooldown_sec=0.55s`、`opposite_cooldown_sec=1.25s`。
+- **相对形状分支与 Apple Silicon 推理加速**：
+  - 在 [src/gesture_gcn/models/shape.py](src/gesture_gcn/models/shape.py) 中对逐帧轮廓/指尖软光栅化采用步长 4 时间下采样（计算量降低约 75%，扫掠轨迹仍保持全帧率）；
+  - 在 [src/gesture_gcn/web/app.py](src/gesture_gcn/web/app.py) 中当 `device: "auto"` 检测到 Apple Silicon MPS 时，自动采用「训练走 MPS、实时推理走 CPU + TorchScript」分离策略，避免与浏览器 WebGL 争抢统一 GPU（实测单手推理 `3.06 ms`、双手 `5.79 ms`）。
+
+### 2026-11-29 17:04 | `feat`: 新增浏览器后台防降频 Web Worker 定时器与一键画中画保活 (`2a5bd0e`)
 - 在 [src/gesture_gcn/web/static/index.html](src/gesture_gcn/web/static/index.html) 中引入内联 `Blob` Web Worker 定时器驱动 `loopFrame`，绕开浏览器切后台或被 Keynote / PPT 窗口遮挡时将主线程 `setTimeout` 降频至 1 FPS 的限制，并在页面不可见时自动跳过可见骨架重绘以降低开销。
 - 新增「画中画后台保活」按钮（兼容 Chrome/Edge 标准 `requestPictureInPicture` 与 Safari `webkitSetPresentationMode`），全屏放映 Keynote / PPT 时可通过悬浮小窗防止浏览器休眠摄像头解码器并实时确认手部入镜状态。
 - 在 [tests/test_inference_and_web.py](tests/test_inference_and_web.py) 中补充前端后台保活控件与 Worker 定时器断言。

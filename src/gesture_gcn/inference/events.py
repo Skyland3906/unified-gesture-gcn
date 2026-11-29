@@ -25,7 +25,6 @@ PRESET_GESTURES: list[dict[str, str]] = [
     {"id": "dynamic_push", "zh": "前推", "kind": "dynamic"},
     {"id": "dynamic_pull", "zh": "后拉", "kind": "dynamic"},
     {"id": "dynamic_grab_close", "zh": "抓握", "kind": "dynamic"},
-    {"id": "dynamic_circle_wave", "zh": "画圈挥动", "kind": "dynamic"},
     {"id": "static_idle", "zh": "无动作", "kind": "static"},
 ]
 
@@ -46,9 +45,9 @@ class ControlConfig(BaseModel):
 
     enabled: bool = True
     confidence_threshold: float = Field(default=0.72, ge=0.30, le=0.99)
-    hold_frames: int = Field(default=4, ge=1, le=20)
-    cooldown_sec: float = Field(default=0.9, ge=0.1, le=5.0)
-    opposite_cooldown_sec: float = Field(default=1.6, ge=0.1, le=5.0)
+    hold_frames: int = Field(default=3, ge=1, le=20)
+    cooldown_sec: float = Field(default=0.55, ge=0.1, le=5.0)
+    opposite_cooldown_sec: float = Field(default=1.25, ge=0.1, le=5.0)
     require_left_lock: bool = False
     lock_gesture: str = "static_open_palm"
 

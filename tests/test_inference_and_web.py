@@ -23,6 +23,8 @@ def test_sliding_window_buffer_and_checkpoint(tmp_path: Path) -> None:
         buf.push(torch.randn(21, 3))
     seq = buf.get_sequence()
     assert seq.shape == (3, 16, 21)
+    buf.truncate(keep_last=3)
+    assert len(buf) == 3
 
     spec = get_skeleton_spec("mediapipe_21")
     data_cfg = DataConfig(seq_len=16)
@@ -96,6 +98,7 @@ def test_web_app_status_and_websocket(tmp_path: Path) -> None:
     assert {"static_peace", "dynamic_swipe_up", "dynamic_swipe_down", "dynamic_push", "dynamic_pull"}.issubset(
         preset_ids
     )
+    assert "dynamic_circle_wave" not in preset_ids
 
     cfg_res = client.post(
         "/api/control/config",
@@ -234,7 +237,6 @@ def test_velocity_preprocessor_and_kinematic_prior() -> None:
         "dynamic_swipe_up",
         "dynamic_swipe_down",
         "dynamic_grab_close",
-        "dynamic_circle_wave",
         "static_open_palm",
     ]
     model_cfg = ModelConfig(num_classes=len(labels), channels=[32, 32], num_groups=4)
@@ -243,42 +245,17 @@ def test_velocity_preprocessor_and_kinematic_prior() -> None:
 
     uniform = torch.full((len(labels),), 1.0 / len(labels))
     refined = rec._apply_kinematic_prior(seq, uniform, float(dr.mean().item()))
-    # Moving screen-right with wide-open fingers must prefer swipe_right over swipe_left, grab_close, and circle_wave
+    # Moving screen-right with wide-open fingers must prefer swipe_right over swipe_left and grab_close
     assert refined[1] > refined[0] * 4.0
     assert refined[1] > refined[4] * 4.0
-    assert refined[1] > refined[5] * 4.0
 
-    # Diagonal lift / non-circular transition must suppress dynamic_circle_wave instead of letting it absorb mass
-    seq_diag = seq.clone()
-    ys_diag = torch.linspace(0.72, 0.35, 32)
-    for t in range(32):
-        seq_diag[0, t, :] = xs[t]
-        seq_diag[1, t, 0] = ys_diag[t]
-        seq_diag[1, t, 9] = ys_diag[t] - 0.15
-        for tip in (8, 12, 16, 20):
-            seq_diag[1, t, tip] = ys_diag[t] - 0.35
-    refined_diag = rec._apply_kinematic_prior(seq_diag, uniform, 0.18)
-    assert refined_diag[5] < refined_diag[6] * 0.25
-
-    # Genuine full-circle trajectory (360 deg in XY) must NOT penalize dynamic_circle_wave
-    import math
-
-    seq_circle = torch.zeros(3, 32, 21)
-    angles = torch.linspace(0.0, 2.0 * math.pi, 32)
-    for t in range(32):
-        cx = 0.5 + 0.14 * math.cos(float(angles[t].item()))
-        cy = 0.5 + 0.14 * math.sin(float(angles[t].item()))
-        seq_circle[0, t, :] = cx
-        seq_circle[1, t, 0] = cy
-        seq_circle[1, t, 9] = cy - 0.12
-        for tip in (8, 12, 16, 20):
-            seq_circle[1, t, tip] = cy - 0.28
-    refined_circle = rec._apply_kinematic_prior(seq_circle, uniform, 0.22)
-    assert refined_circle[5] > refined_circle[0] * 4.0
-    assert refined_circle[5] >= refined_circle[6] * 0.95
-
-    # Return-stroke suppression: immediately after swipe_right, returning left is damped
+    # Return-stroke suppression: immediately after swipe_right, returning left is damped,
+    # and reset_smoothing(..., keep_swipe_guard=True) clears EMA while keeping return-stroke guard.
+    rec._ema_by_hand["Right"] = uniform.clone()
     rec._swipe_guard["Right"] = ("dynamic_swipe_right", 100.0, 0)
+    rec.reset_smoothing("Right", keep_swipe_guard=True)
+    assert "Right" not in rec._ema_by_hand
+    assert "Right" in rec._swipe_guard
     seq_left = seq.clone()
     seq_left[0] = torch.linspace(0.3, 0.7, 32).view(32, 1)
     refined_ret = rec._apply_kinematic_prior(seq_left, uniform, 0.18, hand="Right", now=100.5)

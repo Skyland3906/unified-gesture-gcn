@@ -58,7 +58,14 @@ class _AppState:
         custom_store_path: Path,
     ) -> None:
         self.cfg = cfg
-        self.device = resolve_device(cfg.device)
+        self.train_device = resolve_device(cfg.device)
+        # On Apple Silicon (auto -> mps), run real-time B=1/2 inference on CPU + TorchScript
+        # so small ops avoid Metal dispatch overhead and don't contend with browser WebGL HandLandmarker.
+        self.device = (
+            torch.device("cpu")
+            if (cfg.device == "auto" and self.train_device.type == "mps")
+            else self.train_device
+        )
         self.checkpoint_path = checkpoint_path
         self.spec = get_skeleton_spec(cfg.data.skeleton_type)
         self.store = CustomGestureStore(
@@ -103,7 +110,7 @@ class _AppState:
             self.cfg.data, seed=self.cfg.seed
         )
         model = UnifiedGestureGCN(cfg=self.cfg.model, spec=spec, in_channels=in_channels)
-        trainer = Trainer(model=model, cfg=self.cfg.train, device=self.device)
+        trainer = Trainer(model=model, cfg=self.cfg.train, device=self.train_device)
         trainer.fit(train_loader, val_loader)
 
         preprocessor = SkeletonPreprocessor(
@@ -273,7 +280,7 @@ def create_app(
                 base_model_cfg=train_model_cfg,
                 data_cfg=state.cfg.data,
                 spec=state.spec,
-                device=state.device,
+                device=state.train_device,
                 epochs=req.epochs,
                 on_progress=lambda payload: state.set_train_progress(**payload),
             )
@@ -435,6 +442,11 @@ def create_app(
                         if evt is not None:
                             fired_events.append(evt)
                         results[hand] = serialize_pred(hand, pred, triggered_event=evt)
+                        if evt is not None and evt.get("is_dynamic"):
+                            # Clear old gesture tail so consecutive actions start from a clean 3-frame anchor
+                            bufs[hand].truncate(keep_last=3)
+                            with state.infer_lock:
+                                state.recognizer.reset_smoothing(k, keep_swipe_guard=True)
 
                     for evt in fired_events:
                         await state.broadcaster.broadcast(evt)
@@ -464,7 +476,12 @@ def create_app(
                 evt = state.event_engine.process(hand, preds[k])
                 if evt is not None:
                     await state.broadcaster.broadcast(evt)
-                await websocket.send_json(serialize_pred(hand, preds[k], triggered_event=evt))
+                payload = serialize_pred(hand, preds[k], triggered_event=evt)
+                if evt is not None and evt.get("is_dynamic"):
+                    bufs[hand].truncate(keep_last=3)
+                    with state.infer_lock:
+                        state.recognizer.reset_smoothing(k, keep_swipe_guard=True)
+                await websocket.send_json(payload)
         except WebSocketDisconnect:
             return
         finally:

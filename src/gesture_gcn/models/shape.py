@@ -177,55 +177,59 @@ class RelativeShapeBranch(nn.Module):
 
         # ------------------------------------------------------------------
         # 1. Per-frame hand contour (translation & scale invariant per frame)
+        #    Subsample temporal frames (stride=4 for T>=12) to cut soft-splat cost by ~75%
+        #    while preserving static silhouette & start/end finger-openness deltas.
         # ------------------------------------------------------------------
-        frame_center = xy.mean(dim=3, keepdim=True)  # (B, 2, T, 1)
-        rel_pose = xy - frame_center                 # (B, 2, T, N)
+        pose_xy = xy[:, :, ::4, :] if t_len >= 12 else xy  # (B, 2, T_p, N)
+        t_pose = pose_xy.shape[2]
+        frame_center = pose_xy.mean(dim=3, keepdim=True)  # (B, 2, T_p, 1)
+        rel_pose = pose_xy - frame_center                 # (B, 2, T_p, N)
 
-        pose_span_x = rel_pose[:, 0].amax(dim=-1) - rel_pose[:, 0].amin(dim=-1)  # (B, T)
-        pose_span_y = rel_pose[:, 1].amax(dim=-1) - rel_pose[:, 1].amin(dim=-1)  # (B, T)
-        pose_scale = torch.maximum(pose_span_x, pose_span_y).clamp(min=0.08)     # (B, T)
+        pose_span_x = rel_pose[:, 0].amax(dim=-1) - rel_pose[:, 0].amin(dim=-1)  # (B, T_p)
+        pose_span_y = rel_pose[:, 1].amax(dim=-1) - rel_pose[:, 1].amin(dim=-1)  # (B, T_p)
+        pose_scale = torch.maximum(pose_span_x, pose_span_y).clamp(min=0.08)     # (B, T_p)
 
         # Normalized into [-1, 1] preserving hand contour aspect ratio
-        pose_u = (2.0 * rel_pose[:, 0] / pose_scale.unsqueeze(-1)).reshape(bsz, t_len * num_joints)
-        pose_v = (2.0 * rel_pose[:, 1] / pose_scale.unsqueeze(-1)).reshape(bsz, t_len * num_joints)
-        contour_grid = self._soft_splat(pose_u, pose_v) / float(t_len * num_joints)
+        pose_u = (2.0 * rel_pose[:, 0] / pose_scale.unsqueeze(-1)).reshape(bsz, t_pose * num_joints)
+        pose_v = (2.0 * rel_pose[:, 1] / pose_scale.unsqueeze(-1)).reshape(bsz, t_pose * num_joints)
+        contour_grid = self._soft_splat(pose_u, pose_v) / float(t_pose * num_joints)
 
         # Fingertip-only contour grid in the same hand-local normalized frame
-        tips_rel = rel_pose.index_select(dim=3, index=self.tip_indices)  # (B, 2, T, F)
+        tips_rel = rel_pose.index_select(dim=3, index=self.tip_indices)  # (B, 2, T_p, F)
         num_tips = tips_rel.shape[3]
-        tip_u = (2.0 * tips_rel[:, 0] / pose_scale.unsqueeze(-1)).reshape(bsz, t_len * num_tips)
-        tip_v = (2.0 * tips_rel[:, 1] / pose_scale.unsqueeze(-1)).reshape(bsz, t_len * num_tips)
-        tip_grid = self._soft_splat(tip_u, tip_v) / float(t_len * num_tips)
+        tip_u = (2.0 * tips_rel[:, 0] / pose_scale.unsqueeze(-1)).reshape(bsz, t_pose * num_tips)
+        tip_v = (2.0 * tips_rel[:, 1] / pose_scale.unsqueeze(-1)).reshape(bsz, t_pose * num_tips)
+        tip_grid = self._soft_splat(tip_u, tip_v) / float(t_pose * num_tips)
 
         # Rotation-invariant per-frame hand shape descriptors
-        # Permute rel_pose to (B, T, 2, N) for closed-form 2D PCA eigenvalues
-        lam1_p, lam2_p = _pca_2d_eigenvalues(rel_pose.permute(0, 2, 1, 3), eps=eps)  # (B, T)
-        pose_elong = torch.sqrt(lam2_p / (lam1_p + eps))                              # (B, T)
-        pose_rms = torch.sqrt((lam1_p + lam2_p).clamp(min=eps))                       # (B, T)
-        pose_area = torch.sqrt((lam1_p * lam2_p).clamp(min=eps))                      # (B, T)
+        # Permute rel_pose to (B, T_p, 2, N) for closed-form 2D PCA eigenvalues
+        lam1_p, lam2_p = _pca_2d_eigenvalues(rel_pose.permute(0, 2, 1, 3), eps=eps)  # (B, T_p)
+        pose_elong = torch.sqrt(lam2_p / (lam1_p + eps))                              # (B, T_p)
+        pose_rms = torch.sqrt((lam1_p + lam2_p).clamp(min=eps))                       # (B, T_p)
+        pose_area = torch.sqrt((lam1_p * lam2_p).clamp(min=eps))                      # (B, T_p)
 
-        joint_r = torch.sqrt((rel_pose * rel_pose).sum(dim=1) + eps)  # (B, T, N)
-        max_joint_r = joint_r.amax(dim=-1).clamp(min=0.05)            # (B, T)
+        joint_r = torch.sqrt((rel_pose * rel_pose).sum(dim=1) + eps)  # (B, T_p, N)
+        max_joint_r = joint_r.amax(dim=-1).clamp(min=0.05)            # (B, T_p)
         # Compactness / solidity proxy: compact fist -> high, splayed palm -> lower
         solidity_proxy = pose_area / (max_joint_r * max_joint_r + eps)
 
         # Rigid palm scale (wrist -> middle MCP / palm): constant across finger curl/open, rotation-invariant
-        palm_vec = xy[:, :, :, self.palm_idx] - xy[:, :, :, self.root_idx]  # (B, 2, T)
-        palm_scale = torch.sqrt((palm_vec * palm_vec).sum(dim=1) + eps).clamp(min=0.05)  # (B, T)
+        palm_vec = pose_xy[:, :, :, self.palm_idx] - pose_xy[:, :, :, self.root_idx]  # (B, 2, T_p)
+        palm_scale = torch.sqrt((palm_vec * palm_vec).sum(dim=1) + eps).clamp(min=0.05)  # (B, T_p)
 
         # Fingertip radial openness & dispersion relative to wrist normalized by rigid palm scale
-        tips_from_root = xy.index_select(dim=3, index=self.tip_indices) - xy[:, :, :, self.root_idx : self.root_idx + 1]
-        tip_r = torch.sqrt((tips_from_root * tips_from_root).sum(dim=1) + eps)  # (B, T, F)
-        tip_compact_t = tip_r.mean(dim=-1) / palm_scale                          # (B, T)
-        tip_disp_t = tip_r.std(dim=-1, unbiased=False) / palm_scale              # (B, T)
+        tips_from_root = pose_xy.index_select(dim=3, index=self.tip_indices) - pose_xy[:, :, :, self.root_idx : self.root_idx + 1]
+        tip_r = torch.sqrt((tips_from_root * tips_from_root).sum(dim=1) + eps)  # (B, T_p, F)
+        tip_compact_t = tip_r.mean(dim=-1) / palm_scale                          # (B, T_p)
+        tip_disp_t = tip_r.std(dim=-1, unbiased=False) / palm_scale              # (B, T_p)
 
         # Pairwise fingertip spread normalized by rigid palm scale (rotation-invariant openness)
-        tip_diff = tips_rel.unsqueeze(4) - tips_rel.unsqueeze(3)                 # (B, 2, T, F, F)
-        tip_pair_dist = torch.sqrt((tip_diff * tip_diff).sum(dim=1) + eps).mean(dim=(2, 3))  # (B, T)
-        tip_spread_t = tip_pair_dist / palm_scale                                # (B, T)
+        tip_diff = tips_rel.unsqueeze(4) - tips_rel.unsqueeze(3)                 # (B, 2, T_p, F, F)
+        tip_pair_dist = torch.sqrt((tip_diff * tip_diff).sum(dim=1) + eps).mean(dim=(2, 3))  # (B, T_p)
+        tip_spread_t = tip_pair_dist / palm_scale                                # (B, T_p)
 
         # Start vs end segments (first quarter vs last quarter for smooth noise-resistant deltas)
-        q = max(1, t_len // 4)
+        q = max(1, t_pose // 4)
         pose_aspect = torch.log((pose_span_x + 0.02) / (pose_span_y + 0.02)).mean(dim=1)
         pose_elong_mean = pose_elong.mean(dim=1)
         scale_log_delta = torch.log(

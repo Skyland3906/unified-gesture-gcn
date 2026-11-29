@@ -503,8 +503,8 @@
     let controlConfig = {
       enabled: true,
       confidence_threshold: 0.72,
-      hold_frames: 4,
-      cooldown_sec: 0.9,
+      hold_frames: 3,
+      cooldown_sec: 0.55,
       require_left_lock: false,
       lock_gesture: "static_open_palm",
       subscribers: 0
@@ -552,7 +552,7 @@
       [5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],
       [13,17],[17,18],[18,19],[19,20],[0,17]
     ];
-    const FRAME_INTERVAL_MS = 38;     // ~26 FPS: 32 帧窗口约 1.2s，与录制时长对齐
+    const FRAME_INTERVAL_MS = 38;     // ~26 FPS: 24 帧窗口约 0.92s，响应更敏捷并与录制时长对齐
     const FAST_YIELD_MS = 6;          // 轻量帧只需短暂让出主线程即可保持高帧率
     const HEAVY_YIELD_MS = 18;        // 单帧耗时偏高时加大让出时间，防页面卡死
     const MAX_PROC_WIDTH_FAST = 320;  // 轻量高速档：MediaPipe 手掌检测内部缩放到 192px
@@ -617,7 +617,7 @@
       "static_open_palm", "static_fist", "static_ok_pinch", "static_peace",
       "dynamic_swipe_right", "dynamic_swipe_left", "dynamic_swipe_up", "dynamic_swipe_down",
       "dynamic_push", "dynamic_pull",
-      "dynamic_grab_close", "dynamic_circle_wave", "static_idle"
+      "dynamic_grab_close", "static_idle"
     ];
 
     // ===== 手势类别「内部名 → 中文显示名」对照表 =====
@@ -2018,11 +2018,11 @@
         recPill.classList.add("show");
         recBarWrap.classList.add("show");
 
-        const durationMs = 1200;
+        const durationMs = 1000;
         const recStart = performance.now();
         recordedFrames = [];
         recording = true;
-        logMsg(`● 正在录制 [${raw}]（1.2 秒），请一次性做完该动作，不要中途回手！`);
+        logMsg(`● 正在录制 [${raw}]（1.0 秒），请一次性做完该动作，不要中途回手！`);
 
         const updateRecProgress = () => {
           const elapsed = Math.min(durationMs, performance.now() - recStart);

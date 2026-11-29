@@ -67,13 +67,15 @@ class GestureRecognizer:
         if device.type == "cpu" and torch.get_num_threads() > 4:
             torch.set_num_threads(4)
 
-    def reset_smoothing(self, hand: str | None = None) -> None:
+    def reset_smoothing(self, hand: str | None = None, keep_swipe_guard: bool = False) -> None:
         if hand is None:
             self._ema_by_hand.clear()
-            self._swipe_guard.clear()
+            if not keep_swipe_guard:
+                self._swipe_guard.clear()
         else:
             self._ema_by_hand.pop(hand, None)
-            self._swipe_guard.pop(hand, None)
+            if not keep_swipe_guard:
+                self._swipe_guard.pop(hand, None)
 
     def compile_for_inference(self, seq_len: int) -> bool:
         """Trace and optimize the model for a given temporal window length (supports dynamic batch size)."""
@@ -163,8 +165,8 @@ class GestureRecognizer:
 
         ts = time.perf_counter() if now is None else now
         t_len = int(raw_seq.shape[1])
-        k = min(14, t_len)
-        # Recent ~0.5s wrist displacement (CSS-mirrored webcam: screen-left => dx>0, screen-right => dx<0)
+        k = min(12, t_len)
+        # Recent ~0.45s wrist displacement (CSS-mirrored webcam: screen-left => dx>0, screen-right => dx<0)
         dx = float((raw_seq[0, -1, 0] - raw_seq[0, -k, 0]).item())
         dy = float((raw_seq[1, -1, 0] - raw_seq[1, -k, 0]).item())
         abs_dx = abs(dx)
@@ -184,44 +186,6 @@ class GestureRecognizer:
         open_start_recent = float(open_curve[-k].item())
         open_end = float(open_curve[-min(2, t_len) :].mean().item())
         max_close_drop = max(open_start_full - open_end, open_start_recent - open_end)
-
-        # 2D palm-center trajectory geometry for genuine circle-wave validation
-        palm_pts = 0.5 * (raw_seq[:2, :, 0] + raw_seq[:2, :, 9])  # (2, T)
-        span_x = float((palm_pts[0].max() - palm_pts[0].min()).item())
-        span_y = float((palm_pts[1].max() - palm_pts[1].min()).item())
-        min_span = min(span_x, span_y)
-        max_span = max(span_x, span_y)
-        span_ratio = min_span / max(max_span, 1e-4)
-
-        step_diffs = palm_pts[:, 1:] - palm_pts[:, :-1]  # (2, T-1)
-        path_len = float(torch.linalg.norm(step_diffs, dim=0).sum().item())
-        net_disp = float(torch.linalg.norm(palm_pts[:, -1] - palm_pts[:, 0]).item())
-        tortuosity = path_len / max(net_disp, 1e-4)
-
-        center = palm_pts.mean(dim=1, keepdim=True)  # (2, 1)
-        rel = palm_pts - center  # (2, T)
-        radii = torch.linalg.norm(rel, dim=0)  # (T,)
-        cross = rel[0, :-1] * rel[1, 1:] - rel[1, :-1] * rel[0, 1:]
-        dot = rel[0, :-1] * rel[0, 1:] + rel[1, :-1] * rel[1, 1:]
-        dtheta = torch.atan2(cross, dot)
-        valid_steps = (radii[:-1] > 0.015) & (radii[1:] > 0.015)
-        if bool(valid_steps.any().item()):
-            valid_dtheta = dtheta[valid_steps]
-            abs_net_angle = float(abs(valid_dtheta.sum().item()))
-            total_abs_angle = float(valid_dtheta.abs().sum().item())
-            winding_consistency = abs_net_angle / max(total_abs_angle, 1e-4)
-        else:
-            abs_net_angle = 0.0
-            winding_consistency = 0.0
-
-        is_genuine_circle = (
-            min_span >= 0.065
-            and span_ratio >= 0.32
-            and path_len >= 0.24
-            and tortuosity >= 1.65
-            and abs_net_angle >= 3.5
-            and winding_consistency >= 0.55
-        )
 
         # Check active return-stroke guard for this hand (clears quickly after a brief stationary pause)
         suppressed_opposite: str | None = None
@@ -246,26 +210,18 @@ class GestureRecognizer:
                 # Require genuine screen-right displacement (dx <= -0.08) and horizontal dominance
                 if dx > -0.08 or abs_dx < 1.25 * abs_dy:
                     weights[i] *= 0.10
-                elif is_genuine_circle:
-                    weights[i] *= 0.20
             elif lbl == "dynamic_swipe_left":
                 # Require genuine screen-left displacement (dx >= +0.08) and horizontal dominance
                 if dx < 0.08 or abs_dx < 1.25 * abs_dy:
                     weights[i] *= 0.10
-                elif is_genuine_circle:
-                    weights[i] *= 0.20
             elif lbl == "dynamic_swipe_up":
                 # Require genuine upward displacement (dy <= -0.08) and vertical dominance
                 if dy > -0.08 or abs_dy < 1.25 * abs_dx:
                     weights[i] *= 0.10
-                elif is_genuine_circle:
-                    weights[i] *= 0.20
             elif lbl == "dynamic_swipe_down":
                 # Require genuine downward displacement (dy >= +0.08) and vertical dominance
                 if dy < 0.08 or abs_dy < 1.25 * abs_dx:
                     weights[i] *= 0.10
-                elif is_genuine_circle:
-                    weights[i] *= 0.20
             elif lbl == "dynamic_push":
                 if ds < 0.06:
                     weights[i] *= 0.15
@@ -276,12 +232,6 @@ class GestureRecognizer:
                 # Genuine grab must actually close fingers and end relatively closed
                 if open_end > 1.50 or max_close_drop < 0.14:
                     weights[i] *= 0.12
-            elif lbl == "dynamic_circle_wave":
-                # Genuine circle requires both-axis span, loop tortuosity, and >=200 deg consistent sweep
-                if not is_genuine_circle:
-                    weights[i] *= 0.08
-                elif suppressed_opposite is not None and abs_net_angle < 4.5:
-                    weights[i] *= 0.20
 
             # Return-stroke suppression: damp opposite direction immediately after a swipe/push/pull
             if suppressed_opposite is not None and lbl == suppressed_opposite:
