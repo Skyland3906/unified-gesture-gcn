@@ -8,7 +8,11 @@
 
 ## 2026-11-29
 
-### 2026-11-29 17:53 | `fix`: 全面优化全手势动静解耦、双尺度滑动位移、推拉隔离与四静态手势双向互斥约束
+### 2026-11-29 17:57 | `fix`: 消除原地握拳↔张掌连续切换时因掌骨投影伸缩导致的误判前推/后拉
+- 在 [src/gesture_gcn/inference/recognizer.py](src/gesture_gcn/inference/recognizer.py) 中计算窗口手指开合跨度 `open_span`，当检测到原地手指大幅开合（`open_span >= 0.40` 且手腕平移 `< 0.10`）时，将 `dynamic_push` / `dynamic_pull` 缩放门槛自动收紧至 `0.42`（普通场景提升至 `0.24`，真实推拉实测为 `0.53–0.76`），同时不再错误触发 `is_strong_translation_or_zoom` 压制静态握拳/张掌，彻底避免握拳↔张掌连做时误触发放大/缩小。
+- 在 [tests/test_inference_and_web.py](tests/test_inference_and_web.py) 中补充含 ±25% 掌骨尺度抖动的原地握拳↔张掌抗推拉误判回归测试。
+
+### 2026-11-29 17:53 | `fix`: 全面优化全手势动静解耦、双尺度滑动位移、推拉隔离与四静态手势双向互斥约束 (`70e5127`)
 - **双尺度滑动位移**（[src/gesture_gcn/inference/recognizer.py](src/gesture_gcn/inference/recognizer.py)）：同时检查近 12 帧与全窗 24 帧位移（方向一致时取更强有效位移），修复快速滑动后末尾短暂停顿导致被误降权的问题（如 `dynamic_swipe_up`）。
 - **动静解耦**：明显平移或推拉（`motion_energy >= 0.095` 且有明显位移/缩放）时停止增益并适度压制静态类（`×0.35`），防止滑动/推拉期间 `static_open_palm` 抢占权重，同时保留原地快速握拳↔张掌切换的静态增益。
 - **收紧推拉与滑动隔离**：将 `dynamic_push` / `dynamic_pull` 掌骨缩放门槛从 `0.06` 提高至 `0.15` 且要求不被大幅 XY 滑动主导，避免挥手倾掌误触推拉。

@@ -379,6 +379,32 @@ def test_static_finger_prior_and_fist_palm_x2_combo() -> None:
     assert p_ok[2] > p_ok[1] * 8.0
     assert p_ok[2] > p_ok[3] * 8.0
 
+    # 4b. In-place fist <-> open_palm with +/-25% palm scale wiggle must NOT be hijacked by push/pull
+    labels_fp = ["static_fist", "static_open_palm", "dynamic_push", "dynamic_pull"]
+    rec_fp = GestureRecognizer(
+        UnifiedGestureGCN(
+            cfg=ModelConfig(num_classes=len(labels_fp), channels=[32, 32], num_groups=4),
+            spec=spec,
+            in_channels=9,
+        ),
+        pre,
+        labels_fp,
+        torch.device("cpu"),
+    )
+    unif_fp = torch.full((len(labels_fp),), 1.0 / len(labels_fp))
+    # Transition open palm -> fist where palm_scale shrinks by 22% (mimics metacarpal curl)
+    seq_close = seq_palm.clone()
+    seq_close[:, 12:, :] = seq_fist[:, 12:, :]
+    seq_close[1, 12:, 9] = 0.7 - 0.156  # palm_scale 0.20 -> 0.156 (ds = -0.22)
+    p_close = rec_fp._apply_kinematic_prior(seq_close, unif_fp, 0.14)
+    assert p_close[0] > p_close[3] * 8.0  # static_fist beats dynamic_pull
+    # Transition fist -> open palm where palm_scale re-expands by +25%
+    seq_open = seq_fist.clone()
+    seq_open[1, :12, 9] = 0.7 - 0.16  # palm_scale 0.16 -> 0.20 (ds = +0.25)
+    seq_open[:, 12:, :] = seq_palm[:, 12:, :]
+    p_open = rec_fp._apply_kinematic_prior(seq_open, unif_fp, 0.14)
+    assert p_open[1] > p_open[2] * 8.0  # static_open_palm beats dynamic_push
+
     # 5. Combo state machine: 2x fist <-> open_palm cycles within 3.2s triggers combo_fist_palm_x2
     engine = GestureEventEngine(
         ControlConfig(enabled=True, confidence_threshold=0.72, hold_frames=3, cooldown_sec=0.55)

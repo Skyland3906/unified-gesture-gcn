@@ -188,9 +188,6 @@ class GestureRecognizer:
         ds_rec = (s_end - s_recent) / max(s_recent, 0.05)
         ds_full = (s_end - s_start) / max(s_start, 0.05)
         ds = ds_full if (abs(ds_full) > abs(ds_rec) and ds_rec * ds_full >= -0.01) else ds_rec
-        is_strong_translation_or_zoom = (
-            motion_energy >= 0.095 and (disp_xy >= 0.11 or abs(ds) >= 0.18)
-        )
 
         # Finger openness: average distance from fingertips (8,12,16,20) to wrist (0) / palm_scale
         tips = raw_seq[:2, :, (8, 12, 16, 20)] - raw_seq[:2, :, 0:1]  # (2, T, 4)
@@ -200,6 +197,15 @@ class GestureRecognizer:
         open_start_recent = float(open_curve[-k].item())
         open_end = float(open_curve[-min(2, t_len) :].mean().item())
         max_close_drop = max(open_start_full - open_end, open_start_recent - open_end)
+        open_span = float((open_curve.max() - open_curve.min()).item())
+
+        # Clenching/opening fingers in place naturally foreshortens/re-expands 2D palm_scale by ~0.15-0.30;
+        # distinguish genuine depth push/pull (real |ds| ~ 0.50-0.75) from in-place fist<->palm cycling.
+        is_in_place_finger_flex = open_span >= 0.40 and disp_xy < 0.10
+        min_zoom_ds = 0.42 if is_in_place_finger_flex else 0.24
+        is_strong_translation_or_zoom = (
+            motion_energy >= 0.095 and (disp_xy >= 0.11 or abs(ds) >= min_zoom_ds)
+        )
 
         # Latest 2-frame static finger geometry (calibrated on 21-point MediaPipe hands):
         # cleanly separates OK-pinch vs fist vs open-palm during rapid fist<->palm transitions.
@@ -259,13 +265,15 @@ class GestureRecognizer:
                 if dy < 0.08 or abs_dy < 1.25 * abs_dx:
                     weights[i] *= 0.10
             elif lbl == "dynamic_push":
-                # Genuine push has clear palm enlargement (>=0.15) not dominated by large XY swipe
-                if ds < 0.15 or abs(ds) < 0.9 * disp_xy:
-                    weights[i] *= 0.12
+                # Genuine push has clear palm enlargement (>=0.24, or >=0.42 if fingers are flexing)
+                # and is not a closed fist or dominated by large XY swipe
+                if ds < min_zoom_ds or abs(ds) < 0.9 * disp_xy or open_end < 1.25:
+                    weights[i] *= 0.08
             elif lbl == "dynamic_pull":
-                # Genuine pull has clear palm shrinkage (<=-0.15) not dominated by large XY swipe
-                if ds > -0.15 or abs(ds) < 0.9 * disp_xy:
-                    weights[i] *= 0.12
+                # Genuine pull has clear palm shrinkage (<=-0.24, or <=-0.42 if fingers are flexing)
+                # and is not dominated by large XY swipe
+                if ds > -min_zoom_ds or abs(ds) < 0.9 * disp_xy:
+                    weights[i] *= 0.08
             elif lbl == "dynamic_grab_close":
                 # Genuine grab must actually close fingers and end relatively closed
                 if open_end > 1.50 or max_close_drop < 0.14:
