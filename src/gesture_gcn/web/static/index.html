@@ -637,6 +637,7 @@
       "dynamic_grab_close": "抓握",
       "dynamic_circle_wave":"画圈挥动",
       "combo_fist_palm_x2": "握拳张掌×2(重置缩放)",
+      "combo_two_hand_fist_palm": "双手握拳张掌(重置缩放)",
       "combo_two_hand_zoom_in": "双手拉开(放大)",
       "combo_two_hand_zoom_out": "双手合拢(缩小)",
       "static_idle":        "无动作",
@@ -1078,7 +1079,10 @@
       if (!leftLm || !rightLm) return;
       if (requireLeftLockEl && requireLeftLockEl.checked) return;
       if (controlEnabledEl && !controlEnabledEl.checked) return;
-      const active = handOpen4Ratio(leftLm) >= 1.20 && handOpen4Ratio(rightLm) >= 1.20;
+      const leftOpen = handOpen4Ratio(leftLm);
+      const rightOpen = handOpen4Ratio(rightLm);
+      const bothFist = leftOpen <= 1.05 && rightOpen <= 1.05;
+      const active = leftOpen >= 1.20 && rightOpen >= 1.20;
       const w = canvas.width;
       const h = canvas.height;
       const lc = palmCenter(leftLm);
@@ -1091,7 +1095,9 @@
       ctx.save();
       ctx.setLineDash(active ? [8, 6] : [4, 6]);
       ctx.lineWidth = active ? 3 : 2;
-      ctx.strokeStyle = active ? "rgba(167, 139, 250, 0.92)" : "rgba(148, 163, 184, 0.55)";
+      ctx.strokeStyle = active
+        ? "rgba(167, 139, 250, 0.92)"
+        : (bothFist ? "rgba(251, 191, 36, 0.80)" : "rgba(148, 163, 184, 0.55)");
       ctx.beginPath();
       ctx.moveTo(x1, y1);
       ctx.lineTo(x2, y2);
@@ -1101,18 +1107,20 @@
       for (const [px, py] of [[x1, y1], [x2, y2]]) {
         ctx.beginPath();
         ctx.arc(px, py, active ? 6 : 4, 0, Math.PI * 2);
-        ctx.fillStyle = active ? "#a78bfa" : "#94a3b8";
+        ctx.fillStyle = active ? "#a78bfa" : (bothFist ? "#fbbf24" : "#94a3b8");
         ctx.fill();
       }
 
-      const label = active ? "双手缩放" : "握拳松开(可重置手位)";
+      const label = active
+        ? "双手缩放"
+        : (bothFist ? "双手握拳(原地张掌重置 / 移动换位)" : "握拳松开(可重置手位)");
       ctx.translate(mx, my - 14);
       ctx.scale(-1, 1);
       ctx.font = "bold 16px 'Microsoft YaHei', sans-serif";
       const tw = ctx.measureText(label).width;
-      ctx.fillStyle = active ? "rgba(15, 23, 42, 0.78)" : "rgba(15, 23, 42, 0.58)";
+      ctx.fillStyle = active ? "rgba(15, 23, 42, 0.78)" : "rgba(15, 23, 42, 0.65)";
       ctx.fillRect(-tw / 2 - 8, -15, tw + 16, 22);
-      ctx.fillStyle = active ? "#c4b5fd" : "#cbd5e1";
+      ctx.fillStyle = active ? "#c4b5fd" : (bothFist ? "#fde68a" : "#cbd5e1");
       ctx.textAlign = "center";
       ctx.fillText(label, 0, 1);
       ctx.restore();

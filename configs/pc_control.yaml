@@ -68,7 +68,7 @@ mappings:
     action: "ppt_toggle_show"
     description: "剪刀手 -> 开始/退出 PPT 放映 (Shift+F5 / Esc)"
 
-  combo_fist_palm_x2:
+  combo_two_hand_fist_palm:
     hand: "Any"
     action: "zoom_reset"
-    description: "握拳↔张开手掌连续两次 -> 重置页面大小 (Cmd+0 / Ctrl+0)"
+    description: "双手原地握拳→张掌 -> 重置页面大小 (Cmd+0 / Ctrl+0)"

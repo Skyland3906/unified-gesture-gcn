@@ -75,6 +75,7 @@ def test_web_app_status_and_websocket(tmp_path: Path) -> None:
     assert 'id="btnPip"' in html
     assert "initBgTimerWorker" in html
     assert "combo_two_hand_zoom_in" in html
+    assert "combo_two_hand_fist_palm" in html
     assert "drawTwoHandZoomOverlay" in html
 
     with client.websocket_connect("/ws/predict") as ws:
@@ -411,47 +412,33 @@ def test_static_finger_prior_and_fist_palm_x2_combo() -> None:
     p_open = rec_fp._apply_kinematic_prior(seq_open, unif_fp, 0.14)
     assert p_open[1] > p_open[2] * 8.0  # static_open_palm beats dynamic_push
 
-    # 5. Combo state machine: 2x fist <-> open_palm cycles within 3.2s triggers combo_fist_palm_x2
+    # 5. Single-hand fist <-> open_palm no longer fires zoom_reset (moved to two-hand fist->palm)
     engine = GestureEventEngine(
         ControlConfig(enabled=True, confidence_threshold=0.72, hold_frames=3, cooldown_sec=0.55)
     )
     fist_p = PredictionResult("static_fist", 0.85, {"static_fist": 0.85}, 0.03, False, 3.0)
-    grab_p = PredictionResult("dynamic_grab_close", 0.80, {"dynamic_grab_close": 0.80}, 0.10, True, 3.0)
     palm_p = PredictionResult("static_open_palm", 0.88, {"static_open_palm": 0.88}, 0.03, False, 3.0)
-
-    fired: list[str] = []
-    # Cycle 1: fist (2 frames) -> palm (2 frames)
+    single_fired: list[str] = []
     for t, p in [
         (10.00, fist_p),
         (10.04, fist_p),
         (10.30, palm_p),
         (10.34, palm_p),
-    ]:
-        ev = engine.process("Right", p, now=t)
-        if ev is not None:
-            fired.append(ev["gesture"])
-    assert "combo_fist_palm_x2" not in fired
-
-    # Cycle 2: grab/fist (2 frames) -> palm (2 frames) => triggers combo_fist_palm_x2!
-    combo_ev = None
-    for t, p in [
-        (10.65, grab_p),
-        (10.69, grab_p),
+        (10.65, fist_p),
+        (10.69, fist_p),
         (11.00, palm_p),
         (11.04, palm_p),
     ]:
         ev = engine.process("Right", p, now=t)
-        if ev is not None and ev["gesture"] == "combo_fist_palm_x2":
-            combo_ev = ev
-    assert combo_ev is not None
-    assert combo_ev["hand"] == "Right"
-    assert combo_ev["is_dynamic"] is True
+        if ev is not None:
+            single_fired.append(ev["gesture"])
+    assert "combo_fist_palm_x2" not in single_fired
 
-    # Verify pc_control.yaml binds combo_fist_palm_x2 to zoom_reset
+    # Verify pc_control.yaml binds two-hand zoom & two-hand fist->palm reset
     pc_cfg = yaml.safe_load(
         (Path(__file__).resolve().parents[1] / "configs" / "pc_control.yaml").read_text(encoding="utf-8")
     )
-    assert pc_cfg["mappings"]["combo_fist_palm_x2"]["action"] == "zoom_reset"
+    assert pc_cfg["mappings"]["combo_two_hand_fist_palm"]["action"] == "zoom_reset"
     assert pc_cfg["mappings"]["combo_two_hand_zoom_in"]["action"] == "zoom_in"
     assert pc_cfg["mappings"]["combo_two_hand_zoom_out"]["action"] == "zoom_out"
     assert pc_cfg["zoom_steps"] == 1
@@ -490,25 +477,69 @@ def test_two_hand_continuous_step_zoom_and_clutch() -> None:
     assert len(zoom_in_events) >= 3
     assert all(e["gesture"] == "combo_two_hand_zoom_in" and e["hand"] == "Both" for e in zoom_in_events)
 
-    # 2. Fist clutch: clench hands, bring them back together (0.56 -> 0.20), re-open -> ZERO zoom_out fired!
-    suppress_c, evt_c, ui_c = engine.process_two_hand_zoom(
-        make_hand(0.22, is_fist=True), make_hand(0.78, is_fist=True), fist, fist, now=t
-    )
-    assert suppress_c is False
-    assert evt_c is None
-    assert ui_c.get("clutched") is True
-    t += 0.20
+    # 2. Fist clutch with movement: clench both hands wide (0.56), move closer (0.20), re-open
+    #    -> must fire NEITHER zoom_out NOR combo_two_hand_fist_palm!
+    for dist in [0.56, 0.40, 0.20]:
+        suppress_c, evt_c, ui_c = engine.process_two_hand_zoom(
+            make_hand(0.5 - dist / 2, is_fist=True),
+            make_hand(0.5 + dist / 2, is_fist=True),
+            fist,
+            fist,
+            now=t,
+        )
+        assert evt_c is None
+        assert ui_c.get("clutched") is True
+        t += 0.08
 
-    # Re-open at narrow distance 0.20 -> establishes fresh anchor with no zoom_out
-    suppress_o, evt_o, ui_o = engine.process_two_hand_zoom(
-        make_hand(0.40), make_hand(0.60), palm, palm, now=t
-    )
-    assert suppress_o is True
-    assert evt_o is None
-    assert ui_o["active"] is True
-    t += 0.20
+    # Re-open at narrow distance 0.20 (2 frames) -> fresh anchor, no reset and no zoom_out
+    for _ in range(2):
+        suppress_o, evt_o, ui_o = engine.process_two_hand_zoom(
+            make_hand(0.40), make_hand(0.60), palm, palm, now=t
+        )
+        assert suppress_o is True
+        assert evt_o is None
+        assert ui_o["active"] is True
+        t += 0.08
 
-    # 3. Pinch hands closer from 0.44 -> 0.16: triggers zoom_out steps
+    # 3. In-place two-hand fist -> open palm (tolerating 1-frame async opening) -> fires combo_two_hand_fist_palm!
+    t += 0.50
+    for _ in range(2):
+        _, ev_f, ui_f = engine.process_two_hand_zoom(
+            make_hand(0.35, is_fist=True), make_hand(0.65, is_fist=True), fist, fist, now=t
+        )
+        assert ev_f is None
+        t += 0.06
+    assert ui_f.get("reset_armed") is True
+
+    # Left opens 1 frame before Right (natural human asymmetry)
+    _, ev_async, _ = engine.process_two_hand_zoom(
+        make_hand(0.35, is_fist=False), make_hand(0.65, is_fist=True), palm, fist, now=t
+    )
+    assert ev_async is None
+    t += 0.06
+
+    # Both open in place (tiny 0.01 natural hand wobble) for 2 frames -> fires zoom_reset!
+    reset_ev = None
+    for _ in range(2):
+        suppress_r, ev_r, _ = engine.process_two_hand_zoom(
+            make_hand(0.34, is_fist=False), make_hand(0.66, is_fist=False), palm, palm, now=t
+        )
+        assert suppress_r is True
+        if ev_r is not None:
+            reset_ev = ev_r
+        t += 0.06
+    assert reset_ev is not None
+    assert reset_ev["gesture"] == "combo_two_hand_fist_palm"
+    assert reset_ev["hand"] == "Both"
+
+    # During post-reset grace holdoff (~0.35s), minor drift does not immediately fire zoom_in
+    _, ev_grace, _ = engine.process_two_hand_zoom(
+        make_hand(0.30), make_hand(0.70), palm, palm, now=t + 0.10
+    )
+    assert ev_grace is None
+
+    # 4. Pinch hands closer from 0.44 -> 0.16 (after holdoff): triggers zoom_out steps
+    t += 0.60
     engine.reset_two_hand_zoom()
     zoom_out_events: list[dict] = []
     for dist in [0.44, 0.40, 0.34, 0.28, 0.22, 0.16]:
@@ -522,7 +553,7 @@ def test_two_hand_continuous_step_zoom_and_clutch() -> None:
     assert len(zoom_out_events) >= 2
     assert all(e["gesture"] == "combo_two_hand_zoom_out" and e["hand"] == "Both" for e in zoom_out_events)
 
-    # 4. Left-hand safety lock disables two-hand zoom completely
+    # 5. Left-hand safety lock disables two-hand zoom completely
     engine.update_config(ControlConfig(enabled=True, require_left_lock=True))
     suppress_lock, evt_lock, ui_lock = engine.process_two_hand_zoom(
         make_hand(0.20), make_hand(0.80), palm, palm, now=t + 0.1

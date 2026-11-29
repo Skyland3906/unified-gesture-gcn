@@ -8,7 +8,12 @@
 
 ## 2026-11-29
 
-### 2026-11-29 18:15 | `feat`: 实现 Plan A「双手拉开/合拢连续步进缩放」及握拳离合重置手位机制
+### 2026-11-29 18:23 | `feat`: 将重置页面大小改为双手原地「握拳→张掌」1 次触发，并兼容握拳移动换位离合
+- 在 [src/gesture_gcn/inference/events.py](src/gesture_gcn/inference/events.py) 中升级双手交互状态机，新增 `combo_two_hand_fist_palm`：双手同时握拳（`open4 <= 1.05`）并在原地（位移/间距变化 `< 0.085`）同时张开手掌（`open4 >= 1.45` 且最短指 `>= 1.22`）即可触发重置页面大小，兼容左右手 1–2 帧自然张开不同步，并在触发后提供 `0.35s` 缩放静默保护期防止手部回弹误放大。
+- 握拳期间若双手发生明显移动换位（`>= 0.085`），仍严格按离合器处理（仅重置缩放锚点，不触发重置）；同步移除单手 `combo_fist_palm_x2` 触发逻辑，避免单手动作误报重置。
+- 在 [configs/pc_control.yaml](configs/pc_control.yaml) 中将 `zoom_reset` 默认绑定切换至 `combo_two_hand_fist_palm`，在 [src/gesture_gcn/web/static/index.html](src/gesture_gcn/web/static/index.html) 补充中文名与双手握拳时的画布琥珀色提示，并更新 [tests/test_inference_and_web.py](tests/test_inference_and_web.py) 单元测试。
+
+### 2026-11-29 18:15 | `feat`: 实现 Plan A「双手拉开/合拢连续步进缩放」及握拳离合重置手位机制 (`c5fccda`)
 - 在 [src/gesture_gcn/inference/events.py](src/gesture_gcn/inference/events.py) 中新增 `GestureEventEngine.process_two_hand_zoom` 与 `reset_two_hand_zoom`：双手同时入镜且均未握拳（`open4 >= 1.20`）时，基于双掌心 2D 欧氏距离的 EMA 平滑值按固定步长（`0.065` 归一化间距、最小步进间隔 `0.16s`）连续触发 `combo_two_hand_zoom_in`（拉开）与 `combo_two_hand_zoom_out`（合拢）。
 - **防误翻页与握拳离合**：双手缩放激活期间自动屏蔽单手左右滑动事件，退出双手模式瞬间自动截断单手滑动窗口尾部残影；任意一只手握拳即作为离合器暂停并重置锚点，方便双手合回原点继续连续放大而不反向缩小；当开启「左手张掌安全锁」时自动让位不冲突。
 - 在 [src/gesture_gcn/web/app.py](src/gesture_gcn/web/app.py) 中接入 `/ws/predict` 双手批量推断链路，向 `/ws/events` 广播双手缩放事件并返回 `two_hand_zoom` 状态；在 [configs/pc_control.yaml](configs/pc_control.yaml) 中默认绑定 `combo_two_hand_zoom_in` / `combo_two_hand_zoom_out` 到 `zoom_in` / `zoom_out`（`zoom_steps: 1`，单手前推/后拉注释保留可随时按需恢复）。
