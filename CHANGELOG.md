@@ -6,6 +6,15 @@
 
 ---
 
+## 2026-11-29
+
+### 2026-11-29 16:58 | `fix`: 修复在线训练 500 报错吞异常、MPS 并发冲突及原子保存权重
+- 在 [src/gesture_gcn/web/app.py](src/gesture_gcn/web/app.py) 中将编译与保存权重纳入 `/api/train` 统一 `try/except`，确保异常时必定释放 `running` 状态（避免后续 409 死锁）并返回标准 JSON 错误详情，同时在训练期间暂停 Apple Silicon MPS 实时推理以避免 Metal 多线程并发崩溃。
+- 在 [src/gesture_gcn/inference/recognizer.py](src/gesture_gcn/inference/recognizer.py) 中将 `save_checkpoint` 改为先转移权重至 CPU 再通过临时文件原子替换写入，提升 MPS/跨平台保存稳定性。
+- 在 [src/gesture_gcn/web/static/index.html](src/gesture_gcn/web/static/index.html) 中增强 `/api/train` 响应解析以兼容非 JSON 错误文本（不再出现 `Unexpected token 'I', "Internal S"... is not valid JSON`），并兼容训练期 `status: "training"` 暂停回包。
+
+---
+
 ## 2026-11-27
 
 ### 2026-11-27 20:30 | `docs`: 将 README 目录说明升级为可点击的文件与目录功能速查表

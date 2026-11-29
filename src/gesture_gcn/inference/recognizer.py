@@ -339,14 +339,17 @@ class GestureRecognizer:
     def save_checkpoint(self, path: str | Path, data_cfg: DataConfig) -> Path:
         ckpt_path = Path(path)
         ckpt_path.parent.mkdir(parents=True, exist_ok=True)
+        cpu_state = {k: v.detach().cpu() for k, v in self.model.state_dict().items()}
         payload = {
-            "model_state": self.model.state_dict(),
+            "model_state": cpu_state,
             "model_cfg": self.model.cfg.model_dump(),
             "data_cfg": data_cfg.model_dump(),
             "labels": self.labels,
             "in_channels": self.preprocessor.out_channels,
         }
-        torch.save(payload, ckpt_path)
+        tmp_path = ckpt_path.with_suffix(ckpt_path.suffix + ".tmp")
+        torch.save(payload, tmp_path)
+        tmp_path.replace(ckpt_path)
         return ckpt_path
 
     @classmethod

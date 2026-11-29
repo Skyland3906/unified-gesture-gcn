@@ -3,10 +3,13 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import mimetypes
 import threading
 from pathlib import Path
 from typing import Any
+
+logger = logging.getLogger(__name__)
 
 # Ensure ES module (.mjs) and WebAssembly (.wasm) serve with proper MIME types on all platforms
 mimetypes.add_type("application/javascript", ".mjs")
@@ -262,6 +265,9 @@ def create_app(
 
         train_model_cfg = state.cfg.model.model_copy(update={"use_shape_branch": use_shape})
         try:
+            # Drain any in-flight inference call before training starts (prevents MPS Metal thread contention)
+            with state.infer_lock:
+                pass
             model, labels, train_acc = await asyncio.to_thread(
                 state.store.train_model,
                 base_model_cfg=train_model_cfg,
@@ -271,6 +277,28 @@ def create_app(
                 epochs=req.epochs,
                 on_progress=lambda payload: state.set_train_progress(**payload),
             )
+
+            state.set_train_progress(
+                stage="compiling",
+                progress=0.95,
+                message="正在编译 TorchScript 加速引擎并保存权重...",
+            )
+            preprocessor = SkeletonPreprocessor(
+                spec=state.spec,
+                use_bone_fusion=state.cfg.data.use_bone_fusion,
+                scale_floor=state.cfg.data.norm_scale_floor,
+                use_velocity=state.cfg.data.use_velocity,
+            )
+            new_recognizer = GestureRecognizer(
+                model=model,
+                preprocessor=preprocessor,
+                labels=labels,
+                device=state.device,
+            )
+            await asyncio.to_thread(new_recognizer.compile_for_inference, state.cfg.data.seq_len)
+            await asyncio.to_thread(new_recognizer.save_checkpoint, state.checkpoint_path, state.cfg.data)
+            with state.infer_lock:
+                state.recognizer = new_recognizer
         except ValueError as exc:
             state.set_train_progress(
                 running=False,
@@ -280,35 +308,18 @@ def create_app(
             )
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         except Exception as exc:
+            logger.exception("Online training failed")
             state.set_train_progress(
                 running=False,
                 stage="error",
-                message=f"训练异常: {exc}",
-                error=str(exc),
+                message=f"训练异常: {type(exc).__name__}: {exc}",
+                error=f"{type(exc).__name__}: {exc}",
             )
-            raise
+            raise HTTPException(
+                status_code=500,
+                detail=f"{type(exc).__name__}: {exc}",
+            ) from exc
 
-        state.set_train_progress(
-            stage="compiling",
-            progress=0.95,
-            message="正在编译 TorchScript 加速引擎并保存权重...",
-        )
-        preprocessor = SkeletonPreprocessor(
-            spec=state.spec,
-            use_bone_fusion=state.cfg.data.use_bone_fusion,
-            scale_floor=state.cfg.data.norm_scale_floor,
-            use_velocity=state.cfg.data.use_velocity,
-        )
-        new_recognizer = GestureRecognizer(
-            model=model,
-            preprocessor=preprocessor,
-            labels=labels,
-            device=state.device,
-        )
-        await asyncio.to_thread(new_recognizer.compile_for_inference, state.cfg.data.seq_len)
-        await asyncio.to_thread(new_recognizer.save_checkpoint, state.checkpoint_path, state.cfg.data)
-        with state.infer_lock:
-            state.recognizer = new_recognizer
         state.set_train_progress(
             running=False,
             stage="done",
@@ -382,6 +393,11 @@ def create_app(
                 if action == "reset":
                     reset_hand(msg.get("hand"))
                     await websocket.send_json({"status": "reset", "hand": msg.get("hand")})
+                    continue
+
+                # Avoid concurrent PyTorch MPS/Metal thread contention while online training is running
+                if state.device.type == "mps" and state.train_progress.get("running"):
+                    await websocket.send_json({"status": "training"})
                     continue
 
                 # Preferred batched protocol: {"hands": {"Left": [[...]], "Right": [[...]]}}

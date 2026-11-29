@@ -961,7 +961,10 @@
       ws = new WebSocket(`${proto}://${location.host}/ws/predict`);
       ws.onmessage = (evt) => {
         const d = JSON.parse(evt.data);
-        if (d.status === "reset") return;
+        if (d.status === "reset" || d.status === "training") {
+          wsPending = false;
+          return;
+        }
         wsPending = false;
         if (d.error) return;
         if (typeof d.subscribers === "number") {
@@ -1994,11 +1997,18 @@
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ epochs: totalEpochs, use_shape_branch: wantShapeBranch })
         });
-        const data = await res.json();
+        const rawText = await res.text();
+        let data = {};
+        try {
+          data = rawText ? JSON.parse(rawText) : {};
+        } catch (_) {
+          data = { detail: rawText.slice(0, 240) || `HTTP ${res.status}` };
+        }
         const elapsedSec = ((performance.now() - tStart) / 1000).toFixed(1);
         if (!res.ok) {
-          setTrainProgressUI(100, `训练失败（${elapsedSec}s）：${data.detail || "未知错误"}`, "err");
-          logMsg("训练失败: " + data.detail);
+          const errDetail = data.detail || rawText.slice(0, 240) || `HTTP ${res.status}`;
+          setTrainProgressUI(100, `训练失败（${elapsedSec}s）：${errDetail}`, "err");
+          logMsg("训练失败: " + errDetail);
         } else {
           shapeBranchSynced = false;
           await fetchStatus();
