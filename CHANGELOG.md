@@ -8,7 +8,12 @@
 
 ## 2026-11-29
 
-### 2026-11-29 18:23 | `feat`: 将重置页面大小改为双手原地「握拳→张掌」1 次触发，并兼容握拳移动换位离合
+### 2026-11-29 18:27 | `docs`: 新增面向用户的简明更新日志 UPDATES.md 并在 README 中嵌入普通日志入口与速览
+- 新增根目录 [UPDATES.md](UPDATES.md) 作为可读性更强、面向普通用户的简明更新日志，按日期汇总重要功能与体验改进，原有开发者详细日志 [CHANGELOG.md](CHANGELOG.md) 完整保留。
+- 更新 [README.md](README.md)：在顶部增加「更新日志（简明版）`UPDATES.md`」与「开发详细日志 `CHANGELOG.md`」双入口徽章与提示条，新增「最近更新（普通日志速览）」小节，并将文件速查表同步更新（含默认权重类别数 `11 类` 校准与 `UPDATES.md` 说明）。
+- 同步更新 [AGENT.md](AGENT.md) 第 6.1 节与第 8 节，明确后续用户可感知改动同步维护 `UPDATES.md` 与 `README.md` 速览。
+
+### 2026-11-29 18:23 | `feat`: 将重置页面大小改为双手原地「握拳→张掌」1 次触发，并兼容握拳移动换位离合 (`4dfa6e4`)
 - 在 [src/gesture_gcn/inference/events.py](src/gesture_gcn/inference/events.py) 中升级双手交互状态机，新增 `combo_two_hand_fist_palm`：双手同时握拳（`open4 <= 1.05`）并在原地（位移/间距变化 `< 0.085`）同时张开手掌（`open4 >= 1.45` 且最短指 `>= 1.22`）即可触发重置页面大小，兼容左右手 1–2 帧自然张开不同步，并在触发后提供 `0.35s` 缩放静默保护期防止手部回弹误放大。
 - 握拳期间若双手发生明显移动换位（`>= 0.085`），仍严格按离合器处理（仅重置缩放锚点，不触发重置）；同步移除单手 `combo_fist_palm_x2` 触发逻辑，避免单手动作误报重置。
 - 在 [configs/pc_control.yaml](configs/pc_control.yaml) 中将 `zoom_reset` 默认绑定切换至 `combo_two_hand_fist_palm`，在 [src/gesture_gcn/web/static/index.html](src/gesture_gcn/web/static/index.html) 补充中文名与双手握拳时的画布琥珀色提示，并更新 [tests/test_inference_and_web.py](tests/test_inference_and_web.py) 单元测试。

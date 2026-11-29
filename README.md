@@ -1,9 +1,10 @@
 # Unified Static & Dynamic Hand Gesture GCN (Plan A)
 
-[![查看项目更新日志](https://img.shields.io/badge/%E6%9F%A5%E7%9C%8B%E9%A1%B9%E7%9B%AE%E6%9B%B4%E6%96%B0%E6%97%A5%E5%BF%97-CHANGELOG.md-0ea5e9?style=for-the-badge&logo=readthedocs&logoColor=white)](CHANGELOG.md)
+[![查看简明更新日志](https://img.shields.io/badge/%E6%9B%B4%E6%96%B0%E6%97%A5%E5%BF%97(%E7%AE%80%E6%98%8E%E7%89%88)-UPDATES.md-10b981?style=for-the-badge&logo=bookstack&logoColor=white)](UPDATES.md)
+[![查看开发者详细日志](https://img.shields.io/badge/%E5%BC%80%E5%8F%91%E8%AF%A6%E7%BB%86%E6%97%A5%E5%BF%97-CHANGELOG.md-0ea5e9?style=for-the-badge&logo=readthedocs&logoColor=white)](CHANGELOG.md)
 
 > [!TIP]
-> **想快速了解最新功能与迭代历史？** 👉 **[点击这里查看完整更新日志（CHANGELOG.md）](CHANGELOG.md)**
+> **想快速看懂最新功能与体验变化？** 👉 **[查看普通更新日志（UPDATES.md）](UPDATES.md)** ｜ 如需逐条提交的技术细节，请参阅 **[开发者详细日志（CHANGELOG.md）](CHANGELOG.md)**
 
 面向**静态 + 动态统一骨架手势识别**的轻量级 PyTorch 工程框架与实时摄像头 Web Studio，融合三篇前沿论文的核心设计：
 
@@ -13,13 +14,24 @@
 
 ---
 
+## 最近更新（普通日志速览）
+
+- **2026-11-29 · 双手缩放与重置升级**：支持**双手拉开/合拢**连续缩放（自带防误翻页）、**握拳移动换位离合**、**双手原地「握拳 → 张掌」**一键重置页面大小；新增浏览器后台防降频与画中画保活；全面提速并消除原地握拳/张掌与捏合、剪刀手、推拉的误判。
+- **2026-11-27 · 形状识别与跨平台操控**：上线相对形状分支与训练进度条、BlazeFace 防人脸误检、暗光自适应提亮、默认权重随仓开箱即用，以及 Windows / macOS 跨平台手势控电脑客户端。
+- **2026-11-25 · 双手界面与提速**：上线全中文双手独立识别界面，双手合并推理速度提升 2 倍以上。
+- **2026-11-23 · 首个版本发布**：发布统一静/动态手势识别 GCN 框架、实时摄像头 Web Studio 与 Docker 部署支持。
+
+> 完整易读版请见 [**UPDATES.md（普通更新日志）**](UPDATES.md) ｜ 完整技术明细请见 [**CHANGELOG.md（开发详细日志）**](CHANGELOG.md)
+
+---
+
 ## 文件与目录功能速查
 
 ### 核心目录
 
 | 目录 | 功能说明 |
 | :--- | :--- |
-| [`checkpoints/`](checkpoints/) | 默认 12 类静态+动态手势预训练权重（`unified_gesture_gcn.pt`，默认启用相对形状分支） |
+| [`checkpoints/`](checkpoints/) | 默认 11 类静态+动态手势预训练权重（`unified_gesture_gcn.pt`，默认启用相对形状分支） |
 | [`configs/`](configs/) | 模型/训练配置（[`default.yaml`](configs/default.yaml)）与手势控电脑按键映射（[`pc_control.yaml`](configs/pc_control.yaml)） |
 | [`src/gesture_gcn/`](src/gesture_gcn/) | 核心源码：骨架预处理（`data/`）、GCN + 相对形状分支网络（`models/`）、训练引擎（`engine/`）、实时推理与事件防抖（`inference/`）、Web Studio 界面与接口（`web/`） |
 | [`scripts/`](scripts/) | 命令行脚本：下载本地 MediaPipe 资源（`download_assets.py`）、启动网页端（`run_web.py`）、手势控电脑客户端（`pc_controller.py`）、基准演示（`run_demo.py`） |
@@ -31,7 +43,8 @@
 | :--- | :--- |
 | [`start_web.sh`](start_web.sh) / [`start_web.bat`](start_web.bat) | macOS·Linux / Windows 一键启动实时摄像头手势识别 Web Studio |
 | [`start_pc_controller.sh`](start_pc_controller.sh) / [`start_pc_controller.bat`](start_pc_controller.bat) | macOS·Linux / Windows 一键启动手势操控电脑客户端（PPT 翻页、缩放、音量等） |
-| [`CHANGELOG.md`](CHANGELOG.md) | 项目功能更新日志（按时间倒序记录每次迭代、修复与性能优化） |
+| [`UPDATES.md`](UPDATES.md) | 面向用户的普通更新日志（简明易读，按日期汇总新功能与体验改进） |
+| [`CHANGELOG.md`](CHANGELOG.md) | 开发者详细更新日志（按时间倒序记录每次提交的技术细节、参数调整与修复） |
 | [`README.md`](README.md) | 项目首页说明、功能速查与本地/云端快速上手指南 |
 | [`AGENT.md`](AGENT.md) / [`AGENT_DEPLOY.md`](AGENT_DEPLOY.md) | 自动化部署、验收清单、排错指南与协作提交规范 |
 | [`pyproject.toml`](pyproject.toml) | Python 项目元数据、依赖清单以及 `pytest` / `ruff` 工具配置 |
