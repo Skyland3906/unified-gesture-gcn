@@ -166,18 +166,31 @@ class GestureRecognizer:
         ts = time.perf_counter() if now is None else now
         t_len = int(raw_seq.shape[1])
         k = min(12, t_len)
-        # Recent ~0.45s wrist displacement (CSS-mirrored webcam: screen-left => dx>0, screen-right => dx<0)
-        dx = float((raw_seq[0, -1, 0] - raw_seq[0, -k, 0]).item())
-        dy = float((raw_seq[1, -1, 0] - raw_seq[1, -k, 0]).item())
+        # Check both recent (~0.45s) and full-window (~0.9s) wrist displacement so fast swipes
+        # that briefly pause at the end don't get falsely penalized.
+        dx_rec = float((raw_seq[0, -1, 0] - raw_seq[0, -k, 0]).item())
+        dy_rec = float((raw_seq[1, -1, 0] - raw_seq[1, -k, 0]).item())
+        dx_full = float((raw_seq[0, -1, 0] - raw_seq[0, 0, 0]).item())
+        dy_full = float((raw_seq[1, -1, 0] - raw_seq[1, 0, 0]).item())
+        # Use the stronger displacement along each axis unless recent motion clearly reversed sign
+        dx = dx_full if (abs(dx_full) > abs(dx_rec) and dx_rec * dx_full >= -0.004) else dx_rec
+        dy = dy_full if (abs(dy_full) > abs(dy_rec) and dy_rec * dy_full >= -0.004) else dy_rec
         abs_dx = abs(dx)
         abs_dy = abs(dy)
+        disp_xy = (dx * dx + dy * dy) ** 0.5
 
-        # 2D palm scale (wrist 0 -> middle MCP 9)
+        # 2D palm scale (wrist 0 -> middle MCP 9): check both recent and full-window scale change
         palm_vecs = raw_seq[:2, :, 9] - raw_seq[:2, :, 0]  # (2, T)
         palm_scales = torch.linalg.norm(palm_vecs, dim=0).clamp(min=1e-4)  # (T,)
+        s_start = float(palm_scales[0].item())
         s_recent = float(palm_scales[-k].item())
         s_end = float(palm_scales[-1].item())
-        ds = (s_end - s_recent) / max(s_recent, 0.05)
+        ds_rec = (s_end - s_recent) / max(s_recent, 0.05)
+        ds_full = (s_end - s_start) / max(s_start, 0.05)
+        ds = ds_full if (abs(ds_full) > abs(ds_rec) and ds_rec * ds_full >= -0.01) else ds_rec
+        is_strong_translation_or_zoom = (
+            motion_energy >= 0.095 and (disp_xy >= 0.11 or abs(ds) >= 0.18)
+        )
 
         # Finger openness: average distance from fingertips (8,12,16,20) to wrist (0) / palm_scale
         tips = raw_seq[:2, :, (8, 12, 16, 20)] - raw_seq[:2, :, 0:1]  # (2, T, 4)
@@ -246,11 +259,13 @@ class GestureRecognizer:
                 if dy < 0.08 or abs_dy < 1.25 * abs_dx:
                     weights[i] *= 0.10
             elif lbl == "dynamic_push":
-                if ds < 0.06:
-                    weights[i] *= 0.15
+                # Genuine push has clear palm enlargement (>=0.15) not dominated by large XY swipe
+                if ds < 0.15 or abs(ds) < 0.9 * disp_xy:
+                    weights[i] *= 0.12
             elif lbl == "dynamic_pull":
-                if ds > -0.06:
-                    weights[i] *= 0.15
+                # Genuine pull has clear palm shrinkage (<=-0.15) not dominated by large XY swipe
+                if ds > -0.15 or abs(ds) < 0.9 * disp_xy:
+                    weights[i] *= 0.12
             elif lbl == "dynamic_grab_close":
                 # Genuine grab must actually close fingers and end relatively closed
                 if open_end > 1.50 or max_close_drop < 0.14:
@@ -259,22 +274,28 @@ class GestureRecognizer:
                 # Genuine OK pinch requires thumb+index close AND middle/ring/pinky extended above index
                 if not is_ok_pinch_pose:
                     weights[i] *= 0.06
+                elif not is_strong_translation_or_zoom:
+                    weights[i] *= 1.35
             elif lbl == "static_fist":
-                if open_end > 1.28:
+                if open_end > 1.28 or is_peace_pose:
                     weights[i] *= 0.08
-                elif is_fist_pose:
+                elif is_fist_pose and not is_strong_translation_or_zoom:
                     weights[i] *= 1.35
             elif lbl == "static_open_palm":
-                if open_end < 1.32 or r_min4 < 1.05:
+                if open_end < 1.32 or r_min4 < 1.05 or is_ok_pinch_pose:
                     weights[i] *= 0.08
-                elif is_open_palm_pose:
+                elif is_open_palm_pose and not is_strong_translation_or_zoom:
                     weights[i] *= 1.35
             elif lbl == "static_peace":
                 # Genuine peace requires index+middle extended AND ring+pinky curled
                 if not is_peace_pose:
                     weights[i] *= 0.06
-                else:
+                elif not is_strong_translation_or_zoom:
                     weights[i] *= 1.35
+
+            # During strong translation/zoom, damp static labels so dynamic gestures fire crisply
+            if lbl.startswith("static_") and is_strong_translation_or_zoom:
+                weights[i] *= 0.35
 
             # Return-stroke suppression: damp opposite direction immediately after a swipe/push/pull
             if suppressed_opposite is not None and lbl == suppressed_opposite:

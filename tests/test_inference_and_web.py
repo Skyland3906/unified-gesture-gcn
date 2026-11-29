@@ -376,6 +376,8 @@ def test_static_finger_prior_and_fist_palm_x2_combo() -> None:
     seq_ok = make_pose((0.50, 0.46), (0.52, 0.46), (0.50, 0.35))
     p_ok = rec._apply_kinematic_prior(seq_ok, uniform, 0.02)
     assert p_ok[2] > p_ok[0] * 4.0
+    assert p_ok[2] > p_ok[1] * 8.0
+    assert p_ok[2] > p_ok[3] * 8.0
 
     # 5. Combo state machine: 2x fist <-> open_palm cycles within 3.2s triggers combo_fist_palm_x2
     engine = GestureEventEngine(

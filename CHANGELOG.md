@@ -8,7 +8,13 @@
 
 ## 2026-11-29
 
-### 2026-11-29 17:51 | `fix`: 为剪刀手补充食/中指与无名/小指伸直差几何先验，消除张开手掌误判剪刀手
+### 2026-11-29 17:53 | `fix`: 全面优化全手势动静解耦、双尺度滑动位移、推拉隔离与四静态手势双向互斥约束
+- **双尺度滑动位移**（[src/gesture_gcn/inference/recognizer.py](src/gesture_gcn/inference/recognizer.py)）：同时检查近 12 帧与全窗 24 帧位移（方向一致时取更强有效位移），修复快速滑动后末尾短暂停顿导致被误降权的问题（如 `dynamic_swipe_up`）。
+- **动静解耦**：明显平移或推拉（`motion_energy >= 0.095` 且有明显位移/缩放）时停止增益并适度压制静态类（`×0.35`），防止滑动/推拉期间 `static_open_palm` 抢占权重，同时保留原地快速握拳↔张掌切换的静态增益。
+- **收紧推拉与滑动隔离**：将 `dynamic_push` / `dynamic_pull` 掌骨缩放门槛从 `0.06` 提高至 `0.15` 且要求不被大幅 XY 滑动主导，避免挥手倾掌误触推拉。
+- **补齐 4 静态手势双向互斥**：真 `static_ok_pinch` 时反向压制 `static_open_palm`（`×0.08`），真 `static_peace` 时反向压制 `static_fist`（`×0.08`），并补充对应单元测试。
+
+### 2026-11-29 17:51 | `fix`: 为剪刀手补充食/中指与无名/小指伸直差几何先验，消除张开手掌误判剪刀手 (`4d95dc8`)
 - 在 [src/gesture_gcn/inference/recognizer.py](src/gesture_gcn/inference/recognizer.py) 中基于真实样本标定补充 `static_peace` 几何判定：必须满足食/中指伸直（`>= 1.45`）、无名/小指卷曲（`<= 1.25`）且两者差值 `>= 0.45`，否则将 `static_peace` 权重乘以 `0.06` 强抑制，彻底解决张开手掌被误识别为剪刀手的问题。
 - 在 [tests/test_inference_and_web.py](tests/test_inference_and_web.py) 中补充张开手掌压制剪刀手与真剪刀手放行的回归测试。
 
