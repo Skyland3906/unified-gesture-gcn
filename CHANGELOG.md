@@ -8,7 +8,12 @@
 
 ## 2026-11-29
 
-### 2026-11-29 17:27 | `perf`: 移除画圈手势、优化连续操作窗口截断并加速相对形状分支推理
+### 2026-11-29 17:45 | `feat`: 增强握拳/张掌/捏合静态几何先验并新增「握拳↔张掌×2」重置页面大小组合手势
+- 在 [src/gesture_gcn/inference/recognizer.py](src/gesture_gcn/inference/recognizer.py) 中基于真实录手数据标定的最新 2 帧指尖/掌骨比例，新增 `static_ok_pinch`、`static_fist`、`static_open_palm` 静态几何先验：真捏合必须同时满足拇食指间距 `<= 0.38`、其余三指伸直 `>= 1.38` 且三指显著高于食指（`>= 0.18`），彻底消除握拳↔张掌快速切换时误判为「拇指食指捏合」的问题。
+- 在 [src/gesture_gcn/inference/events.py](src/gesture_gcn/inference/events.py) 中新增 `combo_fist_palm_x2` 组合手势状态机：3.2 秒内同一只手连续完成 2 次「握拳 ↔ 张开手掌」（兼容 `static_fist` 与 `dynamic_grab_close` 握合过渡态）即可触发 `combo_fist_palm_x2` 事件（带 1.5s 防连发冷却，且触发后自动截断旧窗口）。
+- 在 [configs/pc_control.yaml](configs/pc_control.yaml) 中默认将 `combo_fist_palm_x2` 绑定至 `zoom_reset`（macOS `Cmd+0` / Windows `Ctrl+0`），并在前端 [index.html](src/gesture_gcn/web/static/index.html) 补充中文名显示与 [tests/test_inference_and_web.py](tests/test_inference_and_web.py) 单元测试。
+
+### 2026-11-29 17:27 | `perf`: 移除画圈手势、优化连续操作窗口截断并加速相对形状分支推理 (`39d0b6f`)
 - **移除画圈干扰类**：从 [src/gesture_gcn/inference/events.py](src/gesture_gcn/inference/events.py) 与 [src/gesture_gcn/web/static/index.html](src/gesture_gcn/web/static/index.html) 预设中移除 `dynamic_circle_wave`，清理 [src/gesture_gcn/inference/recognizer.py](src/gesture_gcn/inference/recognizer.py) 中的画圈先验计算，并基于 11 类真实样本重训更新 [checkpoints/unified_gesture_gcn.pt](checkpoints/unified_gesture_gcn.pt)（24 帧短窗、含相对形状分支、22 轮准确率 `100.0%`）。
 - **连续操作专项提速与防污染**：
   - 在 [src/gesture_gcn/inference/buffer.py](src/gesture_gcn/inference/buffer.py) 新增 `SlidingWindowBuffer.truncate(keep_last=3)`，并在 [src/gesture_gcn/web/app.py](src/gesture_gcn/web/app.py) 动态手势触发瞬间自动截断历史窗口并重置 EMA（同时保留回手抑制守卫），消除上一动作残影对连续操作的影响；

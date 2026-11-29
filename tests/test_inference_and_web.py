@@ -317,3 +317,96 @@ def test_mps_device_config_and_cross_platform_controller() -> None:
     assert "Shift+F5" in win_exec.execute({"action": "ppt_toggle_show"})
     assert "Esc" in win_exec.execute({"action": "ppt_toggle_show"})
     assert "Ctrl+滚轮上" in win_exec.execute({"action": "zoom_in"})
+
+
+def test_static_finger_prior_and_fist_palm_x2_combo() -> None:
+    import yaml
+
+    spec = get_skeleton_spec("mediapipe_21")
+    pre = SkeletonPreprocessor(spec, use_bone_fusion=True, use_velocity=True)
+    labels = ["static_fist", "static_open_palm", "static_ok_pinch", "static_peace"]
+    model_cfg = ModelConfig(num_classes=len(labels), channels=[32, 32], num_groups=4)
+    model = UnifiedGestureGCN(cfg=model_cfg, spec=spec, in_channels=9)
+    rec = GestureRecognizer(model, pre, labels, torch.device("cpu"))
+    uniform = torch.full((len(labels),), 1.0 / len(labels))
+
+    def make_pose(
+        thumb_xy: tuple[float, float],
+        idx_xy: tuple[float, float],
+        other3_xy: tuple[float, float],
+    ) -> torch.Tensor:
+        seq = torch.zeros(3, 24, 21)
+        # Wrist at (0.5, 0.7), middle MCP at (0.5, 0.5) => palm_scale = 0.2
+        seq[0, :, 0] = 0.5
+        seq[1, :, 0] = 0.7
+        seq[0, :, 9] = 0.5
+        seq[1, :, 9] = 0.5
+        seq[0, :, 4], seq[1, :, 4] = thumb_xy
+        seq[0, :, 8], seq[1, :, 8] = idx_xy
+        for tip in (12, 16, 20):
+            seq[0, :, tip], seq[1, :, tip] = other3_xy
+        return seq
+
+    # 1. Fist: all fingertips curled close to wrist (r ~ 0.75) -> must crush ok_pinch and open_palm
+    seq_fist = make_pose((0.52, 0.56), (0.50, 0.55), (0.50, 0.56))
+    p_fist = rec._apply_kinematic_prior(seq_fist, uniform, 0.02)
+    assert p_fist[0] > p_fist[2] * 8.0
+    assert p_fist[0] > p_fist[1] * 8.0
+
+    # 2. Half-open transition (all 4 fingers partially open at r ~ 1.25) -> must NOT look like ok_pinch
+    seq_mid = make_pose((0.51, 0.46), (0.50, 0.45), (0.50, 0.45))
+    p_mid = rec._apply_kinematic_prior(seq_mid, uniform, 0.04)
+    assert p_mid[2] < 0.08
+
+    # 3. Open palm: all 4 fingertips extended (r ~ 1.75), thumb wide apart -> must prefer open_palm over ok_pinch
+    seq_palm = make_pose((0.36, 0.42), (0.50, 0.35), (0.50, 0.35))
+    p_palm = rec._apply_kinematic_prior(seq_palm, uniform, 0.02)
+    assert p_palm[1] > p_palm[2] * 8.0
+    assert p_palm[1] > p_palm[0] * 8.0
+
+    # 4. True OK pinch: thumb+index close (pinch ~ 0.10), index lower (r=1.20), middle/ring/pinky extended (r=1.75)
+    seq_ok = make_pose((0.50, 0.46), (0.52, 0.46), (0.50, 0.35))
+    p_ok = rec._apply_kinematic_prior(seq_ok, uniform, 0.02)
+    assert p_ok[2] > p_ok[0] * 4.0
+
+    # 5. Combo state machine: 2x fist <-> open_palm cycles within 3.2s triggers combo_fist_palm_x2
+    engine = GestureEventEngine(
+        ControlConfig(enabled=True, confidence_threshold=0.72, hold_frames=3, cooldown_sec=0.55)
+    )
+    fist_p = PredictionResult("static_fist", 0.85, {"static_fist": 0.85}, 0.03, False, 3.0)
+    grab_p = PredictionResult("dynamic_grab_close", 0.80, {"dynamic_grab_close": 0.80}, 0.10, True, 3.0)
+    palm_p = PredictionResult("static_open_palm", 0.88, {"static_open_palm": 0.88}, 0.03, False, 3.0)
+
+    fired: list[str] = []
+    # Cycle 1: fist (2 frames) -> palm (2 frames)
+    for t, p in [
+        (10.00, fist_p),
+        (10.04, fist_p),
+        (10.30, palm_p),
+        (10.34, palm_p),
+    ]:
+        ev = engine.process("Right", p, now=t)
+        if ev is not None:
+            fired.append(ev["gesture"])
+    assert "combo_fist_palm_x2" not in fired
+
+    # Cycle 2: grab/fist (2 frames) -> palm (2 frames) => triggers combo_fist_palm_x2!
+    combo_ev = None
+    for t, p in [
+        (10.65, grab_p),
+        (10.69, grab_p),
+        (11.00, palm_p),
+        (11.04, palm_p),
+    ]:
+        ev = engine.process("Right", p, now=t)
+        if ev is not None and ev["gesture"] == "combo_fist_palm_x2":
+            combo_ev = ev
+    assert combo_ev is not None
+    assert combo_ev["hand"] == "Right"
+    assert combo_ev["is_dynamic"] is True
+
+    # Verify pc_control.yaml binds combo_fist_palm_x2 to zoom_reset
+    pc_cfg = yaml.safe_load(
+        (Path(__file__).resolve().parents[1] / "configs" / "pc_control.yaml").read_text(encoding="utf-8")
+    )
+    assert pc_cfg["mappings"]["combo_fist_palm_x2"]["action"] == "zoom_reset"

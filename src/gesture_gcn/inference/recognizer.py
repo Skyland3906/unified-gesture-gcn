@@ -181,11 +181,28 @@ class GestureRecognizer:
 
         # Finger openness: average distance from fingertips (8,12,16,20) to wrist (0) / palm_scale
         tips = raw_seq[:2, :, (8, 12, 16, 20)] - raw_seq[:2, :, 0:1]  # (2, T, 4)
-        open_curve = torch.linalg.norm(tips, dim=0).mean(dim=1) / palm_scales  # (T,)
+        tip_norms = torch.linalg.norm(tips, dim=0) / palm_scales.unsqueeze(1)  # (T, 4)
+        open_curve = tip_norms.mean(dim=1)  # (T,)
         open_start_full = float(open_curve[: min(3, t_len)].mean().item())
         open_start_recent = float(open_curve[-k].item())
         open_end = float(open_curve[-min(2, t_len) :].mean().item())
         max_close_drop = max(open_start_full - open_end, open_start_recent - open_end)
+
+        # Latest 2-frame static finger geometry (calibrated on 21-point MediaPipe hands):
+        # cleanly separates OK-pinch vs fist vs open-palm during rapid fist<->palm transitions.
+        tail = min(2, t_len)
+        tail_tips = tip_norms[-tail:].mean(dim=0)  # [index, middle, ring, pinky]
+        r_idx = float(tail_tips[0].item())
+        r_three = float(tail_tips[1:].mean().item())
+        r_min4 = float(tail_tips.min().item())
+        r_max4 = float(tail_tips.max().item())
+        pinch_vec = raw_seq[:2, -tail:, 4] - raw_seq[:2, -tail:, 8]  # (2, tail)
+        pinch_dist = float(
+            (torch.linalg.norm(pinch_vec, dim=0) / palm_scales[-tail:]).mean().item()
+        )
+        is_ok_pinch_pose = pinch_dist <= 0.38 and r_three >= 1.38 and (r_three - r_idx) >= 0.18
+        is_fist_pose = open_end <= 1.15 and r_max4 <= 1.32
+        is_open_palm_pose = open_end >= 1.48 and r_min4 >= 1.25 and pinch_dist >= 0.40
 
         # Check active return-stroke guard for this hand (clears quickly after a brief stationary pause)
         suppressed_opposite: str | None = None
@@ -232,6 +249,23 @@ class GestureRecognizer:
                 # Genuine grab must actually close fingers and end relatively closed
                 if open_end > 1.50 or max_close_drop < 0.14:
                     weights[i] *= 0.12
+            elif lbl == "static_ok_pinch":
+                # Genuine OK pinch requires thumb+index close AND middle/ring/pinky extended above index
+                if not is_ok_pinch_pose:
+                    weights[i] *= 0.06
+            elif lbl == "static_fist":
+                if open_end > 1.28:
+                    weights[i] *= 0.08
+                elif is_fist_pose:
+                    weights[i] *= 1.35
+            elif lbl == "static_open_palm":
+                if open_end < 1.32 or r_min4 < 1.05:
+                    weights[i] *= 0.08
+                elif is_open_palm_pose:
+                    weights[i] *= 1.35
+            elif lbl == "static_peace":
+                if is_fist_pose:
+                    weights[i] *= 0.08
 
             # Return-stroke suppression: damp opposite direction immediately after a swipe/push/pull
             if suppressed_opposite is not None and lbl == suppressed_opposite:

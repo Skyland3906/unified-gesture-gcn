@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
 from fastapi import WebSocket
@@ -63,6 +63,10 @@ class _HandTracker:
     latest_label: str = ""
     latest_conf: float = 0.0
     latest_ts: float = 0.0
+    combo_candidate: str = ""
+    combo_candidate_frames: int = 0
+    combo_history: list[tuple[str, float]] = field(default_factory=list)
+    last_combo_ts: float = 0.0
 
 
 class GestureEventEngine:
@@ -92,6 +96,67 @@ class GestureEventEngine:
             and (now - left.latest_ts) <= 0.65
         )
 
+    def _update_fist_palm_combo(
+        self,
+        hand: str,
+        tr: _HandTracker,
+        pred: PredictionResult,
+        ts: float,
+    ) -> dict[str, Any] | None:
+        """Detect 2 consecutive fist <-> open_palm cycles within 3.2s -> combo_fist_palm_x2."""
+        pose: str | None = None
+        if pred.confidence >= 0.55:
+            if pred.label in ("static_fist", "dynamic_grab_close"):
+                pose = "fist"
+            elif pred.label == "static_open_palm":
+                pose = "palm"
+            elif pred.label in OPPOSITE_GESTURES and pred.confidence >= 0.65:
+                # Unrelated directional swipe/push/pull resets any partial fist/palm combo
+                tr.combo_history.clear()
+                tr.combo_candidate = ""
+                tr.combo_candidate_frames = 0
+                return None
+
+        if pose is None:
+            tr.combo_candidate = ""
+            tr.combo_candidate_frames = 0
+            return None
+
+        if pose == tr.combo_candidate:
+            tr.combo_candidate_frames += 1
+        else:
+            tr.combo_candidate = pose
+            tr.combo_candidate_frames = 1
+
+        if tr.combo_candidate_frames < 2:
+            return None
+
+        # Prune stale transitions outside rolling 3.2s window
+        tr.combo_history = [(p, t) for p, t in tr.combo_history if (ts - t) <= 3.2]
+        if not tr.combo_history or tr.combo_history[-1][0] != pose:
+            tr.combo_history.append((pose, ts))
+
+        # 4 alternating states = 2 full fist<->palm cycles (e.g. fist->palm->fist->palm)
+        if len(tr.combo_history) >= 4 and (ts - tr.last_combo_ts) >= 1.5:
+            tr.combo_history.clear()
+            tr.combo_candidate = ""
+            tr.combo_candidate_frames = 0
+            tr.last_combo_ts = ts
+            tr.last_trigger_ts = ts
+            tr.last_trigger_label = "combo_fist_palm_x2"
+            tr.streak_count = 0
+            tr.still_frames = 0
+            return {
+                "event": "gesture_triggered",
+                "hand": hand,
+                "gesture": "combo_fist_palm_x2",
+                "confidence": round(pred.confidence, 4),
+                "is_dynamic": True,
+                "motion_energy": pred.motion_energy,
+                "timestamp": round(ts, 3),
+            }
+        return None
+
     def process(
         self,
         hand: str,
@@ -115,7 +180,15 @@ class GestureEventEngine:
             if not self._is_left_lock_active(ts):
                 tr.streak_label = ""
                 tr.streak_count = 0
+                tr.combo_history.clear()
+                tr.combo_candidate = ""
+                tr.combo_candidate_frames = 0
                 return None
+
+        # Combo gesture detector: rapid 2x fist <-> open_palm alternation -> combo_fist_palm_x2 (zoom_reset)
+        combo_evt = self._update_fist_palm_combo(hand, tr, pred, ts)
+        if combo_evt is not None:
+            return combo_evt
 
         # Brief stationary pause (~0.25s) clears the return-stroke opposite lock so intentional reverse works fast
         if pred.motion_energy < 0.05:
