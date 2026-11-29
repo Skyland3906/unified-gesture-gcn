@@ -637,6 +637,8 @@
       "dynamic_grab_close": "抓握",
       "dynamic_circle_wave":"画圈挥动",
       "combo_fist_palm_x2": "握拳张掌×2(重置缩放)",
+      "combo_two_hand_zoom_in": "双手拉开(放大)",
+      "combo_two_hand_zoom_out": "双手合拢(缩小)",
       "static_idle":        "无动作",
       "fist":    "握拳",
       "palm":    "手掌",
@@ -703,6 +705,7 @@
     let wsPendingSince = 0;
     let handMissFrames = { Left: 0, Right: 0 };        // 某只手连续缺席帧数
     let lastPred = { Left: null, Right: null };
+    let lastTwoHandZoom = { active: false };
     let recordingSide = "右手";
     let consecutiveErrors = 0;
 
@@ -974,15 +977,23 @@
           controlConfig.subscribers = d.subscribers;
         }
         if (d.results && typeof d.results === "object") {
+          lastTwoHandZoom = (d.two_hand_zoom && typeof d.two_hand_zoom === "object")
+            ? d.two_hand_zoom
+            : { active: false };
           for (const [rawSide, res] of Object.entries(d.results)) {
             const side = rawSide === "Left" ? "Left" : "Right";
             lastPred[side] = res;
             renderHandResult(side, res);
             if (res.triggered_event) {
               const ev = res.triggered_event;
-              const hName = ev.hand === "Left" ? "左手" : "右手";
+              const hName = ev.hand === "Both" ? "双手" : (ev.hand === "Left" ? "左手" : "右手");
               lastTriggeredText = `⚡ ${hName}·${zhLabel(ev.gesture)} (${Math.round(ev.confidence * 100)}%)`;
             }
+          }
+          if (d.triggered_event) {
+            const ev = d.triggered_event;
+            const hName = ev.hand === "Both" ? "双手" : (ev.hand === "Left" ? "左手" : "右手");
+            lastTriggeredText = `⚡ ${hName}·${zhLabel(ev.gesture)} (${Math.round(ev.confidence * 100)}%)`;
           }
           renderControlStatus();
           return;
@@ -1051,6 +1062,60 @@
         ctx.fill();
       }
       drawHandLabel(lm, side, col.text);
+    }
+
+    function handOpen4Ratio(lm) {
+      const wx = lm[0].x, wy = lm[0].y;
+      const palm = Math.max(Math.hypot(lm[9].x - wx, lm[9].y - wy), 1e-3);
+      let s = 0;
+      for (const tip of [8, 12, 16, 20]) {
+        s += Math.hypot(lm[tip].x - wx, lm[tip].y - wy) / palm;
+      }
+      return s / 4;
+    }
+
+    function drawTwoHandZoomOverlay(leftLm, rightLm) {
+      if (!leftLm || !rightLm) return;
+      if (requireLeftLockEl && requireLeftLockEl.checked) return;
+      if (controlEnabledEl && !controlEnabledEl.checked) return;
+      const active = handOpen4Ratio(leftLm) >= 1.20 && handOpen4Ratio(rightLm) >= 1.20;
+      const w = canvas.width;
+      const h = canvas.height;
+      const lc = palmCenter(leftLm);
+      const rc = palmCenter(rightLm);
+      const x1 = lc.cx * w, y1 = lc.cy * h;
+      const x2 = rc.cx * w, y2 = rc.cy * h;
+      const mx = (x1 + x2) * 0.5;
+      const my = (y1 + y2) * 0.5;
+
+      ctx.save();
+      ctx.setLineDash(active ? [8, 6] : [4, 6]);
+      ctx.lineWidth = active ? 3 : 2;
+      ctx.strokeStyle = active ? "rgba(167, 139, 250, 0.92)" : "rgba(148, 163, 184, 0.55)";
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      for (const [px, py] of [[x1, y1], [x2, y2]]) {
+        ctx.beginPath();
+        ctx.arc(px, py, active ? 6 : 4, 0, Math.PI * 2);
+        ctx.fillStyle = active ? "#a78bfa" : "#94a3b8";
+        ctx.fill();
+      }
+
+      const label = active ? "双手缩放" : "握拳松开(可重置手位)";
+      ctx.translate(mx, my - 14);
+      ctx.scale(-1, 1);
+      ctx.font = "bold 16px 'Microsoft YaHei', sans-serif";
+      const tw = ctx.measureText(label).width;
+      ctx.fillStyle = active ? "rgba(15, 23, 42, 0.78)" : "rgba(15, 23, 42, 0.58)";
+      ctx.fillRect(-tw / 2 - 8, -15, tw + 16, 22);
+      ctx.fillStyle = active ? "#c4b5fd" : "#cbd5e1";
+      ctx.textAlign = "center";
+      ctx.fillText(label, 0, 1);
+      ctx.restore();
     }
 
     function sendHandsBatch(handsBatch) {
@@ -1322,6 +1387,7 @@
       const assigned = resolveHandAssignments(candidates, now);
 
       const seen = { Left: false, Right: false };
+      const seenLms = { Left: null, Right: null };
       const handsBatch = {};
       let recordTarget = null;
 
@@ -1347,6 +1413,7 @@
         }
 
         seen[side] = true;
+        seenLms[side] = item.lm;
         handMissFrames[side] = 0;
 
         if (!document.hidden) {
@@ -1356,6 +1423,10 @@
         const coords = item.lm.map(p => [p.x, p.y, p.z]);
         if (!recordTarget) recordTarget = { side, coords };
         handsBatch[side] = coords;
+      }
+
+      if (seen.Left && seen.Right && !document.hidden) {
+        drawTwoHandZoomOverlay(seenLms.Left, seenLms.Right);
       }
 
       // 将本帧检测到的单手或双手打包为一次请求，后端合并 Batch=2 推理

@@ -365,8 +365,12 @@ def create_app(
         def hand_key(hand: str) -> str:
             return f"{conn_id}:{hand}"
 
+        was_two_hand_zoom = False
+
         def reset_hand(hand: str | None) -> None:
+            nonlocal was_two_hand_zoom
             targets = hands if hand is None else (hand,)
+            was_two_hand_zoom = False
             with state.infer_lock:
                 for name in targets:
                     if name in bufs:
@@ -412,6 +416,7 @@ def create_app(
                 if isinstance(hands_payload, dict) and hands_payload:
                     seqs_by_key: dict[str, torch.Tensor] = {}
                     key_to_hand: dict[str, str] = {}
+                    landmarks_by_hand: dict[str, list[list[float]]] = {}
                     try:
                         # Process Left before Right so optional Left-hand safety lock sees fresh Left state
                         ordered_items = sorted(
@@ -426,6 +431,7 @@ def create_app(
                             k = hand_key(hand)
                             seqs_by_key[k] = bufs[hand].get_sequence()
                             key_to_hand[k] = hand
+                            landmarks_by_hand[hand] = lms
                     except ValueError as exc:
                         await websocket.send_json({"error": str(exc)})
                         continue
@@ -436,9 +442,36 @@ def create_app(
                     preds = await asyncio.to_thread(_run_predict_batch, seqs_by_key)
                     results: dict[str, Any] = {}
                     fired_events: list[dict[str, Any]] = []
+
+                    # Plan A: Two-hand continuous step zoom (overrides single-hand swipes while active)
+                    suppress_single = False
+                    zoom_evt: dict[str, Any] | None = None
+                    zoom_ui: dict[str, Any] = {"active": False}
+                    if "Left" in landmarks_by_hand and "Right" in landmarks_by_hand:
+                        suppress_single, zoom_evt, zoom_ui = state.event_engine.process_two_hand_zoom(
+                            landmarks_by_hand["Left"],
+                            landmarks_by_hand["Right"],
+                            preds[hand_key("Left")],
+                            preds[hand_key("Right")],
+                        )
+                    else:
+                        state.event_engine.reset_two_hand_zoom()
+
+                    if was_two_hand_zoom and not suppress_single:
+                        # Trim residual zoom spread/pinch motion from buffers so releasing one hand
+                        # never fires an accidental single-hand left/right swipe.
+                        for h_name in hands:
+                            bufs[h_name].truncate(keep_last=3)
+                            with state.infer_lock:
+                                state.recognizer.reset_smoothing(hand_key(h_name))
+                    was_two_hand_zoom = suppress_single
+
+                    if zoom_evt is not None:
+                        fired_events.append(zoom_evt)
+
                     for k, pred in preds.items():
                         hand = key_to_hand[k]
-                        evt = state.event_engine.process(hand, pred)
+                        evt = None if suppress_single else state.event_engine.process(hand, pred)
                         if evt is not None:
                             fired_events.append(evt)
                         results[hand] = serialize_pred(hand, pred, triggered_event=evt)
@@ -451,18 +484,28 @@ def create_app(
                     for evt in fired_events:
                         await state.broadcaster.broadcast(evt)
 
-                    await websocket.send_json(
-                        {
-                            "results": results,
-                            "subscribers": state.broadcaster.subscriber_count,
-                        }
-                    )
+                    resp: dict[str, Any] = {
+                        "results": results,
+                        "subscribers": state.broadcaster.subscriber_count,
+                        "two_hand_zoom": zoom_ui,
+                    }
+                    if zoom_evt is not None:
+                        resp["triggered_event"] = zoom_evt
+                    await websocket.send_json(resp)
                     continue
 
                 # Backwards-compatible single-hand protocol: {"landmarks": [[...]], "hand": "Right"}
                 landmarks = msg.get("landmarks")
                 if not landmarks:
                     continue
+
+                state.event_engine.reset_two_hand_zoom()
+                if was_two_hand_zoom:
+                    for h_name in hands:
+                        bufs[h_name].truncate(keep_last=3)
+                        with state.infer_lock:
+                            state.recognizer.reset_smoothing(hand_key(h_name))
+                    was_two_hand_zoom = False
 
                 hand = "Left" if msg.get("hand") == "Left" else "Right"
                 try:

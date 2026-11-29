@@ -9,7 +9,7 @@ dry_run: false
 #   Windows: "ctrl_wheel" (Ctrl + Mouse Wheel) | "ctrl_plus_minus" (Ctrl + '+' / '-')
 #   macOS:   automatically uses Cmd + '+' / Cmd + '-' (works across Chrome, Safari, Preview, PPT, Keynote)
 zoom_method: "ctrl_wheel"
-zoom_steps: 2
+zoom_steps: 1
 
 # Gesture -> Action mapping
 # hand: "Any" | "Right" | "Left"
@@ -42,15 +42,26 @@ mappings:
     action: "ppt_prev_arrow"
     description: "向左划 -> PPT 上一页 (Left)"
 
-  dynamic_push:
+  combo_two_hand_zoom_in:
     hand: "Any"
     action: "zoom_in"
-    description: "前推 -> 放大"
+    description: "双手拉开 -> 连续步进放大"
 
-  dynamic_pull:
+  combo_two_hand_zoom_out:
     hand: "Any"
     action: "zoom_out"
-    description: "后拉 -> 缩小"
+    description: "双手合拢 -> 连续步进缩小"
+
+  # 单手前推/后拉已由双手拉开/合拢取代；如需恢复单手深度缩放，取消下面注释即可
+  # dynamic_push:
+  #   hand: "Any"
+  #   action: "zoom_in"
+  #   description: "前推 -> 放大"
+  #
+  # dynamic_pull:
+  #   hand: "Any"
+  #   action: "zoom_out"
+  #   description: "后拉 -> 缩小"
 
   static_peace:
     hand: "Any"

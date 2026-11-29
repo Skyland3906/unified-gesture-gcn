@@ -8,7 +8,13 @@
 
 ## 2026-11-29
 
-### 2026-11-29 18:04 | `fix`: 引入手腕 2D 位移与刚性掌宽双判据彻底隔离原地握拳↔张掌与前推/后拉
+### 2026-11-29 18:15 | `feat`: 实现 Plan A「双手拉开/合拢连续步进缩放」及握拳离合重置手位机制
+- 在 [src/gesture_gcn/inference/events.py](src/gesture_gcn/inference/events.py) 中新增 `GestureEventEngine.process_two_hand_zoom` 与 `reset_two_hand_zoom`：双手同时入镜且均未握拳（`open4 >= 1.20`）时，基于双掌心 2D 欧氏距离的 EMA 平滑值按固定步长（`0.065` 归一化间距、最小步进间隔 `0.16s`）连续触发 `combo_two_hand_zoom_in`（拉开）与 `combo_two_hand_zoom_out`（合拢）。
+- **防误翻页与握拳离合**：双手缩放激活期间自动屏蔽单手左右滑动事件，退出双手模式瞬间自动截断单手滑动窗口尾部残影；任意一只手握拳即作为离合器暂停并重置锚点，方便双手合回原点继续连续放大而不反向缩小；当开启「左手张掌安全锁」时自动让位不冲突。
+- 在 [src/gesture_gcn/web/app.py](src/gesture_gcn/web/app.py) 中接入 `/ws/predict` 双手批量推断链路，向 `/ws/events` 广播双手缩放事件并返回 `two_hand_zoom` 状态；在 [configs/pc_control.yaml](configs/pc_control.yaml) 中默认绑定 `combo_two_hand_zoom_in` / `combo_two_hand_zoom_out` 到 `zoom_in` / `zoom_out`（`zoom_steps: 1`，单手前推/后拉注释保留可随时按需恢复）。
+- 在前端 [src/gesture_gcn/web/static/index.html](src/gesture_gcn/web/static/index.html) 中补充中文名称、顶层双手触发事件展示及画布双掌心虚线缩放指示器，并在 [tests/test_inference_and_web.py](tests/test_inference_and_web.py) 补充双手连续缩放、防滑动串扰、握拳离合与安全锁让位单元测试。
+
+### 2026-11-29 18:04 | `fix`: 引入手腕 2D 位移与刚性掌宽双判据彻底隔离原地握拳↔张掌与前推/后拉 (`976a18e`)
 - 在 [src/gesture_gcn/inference/recognizer.py](src/gesture_gcn/inference/recognizer.py) 中基于真实样本标定为 `dynamic_push` / `dynamic_pull` 新增联合约束：必须同时满足手腕 2D 移动范围 `wrist_range >= 0.040`、掌长 `d(0,9)` 缩放 `>= 28%` 且刚性掌宽 `d(5,17)` 同步缩放（前推 `>= +32%`、后拉 `<= -28%`）。
 - 当检测到手腕基本静止（`wrist_range < 0.045`）且手指大幅开合（`open_span >= 0.38`）的原地握拳↔张掌切换时，将误触发的推拉权重压至 `×0.01`，并为当前物理姿态（`static_fist` / `static_open_palm`）提供可靠置信度下限，防止小样本 Softmax 饱和抢占。
 

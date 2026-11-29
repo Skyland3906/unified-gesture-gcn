@@ -74,6 +74,8 @@ def test_web_app_status_and_websocket(tmp_path: Path) -> None:
     assert "/api/train/progress" in html
     assert 'id="btnPip"' in html
     assert "initBgTimerWorker" in html
+    assert "combo_two_hand_zoom_in" in html
+    assert "drawTwoHandZoomOverlay" in html
 
     with client.websocket_connect("/ws/predict") as ws:
         frame = [[0.5, 0.5, 0.0] for _ in range(21)]
@@ -450,3 +452,81 @@ def test_static_finger_prior_and_fist_palm_x2_combo() -> None:
         (Path(__file__).resolve().parents[1] / "configs" / "pc_control.yaml").read_text(encoding="utf-8")
     )
     assert pc_cfg["mappings"]["combo_fist_palm_x2"]["action"] == "zoom_reset"
+    assert pc_cfg["mappings"]["combo_two_hand_zoom_in"]["action"] == "zoom_in"
+    assert pc_cfg["mappings"]["combo_two_hand_zoom_out"]["action"] == "zoom_out"
+    assert pc_cfg["zoom_steps"] == 1
+
+
+def test_two_hand_continuous_step_zoom_and_clutch() -> None:
+    def make_hand(cx: float, cy: float = 0.5, *, is_fist: bool = False) -> list[list[float]]:
+        lms = [[cx, cy, 0.0] for _ in range(21)]
+        # Wrist at (cx, cy + 0.05), middle MCP at (cx, cy - 0.05) => palm_scale = 0.10, center = (cx, cy)
+        lms[0] = [cx, cy + 0.05, 0.0]
+        lms[9] = [cx, cy - 0.05, 0.0]
+        tip_dy = -0.07 if is_fist else -0.17  # open4: 0.70 (fist) vs 1.70 (open palm)
+        for tip in (8, 12, 16, 20):
+            lms[tip] = [cx, lms[0][1] + tip_dy, 0.0]
+        return lms
+
+    engine = GestureEventEngine(ControlConfig(enabled=True, require_left_lock=False))
+    # Deliberately feed swipe_left / swipe_right predictions during spread to verify suppression
+    sw_l = PredictionResult("dynamic_swipe_left", 0.92, {"dynamic_swipe_left": 0.92}, 0.15, True, 3.0)
+    sw_r = PredictionResult("dynamic_swipe_right", 0.92, {"dynamic_swipe_right": 0.92}, 0.15, True, 3.0)
+    palm = PredictionResult("static_open_palm", 0.90, {"static_open_palm": 0.90}, 0.02, False, 3.0)
+    fist = PredictionResult("static_fist", 0.90, {"static_fist": 0.90}, 0.02, False, 3.0)
+
+    # 1. Spread hands from distance 0.20 -> 0.56 over ~1s: triggers multiple zoom_in steps & suppresses swipes
+    zoom_in_events: list[dict] = []
+    t = 100.0
+    for dist in [0.20, 0.22, 0.28, 0.32, 0.38, 0.44, 0.50, 0.56]:
+        lm_l = make_hand(0.5 - dist / 2)
+        lm_r = make_hand(0.5 + dist / 2)
+        suppress, evt, ui = engine.process_two_hand_zoom(lm_l, lm_r, sw_l, sw_r, now=t)
+        assert suppress is True
+        assert ui["active"] is True
+        if evt is not None:
+            zoom_in_events.append(evt)
+        t += 0.12
+    assert len(zoom_in_events) >= 3
+    assert all(e["gesture"] == "combo_two_hand_zoom_in" and e["hand"] == "Both" for e in zoom_in_events)
+
+    # 2. Fist clutch: clench hands, bring them back together (0.56 -> 0.20), re-open -> ZERO zoom_out fired!
+    suppress_c, evt_c, ui_c = engine.process_two_hand_zoom(
+        make_hand(0.22, is_fist=True), make_hand(0.78, is_fist=True), fist, fist, now=t
+    )
+    assert suppress_c is False
+    assert evt_c is None
+    assert ui_c.get("clutched") is True
+    t += 0.20
+
+    # Re-open at narrow distance 0.20 -> establishes fresh anchor with no zoom_out
+    suppress_o, evt_o, ui_o = engine.process_two_hand_zoom(
+        make_hand(0.40), make_hand(0.60), palm, palm, now=t
+    )
+    assert suppress_o is True
+    assert evt_o is None
+    assert ui_o["active"] is True
+    t += 0.20
+
+    # 3. Pinch hands closer from 0.44 -> 0.16: triggers zoom_out steps
+    engine.reset_two_hand_zoom()
+    zoom_out_events: list[dict] = []
+    for dist in [0.44, 0.40, 0.34, 0.28, 0.22, 0.16]:
+        suppress, evt, _ = engine.process_two_hand_zoom(
+            make_hand(0.5 - dist / 2), make_hand(0.5 + dist / 2), palm, palm, now=t
+        )
+        assert suppress is True
+        if evt is not None:
+            zoom_out_events.append(evt)
+        t += 0.12
+    assert len(zoom_out_events) >= 2
+    assert all(e["gesture"] == "combo_two_hand_zoom_out" and e["hand"] == "Both" for e in zoom_out_events)
+
+    # 4. Left-hand safety lock disables two-hand zoom completely
+    engine.update_config(ControlConfig(enabled=True, require_left_lock=True))
+    suppress_lock, evt_lock, ui_lock = engine.process_two_hand_zoom(
+        make_hand(0.20), make_hand(0.80), palm, palm, now=t + 0.1
+    )
+    assert suppress_lock is False
+    assert evt_lock is None
+    assert ui_lock["active"] is False
