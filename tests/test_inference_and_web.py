@@ -70,6 +70,8 @@ def test_web_app_status_and_websocket(tmp_path: Path) -> None:
     assert "启用相对形状分支检测" in html
     assert 'id="trainProgressWrap"' in html
     assert "/api/train/progress" in html
+    assert 'id="btnPip"' in html
+    assert "initBgTimerWorker" in html
 
     with client.websocket_connect("/ws/predict") as ws:
         frame = [[0.5, 0.5, 0.0] for _ in range(21)]

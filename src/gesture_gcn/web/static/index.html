@@ -256,6 +256,7 @@
         <button id="btnStart">开启摄像头实时识别</button>
         <button id="btnStop" class="secondary" disabled>停止</button>
         <button id="btnReset" class="secondary">重置滑动窗口</button>
+        <button id="btnPip" class="secondary" disabled title="打开悬浮小窗，全屏放映 PPT/Keynote 时防止浏览器休眠摄像头">画中画后台保活</button>
       </div>
     </div>
 
@@ -460,6 +461,7 @@
     const btnStart = document.getElementById("btnStart");
     const btnStop = document.getElementById("btnStop");
     const btnReset = document.getElementById("btnReset");
+    const btnPip = document.getElementById("btnPip");
     const btnRecord = document.getElementById("btnRecord");
     const btnTrain = document.getElementById("btnTrain");
     const btnClearOne = document.getElementById("btnClearOne");
@@ -1346,7 +1348,9 @@
         seen[side] = true;
         handMissFrames[side] = 0;
 
-        drawHandSkeleton(item.lm, side);
+        if (!document.hidden) {
+          drawHandSkeleton(item.lm, side);
+        }
 
         const coords = item.lm.map(p => [p.x, p.y, p.z]);
         if (!recordTarget) recordTarget = { side, coords };
@@ -1492,14 +1496,126 @@
       }
     }
 
+    // 内联 Web Worker 后台防降频定时器：防止浏览器在切后台或被 Keynote/PPT 遮挡时将主线程 setTimeout 限制到 1 FPS
+    let bgTimerWorker = null;
+    let bgTimerSeq = 0;
+    let bgTimerCb = null;
+
+    function initBgTimerWorker() {
+      if (bgTimerWorker || typeof Worker === "undefined" || typeof Blob === "undefined") return;
+      try {
+        const workerSrc = `
+          let tid = null;
+          self.onmessage = (e) => {
+            const d = e.data || {};
+            if (d.cmd === "clear") {
+              if (tid !== null) { clearTimeout(tid); tid = null; }
+              return;
+            }
+            if (d.cmd === "schedule") {
+              if (tid !== null) clearTimeout(tid);
+              tid = setTimeout(() => { tid = null; self.postMessage({ seq: d.seq }); }, Math.max(0, d.delay || 0));
+            }
+          };
+        `;
+        const blobUrl = URL.createObjectURL(new Blob([workerSrc], { type: "application/javascript" }));
+        bgTimerWorker = new Worker(blobUrl);
+        URL.revokeObjectURL(blobUrl);
+        bgTimerWorker.onmessage = (e) => {
+          if (e.data && e.data.seq === bgTimerSeq && typeof bgTimerCb === "function") {
+            const fn = bgTimerCb;
+            bgTimerCb = null;
+            fn();
+          }
+        };
+        bgTimerWorker.onerror = () => {
+          bgTimerWorker = null;
+        };
+      } catch (_) {
+        bgTimerWorker = null;
+      }
+    }
+
+    function clearNextFrameTimer() {
+      bgTimerSeq += 1;
+      bgTimerCb = null;
+      if (bgTimerWorker) {
+        try { bgTimerWorker.postMessage({ cmd: "clear" }); } catch (_) {}
+      }
+      if (loopTimer) {
+        clearTimeout(loopTimer);
+        loopTimer = null;
+      }
+    }
+
     function scheduleNextFrame(sessionId, delayMs) {
       if (!running || sessionId !== activeSessionId) return;
-      if (loopTimer) clearTimeout(loopTimer);
+      clearNextFrameTimer();
+      const seq = bgTimerSeq;
+      if (bgTimerWorker) {
+        bgTimerCb = () => loopFrame(sessionId);
+        try {
+          bgTimerWorker.postMessage({ cmd: "schedule", seq, delay: Math.max(0, Math.round(delayMs)) });
+          return;
+        } catch (_) {
+          bgTimerWorker = null;
+          bgTimerCb = null;
+        }
+      }
       loopTimer = setTimeout(() => loopFrame(sessionId), delayMs);
     }
 
+    function isPipActive() {
+      if (document.pictureInPictureElement === video) return true;
+      if (typeof video.webkitPresentationMode === "string" && video.webkitPresentationMode === "picture-in-picture") {
+        return true;
+      }
+      return false;
+    }
+
+    function updatePipButtonUI() {
+      const supported =
+        (document.pictureInPictureEnabled && typeof video.requestPictureInPicture === "function") ||
+        typeof video.webkitSetPresentationMode === "function";
+      if (!supported) {
+        btnPip.disabled = true;
+        btnPip.textContent = "画中画不可用";
+        return;
+      }
+      btnPip.disabled = !running;
+      btnPip.textContent = isPipActive() ? "退出画中画" : "画中画后台保活";
+    }
+
+    async function exitPipIfActive() {
+      try {
+        if (document.pictureInPictureElement) {
+          await document.exitPictureInPicture();
+        } else if (typeof video.webkitSetPresentationMode === "function" && video.webkitPresentationMode === "picture-in-picture") {
+          video.webkitSetPresentationMode("inline");
+        }
+      } catch (_) {}
+      updatePipButtonUI();
+    }
+
+    video.addEventListener("enterpictureinpicture", () => {
+      updatePipButtonUI();
+      logMsg("已开启画中画后台保活：现在可全屏播放 Keynote / PPT，摄像头将在后台持续识别。");
+    });
+    video.addEventListener("leavepictureinpicture", updatePipButtonUI);
+    video.addEventListener("webkitpresentationmodechanged", updatePipButtonUI);
+
+    document.addEventListener("visibilitychange", () => {
+      if (!running) return;
+      if (!document.hidden && video.paused && stream) {
+        video.play().catch(() => {});
+      }
+    });
+
     async function loopFrame(sessionId) {
       if (!running || sessionId !== activeSessionId) return;
+      if (video.paused && stream && !switchingCamera) {
+        video.play().catch(() => {});
+      }
       if (switchingCamera || isProcessing || (!handLandmarker && !hands) || video.readyState < 2 || video.videoWidth === 0 || video.videoHeight === 0 || video.paused || video.ended) {
         scheduleNextFrame(sessionId, 80);
         return;
@@ -1608,10 +1724,8 @@
       running = false;
       switchingCamera = false;
       isProcessing = false;
-      if (loopTimer) {
-        clearTimeout(loopTimer);
-        loopTimer = null;
-      }
+      clearNextFrameTimer();
+      exitPipIfActive();
       stopMediaStream();
       if (ws) {
         try { ws.close(); } catch (_) {}
@@ -1627,6 +1741,7 @@
       btnStart.disabled = false;
       btnStop.disabled = true;
       btnRecord.disabled = true;
+      updatePipButtonUI();
       camStatus.textContent = "摄像头已停止";
       logMsg(message);
     }
@@ -1776,18 +1891,43 @@
         logMsg("步骤 3/3：正在连接后端推理模型...");
         connectWS();
 
+        initBgTimerWorker();
         running = true;
         btnRecord.disabled = false;
+        updatePipButtonUI();
         const activeName = stream.getVideoTracks()[0]?.label || "默认摄像头";
         const camCount = cameraSelect.options.length;
         const skipNote = openResult.skipped.length > 0 ? `（已自动跳过不可用设备）` : "";
         const engineNote = trackerEngineName ? ` | 引擎: ${trackerEngineName}` : "";
+        const bgNote = bgTimerWorker ? " | 后台防降频已启用" : "";
         camStatus.textContent = "已启动，等待手部进入画面";
-        logMsg(`已启用 [${activeName}]${skipNote}${engineNote}，正在实时识别（共检测到 ${camCount} 个摄像头）...`);
+        logMsg(`已启用 [${activeName}]${skipNote}${engineNote}${bgNote}，正在实时识别（共检测到 ${camCount} 个摄像头）...`);
         scheduleNextFrame(sessionId, FAST_YIELD_MS);
       } catch (err) {
         if (sessionId !== activeSessionId) return;
         stopSession("启动失败: " + err.message);
+      }
+    };
+
+    btnPip.onclick = async () => {
+      if (!running || !stream) return;
+      try {
+        if (isPipActive()) {
+          await exitPipIfActive();
+          logMsg("已退出画中画悬浮窗。");
+          return;
+        }
+        if (document.pictureInPictureEnabled && typeof video.requestPictureInPicture === "function") {
+          await video.requestPictureInPicture();
+        } else if (typeof video.webkitSetPresentationMode === "function") {
+          video.webkitSetPresentationMode("picture-in-picture");
+        } else {
+          logMsg("当前浏览器不支持画中画，请使用 Chrome / Edge 并保持窗口可见。");
+        }
+      } catch (err) {
+        logMsg("画中画切换失败: " + err.message);
+      } finally {
+        updatePipButtonUI();
       }
     };
 

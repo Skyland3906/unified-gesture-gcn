@@ -8,7 +8,12 @@
 
 ## 2026-11-29
 
-### 2026-11-29 16:58 | `fix`: 修复在线训练 500 报错吞异常、MPS 并发冲突及原子保存权重
+### 2026-11-29 17:04 | `feat`: 新增浏览器后台防降频 Web Worker 定时器与一键画中画保活
+- 在 [src/gesture_gcn/web/static/index.html](src/gesture_gcn/web/static/index.html) 中引入内联 `Blob` Web Worker 定时器驱动 `loopFrame`，绕开浏览器切后台或被 Keynote / PPT 窗口遮挡时将主线程 `setTimeout` 降频至 1 FPS 的限制，并在页面不可见时自动跳过可见骨架重绘以降低开销。
+- 新增「画中画后台保活」按钮（兼容 Chrome/Edge 标准 `requestPictureInPicture` 与 Safari `webkitSetPresentationMode`），全屏放映 Keynote / PPT 时可通过悬浮小窗防止浏览器休眠摄像头解码器并实时确认手部入镜状态。
+- 在 [tests/test_inference_and_web.py](tests/test_inference_and_web.py) 中补充前端后台保活控件与 Worker 定时器断言。
+
+### 2026-11-29 16:58 | `fix`: 修复在线训练 500 报错吞异常、MPS 并发冲突及原子保存权重 (`0618f9c`)
 - 在 [src/gesture_gcn/web/app.py](src/gesture_gcn/web/app.py) 中将编译与保存权重纳入 `/api/train` 统一 `try/except`，确保异常时必定释放 `running` 状态（避免后续 409 死锁）并返回标准 JSON 错误详情，同时在训练期间暂停 Apple Silicon MPS 实时推理以避免 Metal 多线程并发崩溃。
 - 在 [src/gesture_gcn/inference/recognizer.py](src/gesture_gcn/inference/recognizer.py) 中将 `save_checkpoint` 改为先转移权重至 CPU 再通过临时文件原子替换写入，提升 MPS/跨平台保存稳定性。
 - 在 [src/gesture_gcn/web/static/index.html](src/gesture_gcn/web/static/index.html) 中增强 `/api/train` 响应解析以兼容非 JSON 错误文本（不再出现 `Unexpected token 'I', "Internal S"... is not valid JSON`），并兼容训练期 `status: "training"` 暂停回包。
