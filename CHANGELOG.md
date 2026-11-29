@@ -8,7 +8,11 @@
 
 ## 2026-11-29
 
-### 2026-11-29 17:57 | `fix`: 消除原地握拳↔张掌连续切换时因掌骨投影伸缩导致的误判前推/后拉
+### 2026-11-29 18:04 | `fix`: 引入手腕 2D 位移与刚性掌宽双判据彻底隔离原地握拳↔张掌与前推/后拉
+- 在 [src/gesture_gcn/inference/recognizer.py](src/gesture_gcn/inference/recognizer.py) 中基于真实样本标定为 `dynamic_push` / `dynamic_pull` 新增联合约束：必须同时满足手腕 2D 移动范围 `wrist_range >= 0.040`、掌长 `d(0,9)` 缩放 `>= 28%` 且刚性掌宽 `d(5,17)` 同步缩放（前推 `>= +32%`、后拉 `<= -28%`）。
+- 当检测到手腕基本静止（`wrist_range < 0.045`）且手指大幅开合（`open_span >= 0.38`）的原地握拳↔张掌切换时，将误触发的推拉权重压至 `×0.01`，并为当前物理姿态（`static_fist` / `static_open_palm`）提供可靠置信度下限，防止小样本 Softmax 饱和抢占。
+
+### 2026-11-29 17:57 | `fix`: 消除原地握拳↔张掌连续切换时因掌骨投影伸缩导致的误判前推/后拉 (`e2f82ff`)
 - 在 [src/gesture_gcn/inference/recognizer.py](src/gesture_gcn/inference/recognizer.py) 中计算窗口手指开合跨度 `open_span`，当检测到原地手指大幅开合（`open_span >= 0.40` 且手腕平移 `< 0.10`）时，将 `dynamic_push` / `dynamic_pull` 缩放门槛自动收紧至 `0.42`（普通场景提升至 `0.24`，真实推拉实测为 `0.53–0.76`），同时不再错误触发 `is_strong_translation_or_zoom` 压制静态握拳/张掌，彻底避免握拳↔张掌连做时误触发放大/缩小。
 - 在 [tests/test_inference_and_web.py](tests/test_inference_and_web.py) 中补充含 ±25% 掌骨尺度抖动的原地握拳↔张掌抗推拉误判回归测试。
 

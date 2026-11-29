@@ -341,6 +341,10 @@ def test_static_finger_prior_and_fist_palm_x2_combo() -> None:
         seq[1, :, 0] = 0.7
         seq[0, :, 9] = 0.5
         seq[1, :, 9] = 0.5
+        seq[0, :, 5] = 0.42
+        seq[1, :, 5] = 0.5
+        seq[0, :, 17] = 0.58
+        seq[1, :, 17] = 0.5
         seq[0, :, 4], seq[1, :, 4] = thumb_xy
         seq[0, :, 8], seq[1, :, 8] = idx_xy
         for tip in (12, 16, 20):

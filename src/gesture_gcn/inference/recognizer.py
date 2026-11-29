@@ -179,7 +179,14 @@ class GestureRecognizer:
         abs_dy = abs(dy)
         disp_xy = (dx * dx + dy * dy) ** 0.5
 
-        # 2D palm scale (wrist 0 -> middle MCP 9): check both recent and full-window scale change
+        # Wrist 2D motion range across window: genuine push/pull shifts wrist in perspective (>=0.06),
+        # whereas in-place fist <-> open_palm keeps the wrist nearly stationary (~0.01-0.03).
+        wrist_xy = raw_seq[:2, :, 0]  # (2, T)
+        wrist_range = float((wrist_xy.max(dim=1).values - wrist_xy.min(dim=1).values).norm().item())
+
+        # 2D palm length (0 -> 9) AND rigid palm width (5 -> 17):
+        # True depth push/pull scales BOTH length and width together, whereas clenching a fist
+        # only foreshortens (0 -> 9) while keeping palm width (5 -> 17) nearly constant.
         palm_vecs = raw_seq[:2, :, 9] - raw_seq[:2, :, 0]  # (2, T)
         palm_scales = torch.linalg.norm(palm_vecs, dim=0).clamp(min=1e-4)  # (T,)
         s_start = float(palm_scales[0].item())
@@ -188,6 +195,14 @@ class GestureRecognizer:
         ds_rec = (s_end - s_recent) / max(s_recent, 0.05)
         ds_full = (s_end - s_start) / max(s_start, 0.05)
         ds = ds_full if (abs(ds_full) > abs(ds_rec) and ds_rec * ds_full >= -0.01) else ds_rec
+
+        palm_widths = torch.linalg.norm(raw_seq[:2, :, 17] - raw_seq[:2, :, 5], dim=0).clamp(min=1e-4)
+        w_start = float(palm_widths[0].item())
+        w_recent = float(palm_widths[-k].item())
+        w_end = float(palm_widths[-1].item())
+        dw_rec = (w_end - w_recent) / max(w_recent, 0.04)
+        dw_full = (w_end - w_start) / max(w_start, 0.04)
+        ds_wid = dw_full if (abs(dw_full) > abs(dw_rec) and dw_rec * dw_full >= -0.01) else dw_rec
 
         # Finger openness: average distance from fingertips (8,12,16,20) to wrist (0) / palm_scale
         tips = raw_seq[:2, :, (8, 12, 16, 20)] - raw_seq[:2, :, 0:1]  # (2, T, 4)
@@ -199,12 +214,24 @@ class GestureRecognizer:
         max_close_drop = max(open_start_full - open_end, open_start_recent - open_end)
         open_span = float((open_curve.max() - open_curve.min()).item())
 
-        # Clenching/opening fingers in place naturally foreshortens/re-expands 2D palm_scale by ~0.15-0.30;
-        # distinguish genuine depth push/pull (real |ds| ~ 0.50-0.75) from in-place fist<->palm cycling.
-        is_in_place_finger_flex = open_span >= 0.40 and disp_xy < 0.10
-        min_zoom_ds = 0.42 if is_in_place_finger_flex else 0.24
+        # Genuine depth push/pull requires: (1) wrist actually moves in perspective (wrist_range >= 0.040),
+        # (2) BOTH palm length AND rigid palm width scale together, and (3) not dominated by XY swipe.
+        is_genuine_push = (
+            wrist_range >= 0.040
+            and ds >= 0.28
+            and ds_wid >= 0.32
+            and abs(ds) >= 0.9 * disp_xy
+            and open_end >= 1.25
+        )
+        is_genuine_pull = (
+            wrist_range >= 0.040
+            and ds <= -0.28
+            and ds_wid <= -0.28
+            and abs(ds) >= 0.9 * disp_xy
+        )
+        is_in_place_finger_flex = open_span >= 0.38 and wrist_range < 0.045 and disp_xy < 0.08
         is_strong_translation_or_zoom = (
-            motion_energy >= 0.095 and (disp_xy >= 0.11 or abs(ds) >= min_zoom_ds)
+            motion_energy >= 0.095 and (disp_xy >= 0.11 or is_genuine_push or is_genuine_pull)
         )
 
         # Latest 2-frame static finger geometry (calibrated on 21-point MediaPipe hands):
@@ -265,15 +292,11 @@ class GestureRecognizer:
                 if dy < 0.08 or abs_dy < 1.25 * abs_dx:
                     weights[i] *= 0.10
             elif lbl == "dynamic_push":
-                # Genuine push has clear palm enlargement (>=0.24, or >=0.42 if fingers are flexing)
-                # and is not a closed fist or dominated by large XY swipe
-                if ds < min_zoom_ds or abs(ds) < 0.9 * disp_xy or open_end < 1.25:
-                    weights[i] *= 0.08
+                if not is_genuine_push:
+                    weights[i] *= 0.01 if is_in_place_finger_flex else 0.06
             elif lbl == "dynamic_pull":
-                # Genuine pull has clear palm shrinkage (<=-0.24, or <=-0.42 if fingers are flexing)
-                # and is not dominated by large XY swipe
-                if ds > -min_zoom_ds or abs(ds) < 0.9 * disp_xy:
-                    weights[i] *= 0.08
+                if not is_genuine_pull:
+                    weights[i] *= 0.01 if is_in_place_finger_flex else 0.06
             elif lbl == "dynamic_grab_close":
                 # Genuine grab must actually close fingers and end relatively closed
                 if open_end > 1.50 or max_close_drop < 0.14:
@@ -288,12 +311,12 @@ class GestureRecognizer:
                 if open_end > 1.28 or is_peace_pose:
                     weights[i] *= 0.08
                 elif is_fist_pose and not is_strong_translation_or_zoom:
-                    weights[i] *= 1.35
+                    weights[i] *= 3.0 if is_in_place_finger_flex else 1.35
             elif lbl == "static_open_palm":
                 if open_end < 1.32 or r_min4 < 1.05 or is_ok_pinch_pose:
                     weights[i] *= 0.08
                 elif is_open_palm_pose and not is_strong_translation_or_zoom:
-                    weights[i] *= 1.35
+                    weights[i] *= 3.0 if is_in_place_finger_flex else 1.35
             elif lbl == "static_peace":
                 # Genuine peace requires index+middle extended AND ring+pinky curled
                 if not is_peace_pose:
@@ -314,6 +337,15 @@ class GestureRecognizer:
                 weights[i] *= 0.30
 
         adjusted = probs * weights
+        # During rapid in-place fist <-> open_palm cycling (stationary wrist), ensure the physically
+        # observed end pose (fist or open palm) gets a clean floor so raw push/pull softmax saturation
+        # from small training sets cannot drown out the true static pose.
+        if is_in_place_finger_flex and not is_strong_translation_or_zoom:
+            for i, lbl in enumerate(self.labels):
+                if lbl == "static_fist" and is_fist_pose:
+                    adjusted[i] = max(float(adjusted[i].item()), 0.18)
+                elif lbl == "static_open_palm" and is_open_palm_pose:
+                    adjusted[i] = max(float(adjusted[i].item()), 0.18)
         denom = float(adjusted.sum().item())
         return adjusted / denom if denom > 1e-8 else probs
 
