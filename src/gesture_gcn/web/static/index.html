@@ -99,6 +99,77 @@
       background: rgba(15, 23, 42, 0.82); border: 1px solid var(--border);
       padding: 6px 12px; border-radius: 999px; font-size: 0.85rem;
     }
+    .stage-pause-badge {
+      position: absolute; top: 12px; right: 12px; z-index: 6;
+      display: none; align-items: center; gap: 6px;
+      background: rgba(245, 158, 11, 0.92); color: #0f172a;
+      padding: 6px 14px; border-radius: 999px; font-size: 0.85rem; font-weight: 800;
+      box-shadow: 0 2px 14px rgba(245, 158, 11, 0.45);
+      pointer-events: none;
+    }
+    .stage-pause-badge.show { display: inline-flex; }
+    .hero-switch-bar {
+      display: flex; align-items: center; justify-content: space-between; gap: 14px;
+      margin-bottom: 12px; padding: 12px 16px; border-radius: 12px;
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.16), rgba(15, 23, 42, 0.92));
+      border: 1.5px solid rgba(34, 197, 94, 0.55);
+      box-shadow: 0 4px 18px rgba(34, 197, 94, 0.12);
+      cursor: pointer; user-select: none;
+      transition: background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .hero-switch-bar.paused {
+      background: linear-gradient(135deg, rgba(245, 158, 11, 0.14), rgba(15, 23, 42, 0.94));
+      border-color: rgba(245, 158, 11, 0.55);
+      box-shadow: 0 4px 18px rgba(245, 158, 11, 0.10);
+    }
+    .hero-switch-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    .hero-switch-title-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .hero-switch-dot {
+      width: 10px; height: 10px; border-radius: 50%; background: var(--green);
+      box-shadow: 0 0 10px var(--green); flex-shrink: 0;
+      transition: background 0.2s ease, box-shadow 0.2s ease;
+    }
+    .hero-switch-bar.paused .hero-switch-dot {
+      background: var(--amber); box-shadow: 0 0 8px var(--amber);
+    }
+    .hero-switch-title { font-size: 1.05rem; font-weight: 800; color: #f8fafc; letter-spacing: 0.01em; }
+    .hero-switch-pill {
+      font-size: 0.75rem; font-weight: 800; padding: 2px 9px; border-radius: 999px;
+      background: rgba(34, 197, 94, 0.22); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.45);
+    }
+    .hero-switch-bar.paused .hero-switch-pill {
+      background: rgba(245, 158, 11, 0.22); color: #fbbf24; border-color: rgba(245, 158, 11, 0.45);
+    }
+    .hero-switch-kbd {
+      font-size: 0.72rem; font-weight: 700; padding: 1px 7px; border-radius: 5px;
+      background: rgba(51, 65, 85, 0.7); color: #cbd5e1; border: 1px solid var(--border);
+    }
+    .hero-switch-sub { font-size: 0.8rem; color: var(--muted); }
+    .toggle-switch {
+      position: relative; display: inline-block; width: 62px; height: 34px; flex-shrink: 0;
+    }
+    .toggle-switch input { opacity: 0; width: 0; height: 0; position: absolute; }
+    .toggle-slider {
+      position: absolute; inset: 0; cursor: pointer;
+      background: #334155; border: 1.5px solid #475569; border-radius: 999px;
+      transition: background 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+    }
+    .toggle-slider::before {
+      content: ""; position: absolute; width: 26px; height: 26px; left: 3px; top: 2.5px;
+      background: #fff; border-radius: 50%;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.38);
+      transition: transform 0.22s cubic-bezier(0.34, 1.3, 0.64, 1);
+    }
+    .toggle-switch input:checked + .toggle-slider {
+      background: var(--green); border-color: #4ade80;
+      box-shadow: 0 0 14px rgba(34, 197, 94, 0.45);
+    }
+    .toggle-switch input:checked + .toggle-slider::before {
+      transform: translateX(27px);
+    }
+    .toggle-switch input:focus-visible + .toggle-slider {
+      outline: 2px solid var(--accent); outline-offset: 2px;
+    }
     .controls { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
     button {
       background: var(--accent); color: #0f172a; border: none; font-weight: 600;
@@ -107,6 +178,15 @@
     button.secondary { background: #334155; color: var(--text); }
     button.danger { background: var(--red); color: #fff; }
     button.success { background: var(--green); color: #052e16; }
+    button.orb-btn {
+      background: linear-gradient(135deg, #0ea5e9, #10b981); color: #022c22;
+      box-shadow: 0 2px 12px rgba(16, 185, 129, 0.28);
+    }
+    button.orb-btn.active {
+      background: rgba(16, 185, 129, 0.22); color: #4ade80;
+      border: 1.5px solid rgba(34, 197, 94, 0.65);
+      box-shadow: 0 0 14px rgba(34, 197, 94, 0.25);
+    }
     button:disabled { opacity: 0.5; cursor: not-allowed; }
     .options-bar {
       display: flex; justify-content: space-between; align-items: center;
@@ -235,10 +315,26 @@
   <div class="grid">
     <!-- Left: Camera & Skeleton -->
     <div class="card">
+      <label class="hero-switch-bar" id="heroControlBar" for="heroControlToggle" title="点击或按 G 键快速开关手势操控">
+        <div class="hero-switch-info">
+          <div class="hero-switch-title-row">
+            <span class="hero-switch-dot"></span>
+            <span class="hero-switch-title">手势操控总开关</span>
+            <span class="hero-switch-pill" id="heroControlPill">已开启</span>
+            <span class="hero-switch-kbd">快捷键 G</span>
+          </div>
+          <div class="hero-switch-sub" id="heroControlSub">实时识别正常，手势触发将操控电脑（关闭后可自由比划不误触）</div>
+        </div>
+        <span class="toggle-switch">
+          <input type="checkbox" id="heroControlToggle" checked />
+          <span class="toggle-slider"></span>
+        </span>
+      </label>
       <div class="stage" id="videoStage">
         <video id="video" autoplay playsinline muted></video>
         <canvas id="canvas" width="640" height="480"></canvas>
         <div class="overlay-badge" id="camStatus">摄像头未开启</div>
+        <div class="stage-pause-badge" id="stagePauseBadge">⏸ 手势操控已暂停</div>
         <div class="rec-pill" id="recPill"><span class="rec-dot"></span><span id="recPillText">REC 1.2s</span></div>
         <div class="rec-hud" id="recHud">
           <div class="rec-big" id="recBig">3</div>
@@ -257,6 +353,15 @@
         <button id="btnStop" class="secondary" disabled>停止</button>
         <button id="btnReset" class="secondary">重置滑动窗口</button>
         <button id="btnPip" class="secondary" disabled title="打开悬浮小窗，全屏放映 PPT/Keynote 时防止浏览器休眠摄像头">画中画后台保活</button>
+        <button id="btnOverlay" class="orb-btn" title="在桌面最上层打开左右手合一的半透明液体圆形悬浮窗（支持全屏 PPT/WPS 置顶，快捷键 O）">🫧 圆形状态悬浮窗</button>
+      </div>
+      <div class="options-bar" id="overlayDisplayBar" style="margin-top:10px; margin-bottom:0;">
+        <span style="color:var(--text); font-weight:600;">🫧 悬浮窗显示：</span>
+        <label><input type="checkbox" id="ovShowFunction" checked /> 功能名称</label>
+        <label><input type="checkbox" id="ovShowGesture" checked /> 手势类别(小字)</label>
+        <label><input type="checkbox" id="ovShowLiquid" checked /> 液体填充精度</label>
+        <label><input type="checkbox" id="ovShowAccuracy" checked /> 精度数值</label>
+        <label><input type="checkbox" id="ovShowHandTitle" checked /> 左右手标签</label>
       </div>
     </div>
 
@@ -462,6 +567,92 @@
     const btnStop = document.getElementById("btnStop");
     const btnReset = document.getElementById("btnReset");
     const btnPip = document.getElementById("btnPip");
+    const btnOverlay = document.getElementById("btnOverlay");
+    let overlayRunning = false;
+
+    function renderOverlayButtonUI() {
+      if (!btnOverlay) return;
+      btnOverlay.classList.toggle("active", Boolean(overlayRunning));
+      btnOverlay.textContent = overlayRunning ? "🫧 关闭圆形悬浮窗" : "🫧 圆形状态悬浮窗";
+    }
+
+    async function toggleDesktopOverlay() {
+      if (!btnOverlay) return;
+      btnOverlay.disabled = true;
+      try {
+        const res = await fetch("/api/overlay/toggle", { method: "POST" });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.detail || `HTTP ${res.status}`);
+        }
+        overlayRunning = Boolean(data.running);
+        renderOverlayButtonUI();
+        logMsg(
+          overlayRunning
+            ? "已开启桌面半透明圆形悬浮窗（可任意拖动、滚轮调透明度、右键快捷菜单，悬浮于其他应用之上）。"
+            : "已关闭桌面圆形状态悬浮窗。"
+        );
+      } catch (err) {
+        logMsg("切换圆形悬浮窗失败: " + err.message);
+      } finally {
+        btnOverlay.disabled = false;
+      }
+    }
+    if (btnOverlay) {
+      btnOverlay.onclick = toggleDesktopOverlay;
+    }
+
+    const ovDisplayEls = {
+      show_function: document.getElementById("ovShowFunction"),
+      show_gesture: document.getElementById("ovShowGesture"),
+      show_liquid: document.getElementById("ovShowLiquid"),
+      show_accuracy_text: document.getElementById("ovShowAccuracy"),
+      show_hand_title: document.getElementById("ovShowHandTitle"),
+    };
+    let overlayDisplaySyncedFromLocal = false;
+
+    function readOverlayDisplayUI() {
+      return {
+        show_function: Boolean(ovDisplayEls.show_function?.checked ?? true),
+        show_gesture: Boolean(ovDisplayEls.show_gesture?.checked ?? true),
+        show_liquid: Boolean(ovDisplayEls.show_liquid?.checked ?? true),
+        show_accuracy_text: Boolean(ovDisplayEls.show_accuracy_text?.checked ?? true),
+        show_hand_title: Boolean(ovDisplayEls.show_hand_title?.checked ?? true),
+      };
+    }
+
+    function applyOverlayDisplayUI(cfg) {
+      if (!cfg || typeof cfg !== "object") return;
+      for (const [k, el] of Object.entries(ovDisplayEls)) {
+        if (el && typeof cfg[k] === "boolean") {
+          el.checked = cfg[k];
+        }
+      }
+      try {
+        localStorage.setItem("overlayDisplayV1", JSON.stringify(readOverlayDisplayUI()));
+      } catch (_) {}
+    }
+
+    async function syncOverlayDisplayToServer() {
+      const payload = readOverlayDisplayUI();
+      try {
+        localStorage.setItem("overlayDisplayV1", JSON.stringify(payload));
+      } catch (_) {}
+      try {
+        const res = await fetch("/api/overlay/display", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        if (res.ok) {
+          applyOverlayDisplayUI(await res.json());
+        }
+      } catch (_) {}
+    }
+
+    for (const el of Object.values(ovDisplayEls)) {
+      if (el) el.onchange = syncOverlayDisplayToServer;
+    }
     const btnRecord = document.getElementById("btnRecord");
     const btnTrain = document.getElementById("btnTrain");
     const btnClearOne = document.getElementById("btnClearOne");
@@ -475,6 +666,11 @@
     const cameraSelect = document.getElementById("cameraSelect");
     const btnRefreshCams = document.getElementById("btnRefreshCams");
     const controlEnabledEl = document.getElementById("controlEnabled");
+    const heroControlToggleEl = document.getElementById("heroControlToggle");
+    const heroControlBarEl = document.getElementById("heroControlBar");
+    const heroControlPillEl = document.getElementById("heroControlPill");
+    const heroControlSubEl = document.getElementById("heroControlSub");
+    const stagePauseBadgeEl = document.getElementById("stagePauseBadge");
     const requireLeftLockEl = document.getElementById("requireLeftLock");
     const controlStatusEl = document.getElementById("controlStatus");
 
@@ -511,6 +707,27 @@
     };
     let lastTriggeredText = "等待触发";
 
+    function renderHeroControlUI() {
+      const on = Boolean(controlConfig.enabled);
+      const sub = controlConfig.subscribers || 0;
+      if (heroControlToggleEl) heroControlToggleEl.checked = on;
+      if (controlEnabledEl) controlEnabledEl.checked = on;
+      if (heroControlBarEl) heroControlBarEl.classList.toggle("paused", !on);
+      if (heroControlPillEl) {
+        heroControlPillEl.textContent = on
+          ? (sub > 0 ? `操控中 · ${sub} 端在线` : "已开启")
+          : "已暂停操控";
+      }
+      if (heroControlSubEl) {
+        heroControlSubEl.textContent = on
+          ? "实时识别正常，手势触发将推送电脑操控指令（关闭后可自由比划不误触）"
+          : "已暂停电脑操控指令推送（画面与骨架识别继续运行，不会误翻页/缩放）";
+      }
+      if (stagePauseBadgeEl) {
+        stagePauseBadgeEl.classList.toggle("show", !on);
+      }
+    }
+
     function renderControlStatus() {
       const sub = controlConfig.subscribers || 0;
       const stateText = controlConfig.enabled ? `操控端: ${sub}` : `已暂停 (操控端: ${sub})`;
@@ -518,11 +735,25 @@
       controlStatusEl.style.color = controlConfig.enabled
         ? (sub > 0 ? "var(--green)" : "var(--accent)")
         : "var(--muted)";
+      renderHeroControlUI();
+    }
+
+    async function setControlEnabled(nextEnabled, announce = false) {
+      const enabled = Boolean(nextEnabled);
+      controlConfig.enabled = enabled;
+      if (controlEnabledEl) controlEnabledEl.checked = enabled;
+      if (heroControlToggleEl) heroControlToggleEl.checked = enabled;
+      renderControlStatus();
+      if (announce) {
+        logMsg(enabled ? "已开启手势操控：手势触发将正常推送操控指令。" : "已暂停手势操控：可自由比划，不会触发电脑翻页或缩放。");
+      }
+      await syncControlConfig();
     }
 
     async function syncControlConfig() {
-      controlConfig.enabled = controlEnabledEl.checked;
+      controlConfig.enabled = Boolean(controlEnabledEl.checked);
       controlConfig.require_left_lock = requireLeftLockEl.checked;
+      renderHeroControlUI();
       try {
         const res = await fetch("/api/control/config", {
           method: "POST",
@@ -543,7 +774,10 @@
       } catch (_) {}
     }
 
-    controlEnabledEl.onchange = syncControlConfig;
+    controlEnabledEl.onchange = () => setControlEnabled(controlEnabledEl.checked, true);
+    if (heroControlToggleEl) {
+      heroControlToggleEl.onchange = () => setControlEnabled(heroControlToggleEl.checked, true);
+    }
     requireLeftLockEl.onchange = syncControlConfig;
 
     const VIRTUAL_CAM_RE = /virtual|obs|vcam|wecam|ivcam|manycam|snap|droidcam|iriun|epoccam|youcam|e2esoft|splitcam|camo|nvidia broadcast|xsplit|mmhmm|虚拟|直播|美颜|\bir\b|infrared|depth|hello/i;
@@ -902,9 +1136,32 @@
         const shapeTag = activeUseShapeBranch ? "相对形状分支: 开启" : "相对形状分支: 关闭";
         modelMeta.textContent =
           `运行设备: ${zhDevice(data.device)} | 骨架: ${zhSkeleton(data.skeleton_type)} | 窗口: ${data.seq_len} 帧 | 参数量: ${data.params_m}M | 类别数: ${data.labels.length} | ${shapeTag}`;
+        if (typeof data.overlay_running === "boolean") {
+          overlayRunning = data.overlay_running;
+          renderOverlayButtonUI();
+        }
+        if (data.overlay_display) {
+          if (!overlayDisplaySyncedFromLocal) {
+            overlayDisplaySyncedFromLocal = true;
+            let savedDisp = null;
+            try {
+              const raw = localStorage.getItem("overlayDisplayV1");
+              if (raw) savedDisp = JSON.parse(raw);
+            } catch (_) {}
+            if (savedDisp && typeof savedDisp === "object") {
+              applyOverlayDisplayUI(savedDisp);
+              syncOverlayDisplayToServer();
+            } else {
+              applyOverlayDisplayUI(data.overlay_display);
+            }
+          } else {
+            applyOverlayDisplayUI(data.overlay_display);
+          }
+        }
         if (data.control) {
           controlConfig = data.control;
           controlEnabledEl.checked = Boolean(controlConfig.enabled);
+          if (heroControlToggleEl) heroControlToggleEl.checked = Boolean(controlConfig.enabled);
           requireLeftLockEl.checked = Boolean(controlConfig.require_left_lock);
           renderControlStatus();
         }
@@ -968,7 +1225,7 @@
       ws = new WebSocket(`${proto}://${location.host}/ws/predict`);
       ws.onmessage = (evt) => {
         const d = JSON.parse(evt.data);
-        if (d.status === "reset" || d.status === "training") {
+        if (d.status === "reset" || d.status === "hands_idle" || d.status === "training") {
           wsPending = false;
           return;
         }
@@ -976,6 +1233,17 @@
         if (d.error) return;
         if (typeof d.subscribers === "number") {
           controlConfig.subscribers = d.subscribers;
+        }
+        if (typeof d.control_enabled === "boolean" && d.control_enabled !== controlConfig.enabled) {
+          controlConfig.enabled = d.control_enabled;
+          renderControlStatus();
+        }
+        if (typeof d.overlay_running === "boolean" && d.overlay_running !== overlayRunning) {
+          overlayRunning = d.overlay_running;
+          renderOverlayButtonUI();
+        }
+        if (d.overlay_display && typeof d.overlay_display === "object") {
+          applyOverlayDisplayUI(d.overlay_display);
         }
         if (d.results && typeof d.results === "object") {
           lastTwoHandZoom = (d.two_hand_zoom && typeof d.two_hand_zoom === "object")
@@ -1447,6 +1715,9 @@
             handAppearStreak[side] = 0;
           }
           handMissFrames[side] += 1;
+          if (handMissFrames[side] === 8 && ws && ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ action: "hands_idle", hand: side }));
+          }
           if (handMissFrames[side] === 25) resetHand(side);
         }
       }
@@ -1808,7 +2079,12 @@
       exitPipIfActive();
       stopMediaStream();
       if (ws) {
-        try { ws.close(); } catch (_) {}
+        try {
+          if (ws.readyState === WebSocket.OPEN) {
+            ws.send(JSON.stringify({ action: "reset" }));
+          }
+          ws.close();
+        } catch (_) {}
         ws = null;
       }
       wsPending = false;
@@ -2163,9 +2439,18 @@
     btnRecord.onclick = startTimedRecord;
 
     window.addEventListener("keydown", (e) => {
-      if (e.code === "Space" && document.activeElement !== labelInput && running && !isRecordBusy) {
+      const tag = document.activeElement ? document.activeElement.tagName : "";
+      const isTyping = document.activeElement === labelInput || tag === "INPUT" && document.activeElement.type === "text" || tag === "TEXTAREA";
+      if (isTyping || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.code === "Space" && running && !isRecordBusy) {
         e.preventDefault();
         startTimedRecord();
+      } else if (e.code === "KeyG" && !e.repeat) {
+        e.preventDefault();
+        setControlEnabled(!controlConfig.enabled, true);
+      } else if (e.code === "KeyO" && !e.repeat) {
+        e.preventDefault();
+        toggleDesktopOverlay();
       }
     });
 
@@ -2270,6 +2555,7 @@
       logMsg("已清空所有自定义录制样本。");
     };
 
+    renderHeroControlUI();
     fetchStatus();
     refreshCameraList(true);
   </script>

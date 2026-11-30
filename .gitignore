@@ -21,3 +21,4 @@ build/
 
 # Downloaded MediaPipe static assets (fetched via scripts/download_assets.py)
 src/gesture_gcn/web/static/mediapipe/
+src/gesture_gcn/overlay/.bin/

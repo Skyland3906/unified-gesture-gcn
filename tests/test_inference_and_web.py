@@ -77,6 +77,14 @@ def test_web_app_status_and_websocket(tmp_path: Path) -> None:
     assert "combo_two_hand_zoom_in" in html
     assert "combo_two_hand_fist_palm" in html
     assert "drawTwoHandZoomOverlay" in html
+    assert 'id="heroControlToggle"' in html
+    assert "手势操控总开关" in html
+    assert 'id="stagePauseBadge"' in html
+    assert 'id="btnOverlay"' in html
+    assert "圆形状态悬浮窗" in html
+    assert 'id="overlayDisplayBar"' in html
+    assert 'id="ovShowFunction"' in html
+    assert 'id="ovShowGesture"' in html
 
     with client.websocket_connect("/ws/predict") as ws:
         frame = [[0.5, 0.5, 0.0] for _ in range(21)]
@@ -561,3 +569,121 @@ def test_two_hand_continuous_step_zoom_and_clutch() -> None:
     assert suppress_lock is False
     assert evt_lock is None
     assert ui_lock["active"] is False
+
+
+def test_overlay_websocket_stream_and_liquid_geometry(tmp_path: Path) -> None:
+    import importlib.util
+    import math
+    import shutil
+
+    default_ckpt = Path(__file__).resolve().parents[1] / "checkpoints" / "unified_gesture_gcn.pt"
+    ckpt_copy = tmp_path / "ckpt.pt"
+    if default_ckpt.exists():
+        shutil.copy(default_ckpt, ckpt_copy)
+
+    app = create_app(
+        checkpoint_path=ckpt_copy,
+        custom_store_path=tmp_path / "custom.json",
+    )
+    client = TestClient(app)
+
+    st = client.get("/api/overlay/status")
+    assert st.status_code == 200
+    assert st.json()["running"] is False
+    assert st.json()["display"]["show_function"] is True
+    assert st.json()["display"]["show_gesture"] is True
+
+    # Verify concise function-name resolution from pc_control.yaml
+    from gesture_gcn.overlay import OverlayStateHub
+
+    hub = OverlayStateHub(
+        control_enabled=True,
+        pc_control_path=Path(__file__).resolve().parents[1] / "configs" / "pc_control.yaml",
+    )
+    assert hub.resolve_function_zh("Right", "dynamic_swipe_right") == "下一页"
+    assert hub.resolve_function_zh("Right", "dynamic_swipe_up") == "上一页"
+    assert hub.resolve_function_zh("Right", "static_peace") == "放映"
+    assert hub.resolve_function_zh("Right", "static_idle") == "待机"
+    assert hub.resolve_function_zh("Right", "static_open_palm") == "待命"
+
+    with client.websocket_connect("/ws/overlay") as ov_ws:
+        init_snap = ov_ws.receive_json()
+        assert init_snap["event"] == "overlay_state"
+        assert init_snap["Left"]["detected"] is False
+        assert init_snap["Right"]["detected"] is False
+        assert init_snap["control_enabled"] is True
+        assert init_snap["display"]["show_function"] is True
+
+        with client.websocket_connect("/ws/predict") as pred_ws:
+            frame = [[0.5, 0.5, 0.0] for _ in range(21)]
+            pred_ws.send_json({"hands": {"Left": frame, "Right": frame}})
+            pred_resp = pred_ws.receive_json()
+            assert pred_resp["overlay_running"] is True
+
+            live_snap = ov_ws.receive_json()
+            assert live_snap["Left"]["detected"] is True
+            assert live_snap["Right"]["detected"] is True
+            assert 0.0 <= live_snap["Left"]["confidence"] <= 1.0
+            assert len(live_snap["Left"]["zh"]) >= 1
+            assert len(live_snap["Left"]["func_zh"]) >= 1
+
+            # Hand leaving camera triggers hands_idle -> drains Left orb immediately
+            pred_ws.send_json({"action": "hands_idle", "hand": "Left"})
+            assert pred_ws.receive_json()["status"] == "hands_idle"
+            idle_snap = ov_ws.receive_json()
+            assert idle_snap["Left"]["detected"] is False
+            assert idle_snap["Left"]["confidence"] == 0.0
+            assert idle_snap["Right"]["detected"] is True
+
+        # Disconnecting /ws/predict resets both hands to idle
+        disconnect_snap = ov_ws.receive_json()
+        assert disconnect_snap["Left"]["detected"] is False
+        assert disconnect_snap["Right"]["detected"] is False
+
+        # Overlay context menu can toggle control_enabled and individual display fields
+        ov_ws.send_json({"action": "toggle_control"})
+        toggled_snap = ov_ws.receive_json()
+        assert toggled_snap["control_enabled"] is False
+
+        ov_ws.send_json({"action": "toggle_display", "field": "show_accuracy_text"})
+        disp_snap = ov_ws.receive_json()
+        assert disp_snap["display"]["show_accuracy_text"] is False
+
+        # Web UI /api/overlay/display endpoint updates and broadcasts immediately
+        post_disp = client.post(
+            "/api/overlay/display",
+            json={
+                "show_function": True,
+                "show_gesture": False,
+                "show_liquid": True,
+                "show_accuracy_text": False,
+                "show_hand_title": True,
+            },
+        )
+        assert post_disp.status_code == 200
+        api_snap = ov_ws.receive_json()
+        assert api_snap["display"]["show_gesture"] is False
+
+    # Verify circular liquid polygon stays strictly bounded inside the orb circle
+    overlay_script = Path(__file__).resolve().parents[1] / "scripts" / "gesture_overlay.py"
+    spec = importlib.util.spec_from_file_location("gesture_overlay", overlay_script)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    cx, cy, r = 96.0, 96.0, 82.0
+    assert mod.build_semicircle_liquid_polygon(cx, cy, r, "Left", 0.0, 0.0) == []
+    assert mod.build_semicircle_liquid_polygon(cx, cy, r, "Right", 0.0, 0.0) == []
+    for side in ("Left", "Right"):
+        for lvl in (0.08, 0.25, 0.50, 0.82, 1.0):
+            pts = mod.build_semicircle_liquid_polygon(cx, cy, r, side, lvl, phase=1.2)
+            assert len(pts) >= 10 and len(pts) % 2 == 0
+            for i in range(0, len(pts), 2):
+                x, y = pts[i], pts[i + 1]
+                dist = math.hypot(x - cx, y - cy)
+                assert dist <= r + 1e-3
+                if side == "Left":
+                    assert x <= cx + 1e-3
+                else:
+                    assert x >= cx - 1e-3
+

@@ -6,6 +6,16 @@
 
 ---
 
+## 2026-11-30
+
+### 2026-11-30 17:04 | `feat`: 新增网页端醒目手势操控总开关与单圆左右分屏半透明液体悬浮窗
+- **网页端醒目手势操控总开关**（[src/gesture_gcn/web/static/index.html](src/gesture_gcn/web/static/index.html)）：在摄像头画面正上方新增高对比度拨动开关横幅（支持点击整条横幅或按快捷键 `G` 切换），暂停操控时保留实时骨架追踪与识别但阻断 `/ws/events` 操控指令推送，并在视频右上角显示 `⏸ 手势操控已暂停` 徽章，与右侧控制面板及后端 `/api/control/config` 双向同步。
+- **半透明单圆左右半球液体状态悬浮窗**（[src/gesture_gcn/overlay/](src/gesture_gcn/overlay/)、[scripts/gesture_overlay.py](scripts/gesture_overlay.py)、[start_overlay.sh](start_overlay.sh)、[start_overlay.bat](start_overlay.bat)）：
+  - **跨平台全屏置顶不抢焦点**：macOS 端通过 `swiftc` 自动编译缓存原生 AppKit `NSPanel`（`.nonactivatingPanel` + `.canJoinAllSpaces` + `.fullScreenAuxiliary`），支持常驻悬浮在 WPS / Keynote / PowerPoint 全屏放映空间之上且拖动不抢焦点；Windows / Linux 端提供 Tkinter + Win32 `WS_EX_LAYERED | WS_EX_NOACTIVATE` 半圆裁剪波浪多边形回退实现。
+  - **单圆左右半球布局与功能名映射**：左半圆（青蓝波浪液体）展示左手，右半圆（橙色波浪液体）展示右手，液位高度实时对应识别精度；自动读取并热监听 [configs/pc_control.yaml](configs/pc_control.yaml) 映射，居中大字展示精炼功能名（`下一页`、`上一页`、`放映`、`放大`、`缩小`、`重置`、`缩放`、`离合`、`待命`、`待机`），手势类别以小字置于下方；支持鼠标拖动、滚轮无级调透明度及右键快捷菜单。
+  - **自定义显示内容与实时流接口**（[src/gesture_gcn/web/app.py](src/gesture_gcn/web/app.py)）：新增 `WS /ws/overlay` 连续状态流、`GET /api/overlay/status`、`POST /api/overlay/toggle`、`POST /api/overlay/stop` 与 `GET/POST /api/overlay/display` 接口；网页端控制栏新增「🫧 圆形状态悬浮窗」一键开关（快捷键 `O`）及 5 项显示内容勾选栏（功能名称、手势类别、液体填充精度、精度数值、左右手标签），与悬浮窗右键菜单及 `localStorage` 双向实时同步，并在手部离开画面 8 帧后主动通知排空液位。
+- **测试与忽略规则**：在 [.gitignore](.gitignore) 中忽略本地编译产物 `src/gesture_gcn/overlay/.bin/`，并在 [tests/test_inference_and_web.py](tests/test_inference_and_web.py) 新增悬浮窗状态流、功能名解析、显示项热更新与半圆波浪几何边界单元测试（全量 20 项单测通过）。
+
 ## 2026-11-29
 
 ### 2026-11-29 18:27 | `docs`: 新增面向用户的简明更新日志 UPDATES.md 并在 README 中嵌入普通日志入口与速览

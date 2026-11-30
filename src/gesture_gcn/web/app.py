@@ -16,7 +16,7 @@ mimetypes.add_type("application/javascript", ".mjs")
 mimetypes.add_type("application/wasm", ".wasm")
 
 import torch
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -36,6 +36,7 @@ from gesture_gcn.inference.events import (
 from gesture_gcn.inference.recognizer import GestureRecognizer
 from gesture_gcn.inference.recorder import CustomGestureStore
 from gesture_gcn.models.network import UnifiedGestureGCN
+from gesture_gcn.overlay import OverlayDisplayConfig, OverlayProcessManager, OverlayStateHub
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
@@ -56,6 +57,7 @@ class _AppState:
         cfg: ExperimentConfig,
         checkpoint_path: Path,
         custom_store_path: Path,
+        project_root: Path,
     ) -> None:
         self.cfg = cfg
         self.train_device = resolve_device(cfg.device)
@@ -90,6 +92,12 @@ class _AppState:
         }
         self.event_engine = GestureEventEngine()
         self.broadcaster = EventBroadcaster()
+        self.overlay_hub = OverlayStateHub(
+            control_enabled=self.event_engine.config.enabled,
+            pc_control_path=project_root / "configs" / "pc_control.yaml",
+        )
+        self.overlay_broadcaster = EventBroadcaster()
+        self.overlay_manager = OverlayProcessManager(project_root)
 
     def set_train_progress(self, **updates: Any) -> None:
         with self.train_lock:
@@ -144,7 +152,12 @@ def create_app(
     ckpt = checkpoint_path or (project_root / "checkpoints" / "unified_gesture_gcn.pt")
     store = custom_store_path or (project_root / "data" / "custom_gestures.json")
 
-    state = _AppState(cfg=cfg, checkpoint_path=ckpt, custom_store_path=store)
+    state = _AppState(
+        cfg=cfg,
+        checkpoint_path=ckpt,
+        custom_store_path=store,
+        project_root=project_root,
+    )
     app = FastAPI(title="Unified Gesture GCN Live Studio", version="0.1.0")
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
@@ -167,6 +180,9 @@ def create_app(
             "use_shape_branch": state.recognizer.model.shape_branch is not None,
             "labels": state.recognizer.labels,
             "recorded_counts": state.store.counts(),
+            "overlay_running": state.overlay_manager.is_running(),
+            "overlay_subscribers": state.overlay_broadcaster.subscriber_count,
+            "overlay_display": state.overlay_hub.get_display_config().model_dump(),
             "control": {
                 **state.event_engine.config.model_dump(),
                 "subscribers": state.broadcaster.subscriber_count,
@@ -196,7 +212,78 @@ def create_app(
             "subscribers": state.broadcaster.subscriber_count,
         }
         await state.broadcaster.broadcast({"event": "config_updated", "config": updated.model_dump()})
+        snap = state.overlay_hub.set_control_enabled(updated.enabled)
+        await state.overlay_broadcaster.broadcast(snap)
         return payload
+
+    def _resolve_local_overlay_ws_url(request: Request) -> str:
+        port = request.url.port
+        if port is None:
+            host_hdr = request.headers.get("host", "127.0.0.1:8000")
+            port = int(host_hdr.rsplit(":", 1)[1]) if ":" in host_hdr else 8000
+        return f"ws://127.0.0.1:{port}/ws/overlay"
+
+    @app.get("/api/overlay/status")
+    async def overlay_status() -> dict[str, Any]:
+        return {
+            "running": state.overlay_manager.is_running(),
+            "subscribers": state.overlay_broadcaster.subscriber_count,
+            "display": state.overlay_hub.get_display_config().model_dump(),
+            "state": state.overlay_hub.snapshot(),
+        }
+
+    @app.get("/api/overlay/display")
+    async def get_overlay_display() -> dict[str, Any]:
+        return state.overlay_hub.get_display_config().model_dump()
+
+    @app.post("/api/overlay/display")
+    async def update_overlay_display(cfg_req: OverlayDisplayConfig) -> dict[str, Any]:
+        snap = state.overlay_hub.set_display_config(cfg_req)
+        await state.overlay_broadcaster.broadcast(snap)
+        return snap["display"]
+
+    @app.post("/api/overlay/toggle")
+    async def toggle_overlay(request: Request) -> dict[str, Any]:
+        ws_url = _resolve_local_overlay_ws_url(request)
+        try:
+            res = state.overlay_manager.toggle(ws_url)
+        except Exception as exc:
+            raise HTTPException(status_code=500, detail=str(exc)) from exc
+        return {**res, "subscribers": state.overlay_broadcaster.subscriber_count}
+
+    @app.post("/api/overlay/stop")
+    async def stop_overlay() -> dict[str, Any]:
+        res = state.overlay_manager.stop()
+        return {**res, "subscribers": state.overlay_broadcaster.subscriber_count}
+
+    @app.websocket("/ws/overlay")
+    async def ws_overlay(websocket: WebSocket) -> None:
+        """Continuous ~26 FPS dual-hand state stream for the floating circular orb overlay."""
+        await state.overlay_broadcaster.connect(websocket)
+        try:
+            await websocket.send_json(state.overlay_hub.snapshot())
+            while True:
+                msg = await websocket.receive_json()
+                act = msg.get("action")
+                if act == "ping":
+                    await websocket.send_json({"event": "pong"})
+                elif act == "toggle_control":
+                    cur = state.event_engine.config.model_copy()
+                    cur.enabled = not cur.enabled
+                    updated = state.event_engine.update_config(cur)
+                    await state.broadcaster.broadcast(
+                        {"event": "config_updated", "config": updated.model_dump()}
+                    )
+                    snap = state.overlay_hub.set_control_enabled(updated.enabled)
+                    await state.overlay_broadcaster.broadcast(snap)
+                elif act == "toggle_display":
+                    field = str(msg.get("field", ""))
+                    snap = state.overlay_hub.toggle_display_field(field)
+                    await state.overlay_broadcaster.broadcast(snap)
+        except WebSocketDisconnect:
+            return
+        finally:
+            state.overlay_broadcaster.disconnect(websocket)
 
     @app.websocket("/ws/events")
     async def ws_events(websocket: WebSocket) -> None:
@@ -403,7 +490,15 @@ def create_app(
                 action = msg.get("action")
                 if action == "reset":
                     reset_hand(msg.get("hand"))
+                    snap = state.overlay_hub.reset(msg.get("hand"))
+                    await state.overlay_broadcaster.broadcast(snap)
                     await websocket.send_json({"status": "reset", "hand": msg.get("hand")})
+                    continue
+
+                if action == "hands_idle":
+                    snap = state.overlay_hub.reset(msg.get("hand"))
+                    await state.overlay_broadcaster.broadcast(snap)
+                    await websocket.send_json({"status": "hands_idle", "hand": msg.get("hand")})
                     continue
 
                 # Avoid concurrent PyTorch MPS/Metal thread contention while online training is running
@@ -484,9 +579,25 @@ def create_app(
                     for evt in fired_events:
                         await state.broadcaster.broadcast(evt)
 
+                    overlay_snap = state.overlay_hub.update_frame(
+                        results_by_hand=results,
+                        control_enabled=state.event_engine.config.enabled,
+                        require_left_lock=state.event_engine.config.require_left_lock,
+                        lock_gesture=state.event_engine.config.lock_gesture,
+                        two_hand_zoom=zoom_ui,
+                        two_hand_event=zoom_evt,
+                    )
+                    await state.overlay_broadcaster.broadcast(overlay_snap)
+
                     resp: dict[str, Any] = {
                         "results": results,
                         "subscribers": state.broadcaster.subscriber_count,
+                        "control_enabled": state.event_engine.config.enabled,
+                        "overlay_display": state.overlay_hub.get_display_config().model_dump(),
+                        "overlay_running": (
+                            state.overlay_manager.is_running()
+                            or state.overlay_broadcaster.subscriber_count > 0
+                        ),
                         "two_hand_zoom": zoom_ui,
                     }
                     if zoom_evt is not None:
@@ -520,6 +631,13 @@ def create_app(
                 if evt is not None:
                     await state.broadcaster.broadcast(evt)
                 payload = serialize_pred(hand, preds[k], triggered_event=evt)
+                overlay_snap = state.overlay_hub.update_frame(
+                    results_by_hand={hand: payload},
+                    control_enabled=state.event_engine.config.enabled,
+                    require_left_lock=state.event_engine.config.require_left_lock,
+                    lock_gesture=state.event_engine.config.lock_gesture,
+                )
+                await state.overlay_broadcaster.broadcast(overlay_snap)
                 if evt is not None and evt.get("is_dynamic"):
                     bufs[hand].truncate(keep_last=3)
                     with state.infer_lock:
@@ -529,5 +647,11 @@ def create_app(
             return
         finally:
             reset_hand(None)
+            snap = state.overlay_hub.reset(None)
+            try:
+                loop = asyncio.get_running_loop()
+                loop.create_task(state.overlay_broadcaster.broadcast(snap))
+            except RuntimeError:
+                logger.debug("Event loop closed before overlay reset broadcast")
 
     return app
