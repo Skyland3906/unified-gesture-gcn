@@ -128,7 +128,9 @@
       background: var(--danger);
       box-shadow: 0 0 8px var(--danger);
     }
-    .studio-link {
+    .studio-link,
+    .studio-link:link,
+    .studio-link:visited {
       text-decoration: none;
       color: var(--text);
       font-size: 12.5px;
@@ -136,11 +138,14 @@
       padding: 6px 12px;
       border-radius: 9px;
       border: 1px solid var(--border);
-      background: rgba(255, 255, 255, 0.05);
-      transition: background 0.18s;
+      background: rgba(255, 255, 255, 0.06);
+      transition: background 0.18s, border-color 0.18s;
       white-space: nowrap;
     }
-    .studio-link:hover { background: rgba(255, 255, 255, 0.12); }
+    .studio-link:hover {
+      background: rgba(56, 189, 248, 0.16);
+      border-color: rgba(56, 189, 248, 0.45);
+    }
 
     /* ---------- Main Stage ---------- */
     .stage-wrap {

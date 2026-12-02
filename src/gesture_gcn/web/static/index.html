@@ -187,6 +187,37 @@
       border: 1.5px solid rgba(34, 197, 94, 0.65);
       box-shadow: 0 0 14px rgba(34, 197, 94, 0.25);
     }
+    a.science-btn,
+    a.science-btn:link,
+    a.science-btn:visited {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 9px 16px;
+      border-radius: 8px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      line-height: 1.2;
+      text-decoration: none;
+      color: #f8fafc;
+      background: linear-gradient(135deg, #6366f1, #8b5cf6 55%, #ec4899);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 2px 14px rgba(139, 92, 246, 0.36);
+      cursor: pointer;
+      transition: transform 0.16s ease, box-shadow 0.16s ease, filter 0.16s ease;
+    }
+    a.science-btn:hover {
+      filter: brightness(1.08);
+      transform: translateY(-1px);
+      box-shadow: 0 4px 18px rgba(139, 92, 246, 0.52);
+    }
+    a.science-btn:active {
+      transform: translateY(0);
+    }
+    a.science-btn .ext-arrow {
+      font-size: 0.8em;
+      opacity: 0.85;
+    }
     button:disabled { opacity: 0.5; cursor: not-allowed; }
     .options-bar {
       display: flex; justify-content: space-between; align-items: center;
@@ -354,7 +385,7 @@
         <button id="btnReset" class="secondary">重置滑动窗口</button>
         <button id="btnPip" class="secondary" disabled title="打开悬浮小窗，全屏放映 PPT/Keynote 时防止浏览器休眠摄像头">画中画后台保活</button>
         <button id="btnOverlay" class="orb-btn" title="在桌面最上层打开左右手合一的半透明液体圆形悬浮窗（支持全屏 PPT/WPS 置顶，快捷键 O）">🫧 圆形状态悬浮窗</button>
-        <a id="btnScienceLab" class="orb-btn" href="/science" target="_blank" rel="noopener" style="text-decoration:none; display:inline-flex; align-items:center;" title="打开基于语义手势 API 驱动的小学科学互动实验室（太阳系 + 水的三态）">🔬 小学科学互动实验室</a>
+        <a id="btnScienceLab" class="science-btn" href="/science" target="_blank" rel="noopener" title="打开基于语义手势 API 驱动的小学科学互动实验室（太阳系 + 水的三态）">🔬 小学科学互动实验室 <span class="ext-arrow">↗</span></a>
       </div>
       <div class="options-bar" id="overlayDisplayBar" style="margin-top:10px; margin-bottom:0;">
         <span style="color:var(--text); font-weight:600;">🫧 悬浮窗显示：</span>

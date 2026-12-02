@@ -8,6 +8,10 @@
 
 ## 2026-12-02
 
+### 2026-12-02 16:53 | `fix`: 美化 Web Studio「小学科学互动实验室」入口按钮样式
+- 修复 [src/gesture_gcn/web/static/index.html](src/gesture_gcn/web/static/index.html) 中 `<a>` 入口链接未命中 `button.orb-btn` 选择器导致渲染为默认紫色超链接文字的问题，新增专属 `a.science-btn` 星云紫粉渐变胶囊按钮样式（覆盖 `:link`/`:visited`，带柔和发光阴影、悬停微浮动画与外链箭头 `↗`）。
+- 同步加固 [src/gesture_gcn/web/static/science_lab.html](src/gesture_gcn/web/static/science_lab.html) 顶部返回链接 `.studio-link` 的 `:visited` 与悬停高亮样式。
+
 ### 2026-12-02 16:45 | `feat`: 抽象手势语义交互 API（`/ws/actions` + `gesture-sdk.js`）并新增小学科学互动实验室（`/science`）
 - **语义手势交互抽象层**（[src/gesture_gcn/inference/actions.py](src/gesture_gcn/inference/actions.py)、[src/gesture_gcn/web/app.py](src/gesture_gcn/web/app.py)、[src/gesture_gcn/web/static/gesture-sdk.js](src/gesture_gcn/web/static/gesture-sdk.js)）：
   - 将底层原始手势事件解耦翻译为 7 类跨场景通用语义动作：`navigate`、`adjust`、`zoom`、`toggle_play`、`toggle_info`、`confirm`、`reset`。
