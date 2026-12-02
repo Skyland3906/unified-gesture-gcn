@@ -2,6 +2,7 @@
 
 [![查看简明更新日志](https://img.shields.io/badge/%E6%9B%B4%E6%96%B0%E6%97%A5%E5%BF%97(%E7%AE%80%E6%98%8E%E7%89%88)-UPDATES.md-10b981?style=for-the-badge&logo=bookstack&logoColor=white)](UPDATES.md)
 [![查看开发者详细日志](https://img.shields.io/badge/%E5%BC%80%E5%8F%91%E8%AF%A6%E7%BB%86%E6%97%A5%E5%BF%97-CHANGELOG.md-0ea5e9?style=for-the-badge&logo=readthedocs&logoColor=white)](CHANGELOG.md)
+[![查看待解决问题与功能层级](https://img.shields.io/badge/%E5%BE%85%E8%A7%A3%E5%86%B3%E9%97%AE%E9%A2%98%E4%B8%8E%E5%8A%9F%E8%83%BD%E5%B1%82%E7%BA%A7-ROADMAP.md-f59e0b?style=for-the-badge&logo=github&logoColor=white)](ROADMAP.md)
 
 > [!TIP]
 > **想快速看懂最新功能与体验变化？** 👉 **[查看普通更新日志（UPDATES.md）](UPDATES.md)** ｜ 如需逐条提交的技术细节，请参阅 **[开发者详细日志（CHANGELOG.md）](CHANGELOG.md)**
@@ -11,6 +12,16 @@
 1. **DA-GCN (2025)**：4 层轻量骨干 + **ARU（注意力拓扑）** + **DRU（差分拓扑）** + 通道/时间双流融合（CTF）。
 2. **DSTSA-GCN (2025)**：**分组可学习静态拓扑**（消除局部偏置，强化静态指尖远距离交互）+ **MS-TCN**（多尺度膨胀卷积 + Shortcut，兼容静/动态不同速度）。
 3. **Doodle to Detect / SKETCH (NeurIPS)**：安全窗口归一化 + **DRE（Dynamic Range Embedding，动态范围嵌入）**，显式保留窗口运动幅度以区分静态与动态手势，并结合 **Joint + Bone Early Fusion**。
+
+---
+
+## 待解决问题与后续优化
+
+> 完整项目功能层级（手势识别 / 人机交互 / 场景应用）及详细规划请见 👉 **[ROADMAP.md（功能层级与待解决问题）](ROADMAP.md)**
+
+- [ ] **误触发问题（不想触发功能时意外触发）**：日常演讲或手部自然经过镜头时易误触发翻页/缩放，需优化智能唤醒门控与意图过滤机制。
+- [ ] **PPT 控制跟手度不足**：翻页与缩放的响应流畅度与即时性仍不够跟手，需进一步降低触发延迟并优化动态起止点与防抖参数。
+- [ ] **具体课程教学场景深度定制（物理学科等）**：针对具体课程场景进行优化，例如制作物理学科可交互 HTML 页面，根据课程内容展示对应物理模型并支持手势控制。
 
 ---
 
