@@ -143,6 +143,7 @@ docker run -p 7860:7860 unified-gesture-gcn
 | :--- | :--- |
 | `UPDATES.md` | 面向用户的普通更新日志（简明易读，按日期汇总用户可感知的新功能与体验优化） |
 | `CHANGELOG.md` | 开发者详细更新日志（每次 `git commit` 与推送 GitHub 前必须同步记录改动时间与技术细节） |
+| `ROADMAP.md` | 项目功能层级规划与当前待解决的问题清单 |
 | `configs/default.yaml` | 模型结构、序列长度、速度特征、设备（`auto`/`cpu`/`cuda`/`mps`）与训练超参 |
 | `configs/pc_control.yaml` | 手势 -> 操作系统动作映射（翻页、缩放、放映开关、音量、自定义组合键） |
 | `scripts/download_assets.py` | 下载本地 MediaPipe Hands 静态资源至 `src/gesture_gcn/web/static/mediapipe/hands/` |
@@ -190,6 +191,12 @@ docker run -p 7860:7860 unified-gesture-gcn
 - **每次 `git commit` 时必须同步更新 [CHANGELOG.md](CHANGELOG.md)（用户可感知改动同步更新 [UPDATES.md](UPDATES.md) 与 [README.md](README.md) 速览）**：
   - 在完成功能改动、Bug 修复、性能优化或文档变更并验收通过后，提交前必须在 `CHANGELOG.md` 顶部按时间倒序（最新在前）追加本次改动条目，包含**精确到分钟的改动时间**（`YYYY-MM-DD HH:MM`）、**改动类型**（`feat` / `fix` / `perf` / `docs` / `refactor` 等）、**核心标题**与**具体改动要点**，并将 `CHANGELOG.md` 与本次代码改动一并 `git add` 提交。
   - 当改动带来用户可感知的新功能或体验变化时，同步用简明易懂的语言更新 [UPDATES.md](UPDATES.md) 及 [README.md](README.md) 顶部的「最近更新（普通日志速览）」。
+- **发现或新增待解决问题时，必须同步写入 GitHub Issues 与 [ROADMAP.md](ROADMAP.md)**：
+  - 每当用户提出新的痛点、Bug 或待优化功能需求时，Agent 应先更新 [ROADMAP.md](ROADMAP.md) 与 [README.md](README.md) 中的「待解决问题与后续优化」列表，并**同步在 GitHub 仓库 Issues 板块创建对应 Issue**（若本机已安装并登录 `gh` CLI，使用 `gh issue create` 创建；若未配置 `gh` / `GITHUB_TOKEN`，则提示用户授权或提供预填链接）。
+  - 当前已知核心待解决问题（需跟踪解决）：
+    1. 误触发问题（不想触发功能时意外触发，需智能唤醒门控与意图过滤）。
+    2. PPT 控制跟手度不足（需优化触发时机、防抖冷却与全链路延迟）。
+    3. 具体课程教学场景深度定制（例如制作物理学科可交互 HTML，根据课程内容展示对应物理模型并支持手势控制）。
 - **每次上传 / `git push` 到 GitHub 前必须核对并补全 [CHANGELOG.md](CHANGELOG.md)**：
   - 仅在用户明确要求时执行 `git push`。
   - 推送前必须检查 `git log` 与 `CHANGELOG.md`，确保待上传到 GitHub 的每一次本地改动（包括改动时间与核心内容）都已完整记录在 `CHANGELOG.md` 中；若有遗漏或新增变更，必须先更新 `CHANGELOG.md` 并完成提交后再推送。
