@@ -1,0 +1,1823 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>小学科学手势互动实验室 · Unified Gesture GCN</title>
+  <style>
+    :root {
+      --bg: #070d1c;
+      --bg-panel: rgba(13, 22, 43, 0.82);
+      --border: rgba(148, 163, 184, 0.22);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #a78bfa;
+      --warm: #fb923c;
+      --ok: #34d399;
+      --danger: #f87171;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+      user-select: none;
+    }
+
+    .app {
+      display: grid;
+      grid-template-rows: 62px 1fr 84px;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    /* ---------- Top Bar ---------- */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 20px;
+      background: rgba(10, 17, 34, 0.92);
+      border-bottom: 1px solid var(--border);
+      backdrop-filter: blur(12px);
+      z-index: 20;
+      gap: 12px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 16px;
+      letter-spacing: 0.3px;
+      white-space: nowrap;
+    }
+    .brand-badge {
+      font-size: 11px;
+      font-weight: 600;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.16);
+      color: var(--accent);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+    }
+
+    .scene-tabs {
+      display: flex;
+      gap: 8px;
+      background: rgba(15, 23, 42, 0.8);
+      padding: 4px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+    }
+    .scene-tab {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      padding: 7px 16px;
+      border-radius: 9px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .scene-tab:hover { color: var(--text); background: rgba(255, 255, 255, 0.06); }
+    .scene-tab.active {
+      color: #0b1120;
+      background: linear-gradient(135deg, #38bdf8, #818cf8);
+      box-shadow: 0 4px 16px rgba(56, 189, 248, 0.35);
+    }
+
+    .status-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .conn-pill {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 600;
+      background: rgba(30, 41, 59, 0.85);
+      border: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    .conn-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--warm);
+      box-shadow: 0 0 8px var(--warm);
+    }
+    .conn-pill.connected .conn-dot {
+      background: var(--ok);
+      box-shadow: 0 0 10px var(--ok);
+    }
+    .conn-pill.paused .conn-dot {
+      background: var(--danger);
+      box-shadow: 0 0 8px var(--danger);
+    }
+    .studio-link {
+      text-decoration: none;
+      color: var(--text);
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.05);
+      transition: background 0.18s;
+      white-space: nowrap;
+    }
+    .studio-link:hover { background: rgba(255, 255, 255, 0.12); }
+
+    /* ---------- Main Stage ---------- */
+    .stage-wrap {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+    }
+    #sceneCanvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: grab;
+    }
+    #sceneCanvas:active { cursor: grabbing; }
+
+    /* Top-left HUD badge */
+    .hud-left {
+      position: absolute;
+      top: 16px;
+      left: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      pointer-events: none;
+      z-index: 10;
+    }
+    .hud-chip {
+      pointer-events: auto;
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 14px;
+      border-radius: 12px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(10px);
+      font-size: 13px;
+      width: fit-content;
+    }
+    .hud-chip strong { color: var(--accent); font-size: 15px; }
+    .hud-sub { color: var(--muted); font-size: 12px; }
+
+    /* Preset quick pills (clickable + synced with navigate) */
+    .preset-strip {
+      pointer-events: auto;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      max-width: 560px;
+    }
+    .preset-btn {
+      border: 1px solid var(--border);
+      background: rgba(15, 23, 42, 0.72);
+      color: var(--muted);
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.18s;
+      backdrop-filter: blur(6px);
+    }
+    .preset-btn:hover { color: var(--text); border-color: rgba(56, 189, 248, 0.5); }
+    .preset-btn.active {
+      color: #0b1120;
+      background: #38bdf8;
+      border-color: #38bdf8;
+      box-shadow: 0 2px 10px rgba(56, 189, 248, 0.35);
+    }
+
+    /* Right Science Knowledge Card (toggled by toggle_info / Peace gesture) */
+    .info-card {
+      position: absolute;
+      top: 16px;
+      right: 18px;
+      width: 318px;
+      max-height: calc(100% - 32px);
+      overflow-y: auto;
+      background: var(--bg-panel);
+      border: 1px solid rgba(56, 189, 248, 0.32);
+      border-radius: 16px;
+      padding: 16px 18px;
+      backdrop-filter: blur(14px);
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
+      transition: transform 0.28s ease, opacity 0.28s ease;
+      z-index: 12;
+    }
+    .info-card.hidden {
+      transform: translateX(350px);
+      opacity: 0;
+      pointer-events: none;
+    }
+    .info-tag {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 2px 9px;
+      border-radius: 999px;
+      background: rgba(52, 211, 153, 0.16);
+      color: var(--ok);
+      border: 1px solid rgba(52, 211, 153, 0.35);
+      margin-bottom: 8px;
+    }
+    .info-card h2 {
+      font-size: 18px;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .info-card p {
+      font-size: 13.5px;
+      line-height: 1.65;
+      color: #cbd5e1;
+      margin-bottom: 10px;
+    }
+    .info-metrics {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin: 10px 0 12px;
+    }
+    .metric-box {
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 10px;
+    }
+    .metric-label { font-size: 11px; color: var(--muted); }
+    .metric-val { font-size: 13.5px; font-weight: 700; color: var(--text); margin-top: 2px; }
+    .quiz-box {
+      background: rgba(129, 140, 248, 0.12);
+      border: 1px solid rgba(129, 140, 248, 0.3);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 12.5px;
+      line-height: 1.55;
+      color: #e2e8f0;
+    }
+    .quiz-box strong { color: #c4b5fd; display: block; margin-bottom: 3px; }
+
+    /* Action Toast */
+    .action-toast {
+      position: absolute;
+      top: 18px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-16px);
+      opacity: 0;
+      pointer-events: none;
+      padding: 9px 18px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid rgba(56, 189, 248, 0.55);
+      box-shadow: 0 8px 28px rgba(56, 189, 248, 0.25);
+      font-size: 14px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      transition: all 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+      z-index: 15;
+      white-space: nowrap;
+    }
+    .action-toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+    .toast-pill {
+      font-size: 11.5px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.2);
+      color: var(--accent);
+    }
+
+    /* ---------- Bottom Gesture Dock ---------- */
+    .dock {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 10px 16px;
+      background: rgba(10, 17, 34, 0.94);
+      border-top: 1px solid var(--border);
+      overflow-x: auto;
+      z-index: 20;
+    }
+    .gesture-key {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 8px 13px;
+      border-radius: 12px;
+      background: rgba(30, 41, 59, 0.65);
+      border: 1px solid var(--border);
+      color: var(--text);
+      cursor: pointer;
+      transition: all 0.16s ease;
+      min-width: 142px;
+      text-align: left;
+    }
+    .gesture-key:hover {
+      background: rgba(51, 65, 85, 0.85);
+      border-color: rgba(56, 189, 248, 0.45);
+      transform: translateY(-1px);
+    }
+    .gesture-key.pulse {
+      border-color: #38bdf8;
+      background: rgba(56, 189, 248, 0.22);
+      box-shadow: 0 0 18px rgba(56, 189, 248, 0.45);
+      transform: translateY(-2px);
+    }
+    .g-icon { font-size: 20px; line-height: 1; }
+    .g-meta { display: flex; flex-direction: column; gap: 2px; }
+    .g-title { font-size: 12.5px; font-weight: 700; color: var(--text); }
+    .g-hint { font-size: 11px; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <!-- Top Navigation Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <span>🔬 小学科学手势互动实验室</span>
+        <span class="brand-badge">Gesture API v1.0</span>
+      </div>
+
+      <div class="scene-tabs" role="tablist">
+        <button class="scene-tab active" id="tabSolar" data-scene="solar">
+          <span>🌌</span><span>太阳系与四季昼夜</span>
+        </button>
+        <button class="scene-tab" id="tabWater" data-scene="water">
+          <span>💧</span><span>水的三态与水分子</span>
+        </button>
+      </div>
+
+      <div class="status-group">
+        <div class="conn-pill" id="connPill" title="通过 /ws/actions 语义手势 API 连接识别引擎">
+          <span class="conn-dot"></span>
+          <span id="connText">等待手势引擎（支持键盘/点击演示）</span>
+        </div>
+        <a class="studio-link" href="/" target="_blank" rel="noopener">🎥 打开摄像头识别台</a>
+      </div>
+    </header>
+
+    <!-- Main Interactive Canvas Stage -->
+    <main class="stage-wrap">
+      <canvas id="sceneCanvas"></canvas>
+
+      <!-- Top-left HUD -->
+      <div class="hud-left">
+        <div class="hud-chip" id="hudStatus">
+          <strong id="hudMain">太阳系全景</strong>
+          <span class="hud-sub" id="hudSub">缩放 1.0x · 流速 1.0x · 运行中</span>
+        </div>
+        <div class="preset-strip" id="presetStrip"></div>
+      </div>
+
+      <!-- Floating Gesture Action Toast -->
+      <div class="action-toast" id="actionToast">
+        <span class="toast-pill" id="toastSource">双手拉开</span>
+        <span id="toastMessage">放大观察</span>
+      </div>
+
+      <!-- Right Knowledge Panel -->
+      <aside class="info-card" id="infoCard">
+        <span class="info-tag" id="infoTag">小学科学 · 宇宙探索</span>
+        <h2 id="infoTitle">🌌 太阳系大家庭</h2>
+        <p id="infoDesc"></p>
+        <div class="info-metrics" id="infoMetrics"></div>
+        <div class="quiz-box" id="infoQuiz"></div>
+      </aside>
+    </main>
+
+    <!-- Bottom Semantic Gesture Dock (also clickable for mouse/touch demo) -->
+    <footer class="dock" id="gestureDock"></footer>
+  </div>
+
+  <!-- Decoupled Gesture Interaction Abstraction SDK -->
+  <script src="/static/gesture-sdk.js" onerror="this.onerror=null;this.src='./gesture-sdk.js'"></script>
+  <script>
+    (function () {
+      "use strict";
+
+      // =========================================================================
+      // 1. Canvas Setup & Global App State
+      // =========================================================================
+      const canvas = document.getElementById("sceneCanvas");
+      const ctx = canvas.getContext("2d");
+
+      const state = {
+        activeScene: "solar", // "solar" | "water"
+        showInfo: true,
+        paused: false,
+        width: 1280,
+        height: 720,
+        dpr: Math.min(window.devicePixelRatio || 1, 2),
+        time: 0,
+      };
+
+      function resizeCanvas() {
+        const rect = canvas.parentElement.getBoundingClientRect();
+        state.width = Math.max(320, rect.width);
+        state.height = Math.max(240, rect.height);
+        state.dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.round(state.width * state.dpr);
+        canvas.height = Math.round(state.height * state.dpr);
+        ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+      }
+      window.addEventListener("resize", resizeCanvas);
+      resizeCanvas();
+
+      // =========================================================================
+      // 2. Scene A: 🌌 Solar System & Earth Seasons / Day-Night
+      // =========================================================================
+      const PLANETS = [
+        {
+          id: "overview",
+          name: "太阳系全景",
+          emoji: "🌌",
+          tag: "小学科学 · 六年级《宇宙》",
+          orbit: 0,
+          radius: 0,
+          speed: 0,
+          color: "#fbbf24",
+          desc: "太阳是太阳系的中心恒星，它用强大的引力吸引着八大行星绕自己公转。由近及远依次是：水、金、地、火、木、土、天、海。",
+          metrics: [
+            ["恒星中心", "太阳（占总质量 99.86%）"],
+            ["行星数量", "8 颗大行星"],
+            ["公转方向", "自西向东（逆时针）"],
+            ["课堂互动", "双手拉开放大 / 左右划选星"],
+          ],
+          quiz: "思考小问题：为什么离太阳越远的行星，绕太阳转一圈需要的时间越长？",
+        },
+        {
+          id: "mercury",
+          name: "水星",
+          emoji: "🪨",
+          tag: "类地行星 · 离太阳最近",
+          orbit: 66,
+          radius: 5.5,
+          speed: 1.9,
+          color: "#a8a29e",
+          accent: "#d6d3d1",
+          desc: "水星是离太阳最近、体积最小的行星。因为几乎没有大气层保温，它白天热到 430℃，夜晚却冷到 -180℃！",
+          metrics: [
+            ["公转周期", "约 88 地球日"],
+            ["表面特点", "布满陨石坑"],
+            ["昼夜温差", "超过 600℃"],
+            ["天然卫星", "0 颗"],
+          ],
+          quiz: "小知识：水星名字里带“水”，其实表面干燥极了，一滴液态水也没有哦。",
+        },
+        {
+          id: "venus",
+          name: "金星",
+          emoji: "🌕",
+          tag: "类地行星 · 夜空最亮",
+          orbit: 98,
+          radius: 9,
+          speed: 1.35,
+          color: "#eab308",
+          accent: "#fef08a",
+          desc: "金星是夜空中除月亮外最亮的天体（启明星）。它包裹着厚厚的二氧化碳云层，温室效应极强，是太阳系最热的行星。",
+          metrics: [
+            ["公转周期", "约 225 地球日"],
+            ["表面温度", "约 465℃（最热）"],
+            ["自转特点", "自东向西（太阳西升东落）"],
+            ["天然卫星", "0 颗"],
+          ],
+          quiz: "奇妙现象：在金星上，太阳是从西边升起、东边落下的！",
+        },
+        {
+          id: "earth",
+          name: "地球（四季与昼夜）",
+          emoji: "🌍",
+          tag: "小学科学 · 地球的运动",
+          orbit: 138,
+          radius: 10.5,
+          speed: 1.0,
+          color: "#2563eb",
+          accent: "#22c55e",
+          hasMoon: true,
+          desc: "地球一边自转一边斜着身子（地轴倾斜 23.5°）绕太阳公转。自转产生昼夜交替，倾斜公转使太阳直射点南北移动，从而产生春夏秋冬四季！",
+          metrics: [
+            ["自转周期", "约 24 小时（昼夜）"],
+            ["公转周期", "约 365 天（四季）"],
+            ["地轴倾角", "23.5° 指向北极星"],
+            ["天然卫星", "1 颗（月球）"],
+          ],
+          quiz: "放大观察地球：仔细看被太阳照亮的“昼半球”与背光的“夜半球”，以及公转位置对应的四季！",
+        },
+        {
+          id: "mars",
+          name: "火星",
+          emoji: "🔴",
+          tag: "类地行星 · 红色星球",
+          orbit: 178,
+          radius: 7.5,
+          speed: 0.76,
+          color: "#ea580c",
+          accent: "#fdba74",
+          desc: "火星表面覆盖着大量氧化铁（铁锈）尘土，所以看起来红彤彤的。我国的“祝融号”火星车曾成功登陆并探测火星。",
+          metrics: [
+            ["公转周期", "约 687 地球日"],
+            ["自转周期", "24 小时 37 分"],
+            ["最高火山", "奥林帕斯山（21 km）"],
+            ["天然卫星", "2 颗"],
+          ],
+          quiz: "想一想：火星一天的时间和地球非常接近，为什么人类最常把火星当作太空探索重点？",
+        },
+        {
+          id: "jupiter",
+          name: "木星",
+          emoji: "🟠",
+          tag: "气态巨行星 · 体积老大",
+          orbit: 230,
+          radius: 20,
+          speed: 0.45,
+          color: "#d97706",
+          accent: "#fed7aa",
+          bands: true,
+          desc: "木星是太阳系最大的行星，体积可以装下 1300 多个地球！它是一颗巨大的气态星球，表面有刮了数百年的巨型风暴——大红斑。",
+          metrics: [
+            ["公转周期", "约 11.9 地球年"],
+            ["行星类型", "气态巨行星"],
+            ["著名特征", "大红斑超级风暴"],
+            ["自转速度", "最快（仅约 10 小时）"],
+          ],
+          quiz: "课堂提示：木星没有坚硬的陆地，主要由氢气和氦气组成。",
+        },
+        {
+          id: "saturn",
+          name: "土星",
+          emoji: "🪐",
+          tag: "气态巨行星 · 光环之美",
+          orbit: 292,
+          radius: 17,
+          speed: 0.32,
+          color: "#eab308",
+          accent: "#fde68a",
+          rings: true,
+          desc: "土星拥有太阳系最壮观的美丽光环，光环其实是由无数冰块和岩石碎片组成的。土星平均密度比水还小！",
+          metrics: [
+            ["公转周期", "约 29.5 地球年"],
+            ["光环成分", "冰块与岩石碎屑"],
+            ["平均密度", "0.69 g/cm³（小于水）"],
+            ["天然卫星", "已知 140+ 颗"],
+          ],
+          quiz: "趣味想象：如果宇宙中有一个超级大浴缸，土星竟然能浮在水面上！",
+        },
+        {
+          id: "uranus",
+          name: "天王星",
+          emoji: "🩵",
+          tag: "冰巨星 · 躺着自转",
+          orbit: 348,
+          radius: 13,
+          speed: 0.22,
+          color: "#38bdf8",
+          accent: "#bae6fd",
+          desc: "天王星是一颗淡蓝色的冰巨星，大气中含有甲烷气体。它最特别的地方是自转轴几乎横躺着（倾角 98°），像在轨道上“滚”着走。",
+          metrics: [
+            ["公转周期", "约 84 地球年"],
+            ["自转倾角", "约 98°（躺着转）"],
+            ["外观颜色", "淡青蓝色"],
+            ["行星类型", "冰巨星"],
+          ],
+          quiz: "奇特的季节：因为躺着公转，天王星的极地一个白天可以持续 42 年！",
+        },
+        {
+          id: "neptune",
+          name: "海王星",
+          emoji: "🔵",
+          tag: "冰巨星 · 太阳系边疆",
+          orbit: 398,
+          radius: 12.5,
+          speed: 0.16,
+          color: "#3b82f6",
+          accent: "#93c5fd",
+          desc: "海王星是太阳系最外侧的大行星，通体呈深邃的蔚蓝色，刮着太阳系最猛烈的超音速风暴，是科学家先靠数学算出来再观测到的行星。",
+          metrics: [
+            ["公转周期", "约 165 地球年"],
+            ["最强风速", "超过 2000 km/h"],
+            ["发现方式", "笔尖算出来的行星"],
+            ["距离太阳", "约 45 亿公里"],
+          ],
+          quiz: "科学精神：海王星的发现证明了牛顿万有引力定律的巨大威力！",
+        },
+      ];
+
+      const solar = {
+        selectedIdx: 0,
+        zoom: 1.0,
+        targetZoom: 1.0,
+        speedScale: 1.0,
+        camX: 0,
+        camY: 0,
+        angles: PLANETS.map((_, i) => (i === 3 ? 0.55 : i * 1.15 + 0.4)),
+        moonAngle: 0,
+        stars: Array.from({ length: 180 }, () => ({
+          x: Math.random(),
+          y: Math.random(),
+          r: Math.random() * 1.6 + 0.4,
+          phase: Math.random() * Math.PI * 2,
+        })),
+      };
+
+      function getEarthSeason(angle) {
+        // Normalize angle to [0, 2pi)
+        const a = ((angle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+        if (a < Math.PI * 0.25 || a >= Math.PI * 1.75) return { name: "夏至 · 夏季", sub: "太阳直射北回归线 · 昼长夜短" };
+        if (a < Math.PI * 0.75) return { name: "秋分 · 秋季", sub: "太阳直射赤道 · 昼夜等长" };
+        if (a < Math.PI * 1.25) return { name: "冬至 · 冬季", sub: "太阳直射南回归线 · 昼短夜长" };
+        return { name: "春分 · 春季", sub: "太阳直射赤道 · 昼夜等长" };
+      }
+
+      function updateSolar(dt) {
+        if (!state.paused) {
+          for (let i = 1; i < PLANETS.length; i++) {
+            solar.angles[i] += dt * 0.36 * PLANETS[i].speed * solar.speedScale;
+          }
+          solar.moonAngle += dt * 2.4 * solar.speedScale;
+        }
+
+        // Smooth camera zoom & tracking
+        solar.zoom += (solar.targetZoom - solar.zoom) * Math.min(1, dt * 6.5);
+        let desiredX = 0;
+        let desiredY = 0;
+        if (solar.selectedIdx > 0) {
+          const p = PLANETS[solar.selectedIdx];
+          const a = solar.angles[solar.selectedIdx];
+          desiredX = Math.cos(a) * p.orbit;
+          desiredY = Math.sin(a) * p.orbit * 0.68;
+        }
+        solar.camX += (desiredX - solar.camX) * Math.min(1, dt * 6.0);
+        solar.camY += (desiredY - solar.camY) * Math.min(1, dt * 6.0);
+      }
+
+      function drawSolar() {
+        const w = state.width;
+        const h = state.height;
+
+        // Deep space gradient
+        const bgGrad = ctx.createRadialGradient(w * 0.45, h * 0.5, 40, w * 0.5, h * 0.5, Math.max(w, h) * 0.75);
+        bgGrad.addColorStop(0, "#0f1b38");
+        bgGrad.addColorStop(0.55, "#080f22");
+        bgGrad.addColorStop(1, "#040711");
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, w, h);
+
+        // Twinkling stars
+        for (const s of solar.stars) {
+          const alpha = 0.35 + 0.55 * Math.sin(state.time * 1.6 + s.phase);
+          ctx.fillStyle = `rgba(226, 232, 240, ${alpha.toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(s.x * w, s.y * h, s.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Fit scale for viewport
+        const baseScale = Math.min(w * (state.showInfo ? 0.78 : 0.94), h * 0.92) / 860;
+        const totalScale = baseScale * solar.zoom;
+        const centerX = state.showInfo ? w * 0.41 : w * 0.5;
+        const centerY = h * 0.51;
+
+        ctx.save();
+        ctx.translate(centerX, centerY);
+        ctx.scale(totalScale, totalScale);
+        ctx.translate(-solar.camX, -solar.camY);
+
+        // Orbits & Earth four-season markers
+        for (let i = 1; i < PLANETS.length; i++) {
+          const p = PLANETS[i];
+          const isSelected = solar.selectedIdx === i;
+          ctx.beginPath();
+          ctx.ellipse(0, 0, p.orbit, p.orbit * 0.68, 0, 0, Math.PI * 2);
+          ctx.strokeStyle = isSelected
+            ? "rgba(56, 189, 248, 0.72)"
+            : state.showInfo
+            ? "rgba(148, 163, 184, 0.24)"
+            : "rgba(148, 163, 184, 0.11)";
+          ctx.lineWidth = (isSelected ? 2.2 : 1.1) / Math.max(0.7, solar.zoom);
+          ctx.stroke();
+        }
+
+        // Season compass markers on Earth's orbit when info enabled
+        if (state.showInfo) {
+          const eo = PLANETS[3].orbit;
+          const seasonPts = [
+            { label: "夏至", x: eo + 20, y: 0 },
+            { label: "秋分", x: 0, y: eo * 0.68 + 18 },
+            { label: "冬至", x: -eo - 20, y: 0 },
+            { label: "春分", x: 0, y: -eo * 0.68 - 14 },
+          ];
+          ctx.font = `600 ${Math.max(10, 12 / Math.sqrt(solar.zoom))}px sans-serif`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillStyle = "rgba(52, 211, 153, 0.85)";
+          for (const sp of seasonPts) {
+            ctx.fillText(sp.label, sp.x, sp.y);
+          }
+        }
+
+        // Sun glow & body
+        const sunPulse = 1 + 0.03 * Math.sin(state.time * 3.0);
+        const sunGlow = ctx.createRadialGradient(0, 0, 10, 0, 0, 74 * sunPulse);
+        sunGlow.addColorStop(0, "rgba(254, 240, 138, 1)");
+        sunGlow.addColorStop(0.32, "rgba(251, 146, 60, 0.9)");
+        sunGlow.addColorStop(0.62, "rgba(234, 88, 12, 0.35)");
+        sunGlow.addColorStop(1, "rgba(234, 88, 12, 0)");
+        ctx.fillStyle = sunGlow;
+        ctx.beginPath();
+        ctx.arc(0, 0, 74 * sunPulse, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "#fde047";
+        ctx.beginPath();
+        ctx.arc(0, 0, 30, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Draw planets
+        for (let i = 1; i < PLANETS.length; i++) {
+          const p = PLANETS[i];
+          const a = solar.angles[i];
+          const px = Math.cos(a) * p.orbit;
+          const py = Math.sin(a) * p.orbit * 0.68;
+          const isSelected = solar.selectedIdx === i;
+
+          // Sunlight rays toward Earth when focused or zoomed in
+          if (p.id === "earth" && (isSelected || solar.zoom > 1.7) && state.showInfo) {
+            const angToSun = Math.atan2(-py, -px);
+            ctx.save();
+            ctx.translate(px, py);
+            ctx.rotate(angToSun);
+            ctx.strokeStyle = "rgba(253, 224, 71, 0.55)";
+            ctx.lineWidth = 1.3 / Math.sqrt(solar.zoom);
+            ctx.setLineDash([5, 4]);
+            for (const offset of [-p.radius * 0.7, 0, p.radius * 0.7]) {
+              ctx.beginPath();
+              ctx.moveTo(p.radius + 5, offset);
+              ctx.lineTo(p.radius + 36, offset);
+              ctx.stroke();
+            }
+            ctx.restore();
+          }
+
+          ctx.save();
+          ctx.translate(px, py);
+
+          // Selection halo
+          if (isSelected) {
+            ctx.beginPath();
+            ctx.arc(0, 0, p.radius + 7, 0, Math.PI * 2);
+            ctx.strokeStyle = "rgba(56, 189, 248, 0.85)";
+            ctx.lineWidth = 1.8 / Math.sqrt(solar.zoom);
+            ctx.setLineDash([4, 3]);
+            ctx.stroke();
+            ctx.setLineDash([]);
+          }
+
+          // Saturn back ring
+          if (p.rings) {
+            ctx.save();
+            ctx.rotate(-0.32);
+            ctx.beginPath();
+            ctx.ellipse(0, 0, p.radius * 2.15, p.radius * 0.62, 0, Math.PI, Math.PI * 2);
+            ctx.strokeStyle = "rgba(253, 230, 138, 0.75)";
+            ctx.lineWidth = 4.2;
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          // Planet sphere with lit/dark hemisphere relative to Sun
+          const lightAngle = Math.atan2(-py, -px);
+          const lx = Math.cos(lightAngle) * p.radius * 0.42;
+          const ly = Math.sin(lightAngle) * p.radius * 0.42;
+          const pGrad = ctx.createRadialGradient(lx, ly, p.radius * 0.12, 0, 0, p.radius);
+          pGrad.addColorStop(0, p.accent || "#ffffff");
+          pGrad.addColorStop(0.65, p.color);
+          pGrad.addColorStop(1, "#0b1120");
+          ctx.fillStyle = pGrad;
+          ctx.beginPath();
+          ctx.arc(0, 0, p.radius, 0, Math.PI * 2);
+          ctx.fill();
+
+          // Earth continents + 23.5 deg axis + day/night terminator
+          if (p.id === "earth") {
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(0, 0, p.radius, 0, Math.PI * 2);
+            ctx.clip();
+            const spinShift = ((state.time * 0.7 * solar.speedScale) % 1) * p.radius * 2 - p.radius;
+            ctx.fillStyle = "rgba(52, 211, 153, 0.72)";
+            ctx.beginPath();
+            ctx.ellipse(spinShift * 0.45, -2.5, 4.5, 2.8, 0.3, 0, Math.PI * 2);
+            ctx.ellipse(spinShift * 0.45 - 6, 3.2, 3.6, 2.4, -0.2, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Night shadow overlay (opposite to Sun)
+            ctx.rotate(lightAngle + Math.PI);
+            ctx.fillStyle = "rgba(2, 6, 23, 0.62)";
+            ctx.fillRect(0, -p.radius - 2, p.radius + 2, p.radius * 2 + 4);
+            ctx.restore();
+
+            // 23.5° tilted Earth axis
+            if (isSelected || solar.zoom > 1.5) {
+              ctx.save();
+              ctx.rotate(0.41); // ~23.5 degrees
+              ctx.strokeStyle = "rgba(248, 250, 252, 0.85)";
+              ctx.lineWidth = 1.2 / Math.sqrt(solar.zoom);
+              ctx.beginPath();
+              ctx.moveTo(0, -p.radius - 7);
+              ctx.lineTo(0, p.radius + 7);
+              ctx.stroke();
+              ctx.restore();
+            }
+
+            // Moon orbiting Earth
+            const mx = Math.cos(solar.moonAngle) * (p.radius + 13);
+            const my = Math.sin(solar.moonAngle) * (p.radius + 13);
+            ctx.fillStyle = "#e2e8f0";
+            ctx.beginPath();
+            ctx.arc(mx, my, 2.8, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          // Jupiter stripes
+          if (p.bands) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(0, 0, p.radius, 0, Math.PI * 2);
+            ctx.clip();
+            ctx.fillStyle = "rgba(255, 237, 213, 0.32)";
+            ctx.fillRect(-p.radius, -7, p.radius * 2, 3.2);
+            ctx.fillRect(-p.radius, 2, p.radius * 2, 3.6);
+            ctx.fillStyle = "rgba(220, 38, 38, 0.65)";
+            ctx.beginPath();
+            ctx.ellipse(5, 5, 4.2, 2.4, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+
+          // Saturn front ring
+          if (p.rings) {
+            ctx.save();
+            ctx.rotate(-0.32);
+            ctx.beginPath();
+            ctx.ellipse(0, 0, p.radius * 2.15, p.radius * 0.62, 0, 0, Math.PI);
+            ctx.strokeStyle = "rgba(254, 240, 138, 0.88)";
+            ctx.lineWidth = 4.2;
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          // Planet label
+          if (state.showInfo || isSelected) {
+            ctx.font = `600 ${Math.max(10, 12.5 / Math.sqrt(solar.zoom))}px sans-serif`;
+            ctx.textAlign = "center";
+            ctx.fillStyle = isSelected ? "#38bdf8" : "#e2e8f0";
+            ctx.fillText(p.id === "earth" ? "地球" : p.name, 0, p.radius + 15 / Math.sqrt(solar.zoom));
+          }
+
+          ctx.restore();
+        }
+
+        ctx.restore();
+
+        // Earth live season banner when Earth is selected
+        if (solar.selectedIdx === 3) {
+          const season = getEarthSeason(solar.angles[3]);
+          ctx.save();
+          const bx = state.showInfo ? w * 0.41 : w * 0.5;
+          const by = h - 34;
+          ctx.fillStyle = "rgba(15, 23, 42, 0.86)";
+          ctx.strokeStyle = "rgba(52, 211, 153, 0.55)";
+          ctx.lineWidth = 1.2;
+          roundRect(ctx, bx - 175, by - 19, 350, 36, 18);
+          ctx.fill();
+          ctx.stroke();
+          ctx.font = "600 13px sans-serif";
+          ctx.fillStyle = "#34d399";
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(`🌍 北半球当前：${season.name}（${season.sub}）`, bx, by);
+          ctx.restore();
+        }
+      }
+
+      // =========================================================================
+      // 3. Scene B: 💧 Water Three States & Microscopic H2O Molecules
+      // =========================================================================
+      const WATER_PRESETS = [
+        { name: "❄️ 固态冰块 (-15℃)", temp: -15 },
+        { name: "🧊 冰水熔化 (0℃)", temp: 0 },
+        { name: "💧 常温液态水 (25℃)", temp: 25 },
+        { name: "♨️ 沸腾水蒸气 (108℃)", temp: 108 },
+      ];
+
+      const MOLECULE_COUNT = 36;
+      const water = {
+        temp: 25,
+        targetTemp: 25,
+        zoom: 1.0, // 1.0 = macro beaker focus; up to 2.6 = microscope H2O full focus
+        targetZoom: 1.0,
+        lastDirection: 0, // +1 heating, -1 cooling
+        heatFlash: 0,
+        molecules: [],
+        bubbles: Array.from({ length: 28 }, () => ({
+          x: Math.random(),
+          y: Math.random(),
+          r: 2 + Math.random() * 4.5,
+          speed: 0.25 + Math.random() * 0.55,
+        })),
+        vapors: Array.from({ length: 24 }, () => ({
+          x: Math.random(),
+          y: Math.random(),
+          r: 10 + Math.random() * 18,
+          speed: 0.16 + Math.random() * 0.26,
+          drift: (Math.random() - 0.5) * 0.4,
+        })),
+      };
+
+      // Initialize hexagonal lattice anchor + free kinematics for H2O molecules
+      (function initMolecules() {
+        const cols = 6;
+        const rows = 6;
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            const idx = r * cols + c;
+            const lx = (c - (cols - 1) / 2) * 0.24 + (r % 2 === 0 ? -0.05 : 0.05);
+            const ly = (r - (rows - 1) / 2) * 0.23;
+            water.molecules.push({
+              lx,
+              ly,
+              x: lx,
+              y: ly,
+              vx: (Math.random() - 0.5) * 0.5,
+              vy: (Math.random() - 0.5) * 0.5,
+              rot: Math.random() * Math.PI * 2,
+              vrot: (Math.random() - 0.5) * 2.5,
+              phase: idx * 0.7,
+            });
+          }
+        }
+      })();
+
+      function getWaterPhaseInfo(t) {
+        if (t <= -2) {
+          return {
+            phase: "solid",
+            title: "❄️ 固态：冰",
+            tag: "温度 ≤ 0℃ · 固态",
+            color: "#7dd3fc",
+            desc: "温度降到 0℃ 以下时，水会结成固态的冰。冰有固定的形状和体积。在微观世界里，水分子紧紧手拉手排成整齐的六角晶格，只能在原地微微抖动。",
+            metrics: [
+              ["当前温度", `${Math.round(t)}℃`],
+              ["物质形态", "固态（冰）"],
+              ["分子排布", "整齐规则 · 原地振动"],
+              ["变化提示", "向上划加热至 0℃ 开始熔化"],
+            ],
+            quiz: "生活观察：为什么冬天装满水的玻璃瓶放室外容易冻裂？因为水结冰后体积会变大哦！",
+          };
+        }
+        if (t < 4) {
+          return {
+            phase: "melting",
+            title: "🧊 固液共存：冰水混合物",
+            tag: "0℃ 临界点 · 熔化 / 凝固",
+            color: "#38bdf8",
+            desc: "0℃ 是冰的熔点，也是水的凝固点！继续吸热时，整齐排列的冰晶分子开始挣脱束缚变成流动的液态水（熔化）；放热时则重新凝结成冰（凝固）。",
+            metrics: [
+              ["当前温度", `${Math.round(t)}℃`],
+              ["物质形态", "固液共存"],
+              ["相变过程", water.lastDirection >= 0 ? "熔化（吸热）" : "凝固（放热）"],
+              ["微观特点", "晶格瓦解 · 开始滑动"],
+            ],
+            quiz: "科学重点：在标准大气压下，冰块正在融化时，冰水混合物的温度会一直保持在 0℃ 左右！",
+          };
+        }
+        if (t < 98) {
+          return {
+            phase: "liquid",
+            title: "💧 液态：流动的水",
+            tag: "0℃ ~ 100℃ · 液态",
+            color: "#0ea5e9",
+            desc: "常温下的水是无色、无味、透明的液体，没有固定形状但有固定体积。微观上水分子依然靠得较近，但可以自由滑行碰撞；温度越高，它们游动得越欢快！",
+            metrics: [
+              ["当前温度", `${Math.round(t)}℃`],
+              ["物质形态", "液态（水）"],
+              ["分子运动", t > 60 ? "剧烈游动 · 蒸发加快" : "自由流动 · 彼此紧靠"],
+              ["变化提示", "向上划到 100℃ 看沸腾汽化"],
+            ],
+            quiz: "试试双手拉开放大：仔细对比 20℃ 和 80℃ 时微观水分子的运动速度有什么不同？",
+          };
+        }
+        return {
+          phase: "gas",
+          title: "♨️ 气态：水蒸气（沸腾）",
+          tag: "温度 ≥ 100℃ · 沸腾汽化",
+          color: "#fb923c",
+          desc: "水加热到 100℃ 会剧烈沸腾，大量液态水吸热汽化成看不见的水蒸气！微观水分子获得巨大能量彻底挣脱束缚，高速四处飞散，间距瞬间拉大。遇冷玻璃片又会液化成小水珠。",
+          metrics: [
+            ["当前温度", `${Math.round(t)}℃`],
+            ["物质形态", "气态（水蒸气）"],
+            ["相变过程", "沸腾汽化（剧烈吸热）"],
+            ["分子特征", "间距极大 · 高速乱撞"],
+          ],
+          quiz: "易错考点：烧水时壶口看到的“白气”其实不是水蒸气（水蒸气无色看不见），而是水蒸气遇冷液化成的小水滴！",
+        };
+      }
+
+      function updateWater(dt) {
+        water.temp += (water.targetTemp - water.temp) * Math.min(1, dt * 5.2);
+        water.zoom += (water.targetZoom - water.zoom) * Math.min(1, dt * 6.0);
+        water.heatFlash = Math.max(0, water.heatFlash - dt * 1.4);
+
+        if (state.paused) return;
+
+        const t = water.temp;
+        // Update bubbles
+        const bubbleSpeed = t >= 95 ? 1.7 : t > 55 ? 0.8 : 0.2;
+        for (const b of water.bubbles) {
+          b.y -= dt * b.speed * bubbleSpeed;
+          if (b.y < 0) {
+            b.y = 1;
+            b.x = 0.08 + Math.random() * 0.84;
+          }
+        }
+
+        // Update steam clouds
+        const steamSpeed = t >= 95 ? 1.35 : 0.5;
+        for (const v of water.vapors) {
+          v.y -= dt * v.speed * steamSpeed;
+          v.x += dt * v.drift * 0.3;
+          if (v.y < 0) {
+            v.y = 1;
+            v.x = 0.15 + Math.random() * 0.7;
+          }
+        }
+
+        // Update H2O molecules physics
+        const isSolid = t <= 0;
+        const isGas = t >= 98;
+        const energy = Math.max(0.08, (t + 25) / 145); // 0.08 .. 1.0
+
+        for (const m of water.molecules) {
+          if (isSolid) {
+            // Pull back strongly to hexagonal crystal lattice + small thermal vibration
+            const jitter = 0.015 + Math.max(0, (t + 20) / 20) * 0.02;
+            const targetX = m.lx + Math.sin(state.time * 14 + m.phase) * jitter;
+            const targetY = m.ly + Math.cos(state.time * 13 + m.phase) * jitter;
+            m.x += (targetX - m.x) * Math.min(1, dt * 8);
+            m.y += (targetY - m.y) * Math.min(1, dt * 8);
+            m.rot += Math.sin(state.time * 8 + m.phase) * dt * 0.8;
+          } else if (!isGas) {
+            // Liquid: gravity settles toward bottom half, moderate roaming + soft boundary
+            const speedMul = 0.45 + energy * 1.65;
+            m.vx += (Math.random() - 0.5) * dt * 3.8 * speedMul;
+            m.vy += ((Math.random() - 0.5) * 3.8 * speedMul + 0.55) * dt; // gentle gravity
+            m.vx *= 0.96;
+            m.vy *= 0.96;
+            m.x += m.vx * dt;
+            m.y += m.vy * dt;
+            m.rot += m.vrot * dt * speedMul;
+
+            // Keep inside circle radius 0.82, preferring lower 70%
+            if (m.y < -0.15) { m.y = -0.15; m.vy = Math.abs(m.vy) * 0.6; }
+            const dist = Math.hypot(m.x, m.y);
+            if (dist > 0.8) {
+              const nx = m.x / dist;
+              const ny = m.y / dist;
+              m.x = nx * 0.8;
+              m.y = ny * 0.8;
+              m.vx -= nx * 0.45;
+              m.vy -= ny * 0.45;
+            }
+          } else {
+            // Gas: high-energy ballistic flight filling entire circle
+            const gasSpeed = 1.65 + (t - 98) * 0.03;
+            const curSpd = Math.hypot(m.vx, m.vy);
+            if (curSpd < gasSpeed * 0.6) {
+              const ang = Math.random() * Math.PI * 2;
+              m.vx = Math.cos(ang) * gasSpeed;
+              m.vy = Math.sin(ang) * gasSpeed;
+            }
+            m.x += m.vx * dt;
+            m.y += m.vy * dt;
+            m.rot += m.vrot * dt * 3.2;
+
+            const dist = Math.hypot(m.x, m.y);
+            if (dist > 0.86) {
+              const nx = m.x / dist;
+              const ny = m.y / dist;
+              m.x = nx * 0.86;
+              m.y = ny * 0.86;
+              const dot = m.vx * nx + m.vy * ny;
+              m.vx -= 2 * dot * nx;
+              m.vy -= 2 * dot * ny;
+            }
+          }
+        }
+      }
+
+      function drawH2OMolecule(x, y, rot, scale) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(rot);
+        const oR = 7.5 * scale;
+        const hR = 4.6 * scale;
+        const bond = 9.5 * scale;
+        const halfAngle = 0.91; // ~104.5° / 2
+
+        const h1x = Math.cos(-halfAngle) * bond;
+        const h1y = Math.sin(-halfAngle) * bond;
+        const h2x = Math.cos(halfAngle) * bond;
+        const h2y = Math.sin(halfAngle) * bond;
+
+        // Bonds
+        ctx.strokeStyle = "rgba(226, 232, 240, 0.7)";
+        ctx.lineWidth = 2 * scale;
+        ctx.beginPath();
+        ctx.moveTo(0, 0); ctx.lineTo(h1x, h1y);
+        ctx.moveTo(0, 0); ctx.lineTo(h2x, h2y);
+        ctx.stroke();
+
+        // Oxygen (Red)
+        const oGrad = ctx.createRadialGradient(-oR * 0.3, -oR * 0.3, 1, 0, 0, oR);
+        oGrad.addColorStop(0, "#fca5a5");
+        oGrad.addColorStop(0.6, "#ef4444");
+        oGrad.addColorStop(1, "#991b1b");
+        ctx.fillStyle = oGrad;
+        ctx.beginPath();
+        ctx.arc(0, 0, oR, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Hydrogens (White/Ice Blue)
+        for (const [hx, hy] of [[h1x, h1y], [h2x, h2y]]) {
+          ctx.fillStyle = "#f8fafc";
+          ctx.beginPath();
+          ctx.arc(hx, hy, hR, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      function drawWater() {
+        const w = state.width;
+        const h = state.height;
+        const t = water.temp;
+
+        // Ambient background responds subtly to temperature
+        const bgGrad = ctx.createLinearGradient(0, 0, 0, h);
+        if (t <= 0) {
+          bgGrad.addColorStop(0, "#08172e");
+          bgGrad.addColorStop(1, "#0b2447");
+        } else if (t >= 98) {
+          bgGrad.addColorStop(0, "#1c1224");
+          bgGrad.addColorStop(1, "#2a1215");
+        } else {
+          bgGrad.addColorStop(0, "#09152b");
+          bgGrad.addColorStop(1, "#0d1f3c");
+        }
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, w, h);
+
+        // Layout transition based on zoom (1.0 -> side-by-side macro + micro; 2.6 -> huge microscope)
+        const zoomNorm = Math.max(0, Math.min(1, (water.zoom - 1.0) / 1.5));
+        const availW = state.showInfo ? w - 340 : w;
+        const centerX = availW * 0.5;
+        const centerY = h * 0.53;
+
+        // ---- 1. Macro Beaker Experiment (fades & shrinks slightly when zooming deep into molecules) ----
+        const beakerAlpha = 1 - zoomNorm * 0.65;
+        const beakerX = centerX - availW * 0.21 - zoomNorm * 70;
+        const beakerY = centerY + 25;
+        const bw = 210;
+        const bh = 235;
+
+        ctx.save();
+        ctx.globalAlpha = beakerAlpha;
+
+        // Lab desk surface
+        ctx.fillStyle = "rgba(30, 41, 59, 0.85)";
+        ctx.fillRect(beakerX - 165, beakerY + bh * 0.5 + 54, 330, 14);
+
+        // Heater / Cooler base
+        ctx.fillStyle = "#334155";
+        roundRect(ctx, beakerX - 96, beakerY + bh * 0.5 + 16, 192, 38, 10);
+        ctx.fill();
+
+        // Flame when hot or heating, frost glow when cold
+        if (t > 32 || (water.lastDirection > 0 && water.heatFlash > 0)) {
+          const intensity = t >= 98 ? 1.0 : Math.min(1, Math.max(0.45, (t - 25) / 75));
+          const flicker = Math.sin(state.time * 22) * 4;
+          const flameH = (26 + intensity * 24) + flicker;
+          const fGrad = ctx.createRadialGradient(beakerX, beakerY + bh * 0.5 + 14, 3, beakerX, beakerY + bh * 0.5, flameH);
+          fGrad.addColorStop(0, "#fef08a");
+          fGrad.addColorStop(0.5, "#fb923c");
+          fGrad.addColorStop(1, "rgba(239, 68, 68, 0)");
+          ctx.fillStyle = fGrad;
+          ctx.beginPath();
+          ctx.ellipse(beakerX, beakerY + bh * 0.5 + 8, 52 * intensity, flameH * 0.55, 0, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (t <= 4) {
+          const cGrad = ctx.createRadialGradient(beakerX, beakerY + bh * 0.5 + 12, 4, beakerX, beakerY + bh * 0.5 + 10, 70);
+          cGrad.addColorStop(0, "rgba(125, 211, 252, 0.8)");
+          cGrad.addColorStop(1, "rgba(56, 189, 248, 0)");
+          ctx.fillStyle = cGrad;
+          ctx.beginPath();
+          ctx.ellipse(beakerX, beakerY + bh * 0.5 + 10, 74, 24, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // Condensation cold glass plate above beaker when steaming
+        if (t >= 80) {
+          const plateY = beakerY - bh * 0.5 - 56;
+          ctx.fillStyle = "rgba(186, 230, 253, 0.25)";
+          ctx.strokeStyle = "rgba(186, 230, 253, 0.65)";
+          ctx.lineWidth = 2;
+          roundRect(ctx, beakerX - 95, plateY, 190, 12, 5);
+          ctx.fill();
+          ctx.stroke();
+
+          // Condensed water droplets on underside
+          ctx.fillStyle = "#7dd3fc";
+          for (let i = -3; i <= 3; i++) {
+            const dropY = plateY + 14 + ((state.time * 18 + Math.abs(i) * 9) % 10);
+            ctx.beginPath();
+            ctx.arc(beakerX + i * 22, dropY, 2.6, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          if (state.showInfo) {
+            ctx.font = "600 11.5px sans-serif";
+            ctx.fillStyle = "#bae6fd";
+            ctx.textAlign = "center";
+            ctx.fillText("冷玻璃片：水蒸气遇冷液化成小水珠", beakerX, plateY - 10);
+          }
+        }
+
+        // Steam clouds rising from beaker
+        if (t >= 60) {
+          const steamAlpha = Math.min(0.65, (t - 55) / 55);
+          for (const v of water.vapors) {
+            const vx = beakerX - bw * 0.42 + v.x * bw * 0.84;
+            const vy = beakerY - bh * 0.5 - 6 - (1 - v.y) * 95;
+            const a = steamAlpha * v.y;
+            ctx.fillStyle = `rgba(226, 232, 240, ${a.toFixed(2)})`;
+            ctx.beginPath();
+            ctx.arc(vx, vy, v.r * (1.2 - v.y * 0.4), 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        // Beaker interior content
+        const left = beakerX - bw * 0.5;
+        const top = beakerY - bh * 0.5;
+        const liquidRatio = t >= 100 ? Math.max(0.28, 0.62 - (t - 100) * 0.015) : 0.64;
+        const liquidTop = top + bh * (1 - liquidRatio);
+
+        ctx.save();
+        roundRect(ctx, left + 4, top + 4, bw - 8, bh - 8, 12);
+        ctx.clip();
+
+        // Liquid water body (or solid ice block)
+        if (t <= -2) {
+          // Solid ice block filling lower part
+          const iceGrad = ctx.createLinearGradient(left, liquidTop, left + bw, top + bh);
+          iceGrad.addColorStop(0, "rgba(186, 230, 253, 0.88)");
+          iceGrad.addColorStop(0.5, "rgba(125, 211, 252, 0.78)");
+          iceGrad.addColorStop(1, "rgba(56, 189, 248, 0.82)");
+          ctx.fillStyle = iceGrad;
+          ctx.fillRect(left, liquidTop - 8, bw, bh);
+          // Crystal highlight facets
+          ctx.strokeStyle = "rgba(255, 255, 255, 0.55)";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(left + 28, liquidTop + 12); ctx.lineTo(left + 72, liquidTop + 62);
+          ctx.moveTo(left + 125, liquidTop + 18); ctx.lineTo(left + 168, liquidTop + 76);
+          ctx.stroke();
+        } else {
+          // Animated liquid wave
+          const wGrad = ctx.createLinearGradient(0, liquidTop, 0, top + bh);
+          wGrad.addColorStop(0, t >= 96 ? "rgba(56, 189, 248, 0.78)" : "rgba(14, 165, 233, 0.75)");
+          wGrad.addColorStop(1, "rgba(3, 105, 161, 0.9)");
+          ctx.fillStyle = wGrad;
+          ctx.beginPath();
+          ctx.moveTo(left, top + bh);
+          const amp = t >= 96 ? 6.5 : 3.0;
+          const freq = t >= 96 ? 9 : 4;
+          for (let x = 0; x <= bw; x += 8) {
+            const wy = liquidTop + Math.sin(x * 0.05 + state.time * freq) * amp;
+            ctx.lineTo(left + x, wy);
+          }
+          ctx.lineTo(left + bw, top + bh);
+          ctx.closePath();
+          ctx.fill();
+
+          // Floating melting ice cubes around 0°C ~ 12°C
+          if (t < 14) {
+            const cubeScale = Math.max(0.25, 1 - (t + 2) / 16);
+            for (const offset of [-48, 4, 46]) {
+              const bob = Math.sin(state.time * 2.5 + offset) * 3;
+              ctx.save();
+              ctx.translate(beakerX + offset, liquidTop + 12 + bob);
+              ctx.rotate(offset * 0.008);
+              ctx.fillStyle = "rgba(224, 242, 254, 0.85)";
+              ctx.strokeStyle = "#ffffff";
+              ctx.lineWidth = 1.5;
+              const s = 34 * cubeScale;
+              roundRect(ctx, -s / 2, -s / 2, s, s, 6);
+              ctx.fill();
+              ctx.stroke();
+              ctx.restore();
+            }
+          }
+
+          // Rising bubbles when warm / boiling
+          if (t >= 45) {
+            const count = t >= 96 ? water.bubbles.length : Math.floor(water.bubbles.length * 0.45);
+            ctx.strokeStyle = "rgba(224, 242, 254, 0.85)";
+            ctx.lineWidth = 1.4;
+            for (let i = 0; i < count; i++) {
+              const b = water.bubbles[i];
+              const bx = left + 12 + b.x * (bw - 24);
+              const by = liquidTop + 8 + b.y * (top + bh - liquidTop - 16);
+              ctx.beginPath();
+              ctx.arc(bx, by, b.r * (t >= 96 ? 1.2 : 0.7), 0, Math.PI * 2);
+              ctx.stroke();
+            }
+          }
+        }
+        ctx.restore();
+
+        // Glass beaker outline & volume ticks
+        ctx.strokeStyle = "rgba(226, 232, 240, 0.72)";
+        ctx.lineWidth = 3;
+        roundRect(ctx, left, top, bw, bh, 14);
+        ctx.stroke();
+        ctx.strokeStyle = "rgba(226, 232, 240, 0.38)";
+        ctx.lineWidth = 1.5;
+        for (let i = 1; i <= 4; i++) {
+          const ty = top + bh - i * 44;
+          ctx.beginPath();
+          ctx.moveTo(left + 8, ty);
+          ctx.lineTo(left + 26, ty);
+          ctx.stroke();
+        }
+
+        // Thermometer next to beaker
+        const tx = left - 44;
+        const tyTop = top + 12;
+        const th = bh - 12;
+        ctx.fillStyle = "rgba(15, 23, 42, 0.9)";
+        ctx.strokeStyle = "rgba(226, 232, 240, 0.65)";
+        ctx.lineWidth = 2;
+        roundRect(ctx, tx - 8, tyTop, 16, th - 16, 8);
+        ctx.fill();
+        ctx.stroke();
+
+        const normT = Math.max(0, Math.min(1, (t + 20) / 140));
+        const mercColor = t <= 0 ? "#38bdf8" : t >= 98 ? "#f97316" : "#ef4444";
+        const mercH = Math.max(10, normT * (th - 30));
+        ctx.fillStyle = mercColor;
+        ctx.fillRect(tx - 4, tyTop + th - 18 - mercH, 8, mercH);
+        ctx.beginPath();
+        ctx.arc(tx, tyTop + th - 10, 14, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Temperature readout
+        ctx.font = "700 18px sans-serif";
+        ctx.fillStyle = "#f8fafc";
+        ctx.textAlign = "center";
+        ctx.fillText(`${Math.round(t)}℃`, tx, tyTop - 16);
+
+        ctx.restore();
+
+        // ---- 2. Microscopic H2O Molecule Loupe (scales smoothly with zoom) ----
+        const microR = Math.min(availW * 0.25, h * 0.34) * (0.82 + zoomNorm * 0.48);
+        const microX = (centerX + availW * 0.21) * (1 - zoomNorm) + centerX * zoomNorm;
+        const microY = centerY + 6;
+
+        // Connector dashed lines from beaker to microscope when side-by-side
+        if (zoomNorm < 0.7) {
+          ctx.save();
+          ctx.globalAlpha = (1 - zoomNorm / 0.7) * 0.55;
+          ctx.strokeStyle = "#38bdf8";
+          ctx.lineWidth = 1.6;
+          ctx.setLineDash([6, 5]);
+          ctx.beginPath();
+          ctx.moveTo(beakerX + 20, beakerY + 12);
+          ctx.lineTo(microX - microR * 0.78, microY - microR * 0.58);
+          ctx.moveTo(beakerX + 20, beakerY + 46);
+          ctx.lineTo(microX - microR * 0.78, microY + microR * 0.58);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Microscope circular viewport
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(microX, microY, microR, 0, Math.PI * 2);
+        const mBg = ctx.createRadialGradient(microX, microY, microR * 0.1, microX, microY, microR);
+        mBg.addColorStop(0, "rgba(15, 29, 58, 0.95)");
+        mBg.addColorStop(1, "rgba(7, 13, 28, 0.98)");
+        ctx.fillStyle = mBg;
+        ctx.fill();
+        ctx.clip();
+
+        // Solid hydrogen-bond lattice lines
+        if (t <= 2) {
+          ctx.strokeStyle = "rgba(125, 211, 252, 0.25)";
+          ctx.lineWidth = 1.3;
+          ctx.setLineDash([4, 4]);
+          for (let i = 0; i < water.molecules.length; i++) {
+            const a = water.molecules[i];
+            for (let j = i + 1; j < water.molecules.length; j++) {
+              const b = water.molecules[j];
+              if (Math.hypot(a.x - b.x, a.y - b.y) < 0.30) {
+                ctx.beginPath();
+                ctx.moveTo(microX + a.x * microR, microY + a.y * microR);
+                ctx.lineTo(microX + b.x * microR, microY + b.y * microR);
+                ctx.stroke();
+              }
+            }
+          }
+          ctx.setLineDash([]);
+        }
+
+        // Draw all H2O molecules
+        const molScale = (microR / 155) * (0.95 + zoomNorm * 0.25);
+        for (const m of water.molecules) {
+          drawH2OMolecule(microX + m.x * microR, microY + m.y * microR, m.rot, molScale);
+        }
+        ctx.restore();
+
+        // Microscope glowing bezel
+        ctx.beginPath();
+        ctx.arc(microX, microY, microR, 0, Math.PI * 2);
+        ctx.strokeStyle = t <= 0 ? "#7dd3fc" : t >= 98 ? "#fb923c" : "#38bdf8";
+        ctx.lineWidth = 3.5;
+        ctx.stroke();
+
+        // Microscope caption
+        ctx.font = "700 14px sans-serif";
+        ctx.fillStyle = "#e2e8f0";
+        ctx.textAlign = "center";
+        ctx.fillText(
+          `🔍 微观水分子（H₂O）视野 · 放大 ${water.zoom.toFixed(1)}x`,
+          microX,
+          microY - microR - 14
+        );
+      }
+
+      function roundRect(c, x, y, w, h, r) {
+        c.beginPath();
+        c.moveTo(x + r, y);
+        c.arcTo(x + w, y, x + w, y + h, r);
+        c.arcTo(x + w, y + h, x, y + h, r);
+        c.arcTo(x, y + h, x, y, r);
+        c.arcTo(x, y, x + w, y, r);
+        c.closePath();
+      }
+
+      // =========================================================================
+      // 4. UI Synchronization (HUD, Presets, Knowledge Card, Gesture Dock)
+      // =========================================================================
+      const hudMain = document.getElementById("hudMain");
+      const hudSub = document.getElementById("hudSub");
+      const presetStrip = document.getElementById("presetStrip");
+      const infoCard = document.getElementById("infoCard");
+      const infoTag = document.getElementById("infoTag");
+      const infoTitle = document.getElementById("infoTitle");
+      const infoDesc = document.getElementById("infoDesc");
+      const infoMetrics = document.getElementById("infoMetrics");
+      const infoQuiz = document.getElementById("infoQuiz");
+      const gestureDock = document.getElementById("gestureDock");
+      const actionToast = document.getElementById("actionToast");
+      const toastSource = document.getElementById("toastSource");
+      const toastMessage = document.getElementById("toastMessage");
+      const connPill = document.getElementById("connPill");
+      const connText = document.getElementById("connText");
+
+      let toastTimer = null;
+      function showToast(sourceText, message) {
+        toastSource.textContent = sourceText;
+        toastMessage.textContent = message;
+        actionToast.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => actionToast.classList.remove("show"), 1800);
+      }
+
+      function pulseDockAction(actionName) {
+        const el = gestureDock.querySelector(`[data-action="${actionName}"]`);
+        if (!el) return;
+        el.classList.remove("pulse");
+        void el.offsetWidth;
+        el.classList.add("pulse");
+        setTimeout(() => el.classList.remove("pulse"), 520);
+      }
+
+      function renderPresets() {
+        presetStrip.innerHTML = "";
+        if (state.activeScene === "solar") {
+          PLANETS.forEach((p, idx) => {
+            const btn = document.createElement("button");
+            btn.className = "preset-btn" + (solar.selectedIdx === idx ? " active" : "");
+            btn.textContent = `${p.emoji} ${p.id === "earth" ? "地球·四季" : p.name}`;
+            btn.onclick = () => selectPlanet(idx);
+            presetStrip.appendChild(btn);
+          });
+        } else {
+          WATER_PRESETS.forEach((wp) => {
+            const isNear = Math.abs(water.targetTemp - wp.temp) <= 8;
+            const btn = document.createElement("button");
+            btn.className = "preset-btn" + (isNear ? " active" : "");
+            btn.textContent = wp.name;
+            btn.onclick = () => {
+              water.lastDirection = wp.temp >= water.targetTemp ? 1 : -1;
+              water.targetTemp = wp.temp;
+              water.heatFlash = 1.0;
+              syncUI();
+            };
+            presetStrip.appendChild(btn);
+          });
+        }
+      }
+
+      function renderDock() {
+        const items =
+          state.activeScene === "solar"
+            ? [
+                { action: "navigate", params: { dir: 1 }, icon: "👈👉", title: "左右划", hint: "切换行星视角" },
+                { action: "zoom", params: { delta: 1 }, icon: "🙌", title: "双手拉开/合拢", hint: "缩放行星特写" },
+                { action: "adjust", params: { delta: 1 }, icon: "👆👇", title: "上下划", hint: "调节公转流速" },
+                { action: "toggle_play", params: { state: "toggle" }, icon: "✊🖐", title: "握拳 / 张掌", hint: "暂停 / 继续运行" },
+                { action: "toggle_info", params: {}, icon: "✌️", title: "剪刀手", hint: "科学标注开关" },
+                { action: "confirm", params: {}, icon: "👌", title: "OK 捏合", hint: "切换至水的三态" },
+                { action: "reset", params: {}, icon: "🔄", title: "双手握拳→张掌", hint: "一键全景复位" },
+              ]
+            : [
+                { action: "adjust", params: { delta: 1 }, icon: "👆👇", title: "向上/向下划", hint: "隔空升温 / 降温" },
+                { action: "zoom", params: { delta: 1 }, icon: "🙌", title: "双手拉开/合拢", hint: "放大微观水分子" },
+                { action: "navigate", params: { dir: 1 }, icon: "👈👉", title: "左右划", hint: "切换冰/水/汽节点" },
+                { action: "toggle_play", params: { state: "toggle" }, icon: "✊🖐", title: "握拳 / 张掌", hint: "定格 / 继续分子" },
+                { action: "toggle_info", params: {}, icon: "✌️", title: "剪刀手", hint: "科学原理卡片" },
+                { action: "confirm", params: {}, icon: "👌", title: "OK 捏合", hint: "切换至太阳系" },
+                { action: "reset", params: {}, icon: "🔄", title: "双手握拳→张掌", hint: "复位 25℃ 常温" },
+              ];
+
+        gestureDock.innerHTML = "";
+        for (const it of items) {
+          const btn = document.createElement("button");
+          btn.className = "gesture-key";
+          btn.dataset.action = it.action;
+          btn.innerHTML = `
+            <span class="g-icon">${it.icon}</span>
+            <span class="g-meta">
+              <span class="g-title">${it.title}</span>
+              <span class="g-hint">${it.hint}</span>
+            </span>`;
+          btn.onclick = () => ctrl.emitAction(it.action, it.params, { source_gesture: "ui_button", bypassThrottle: true });
+          gestureDock.appendChild(btn);
+        }
+      }
+
+      function syncUI() {
+        infoCard.classList.toggle("hidden", !state.showInfo);
+
+        if (state.activeScene === "solar") {
+          const p = PLANETS[solar.selectedIdx];
+          hudMain.textContent = `${p.emoji} ${p.name}`;
+          hudSub.textContent = `缩放 ${solar.targetZoom.toFixed(1)}x · 流速 ${solar.speedScale.toFixed(1)}x · ${
+            state.paused ? "已暂停" : "运行中"
+          }`;
+          infoTag.textContent = p.tag;
+          infoTitle.textContent = `${p.emoji} ${p.name}`;
+          infoDesc.textContent = p.desc;
+          infoMetrics.innerHTML = p.metrics
+            .map(([k, v]) => `<div class="metric-box"><div class="metric-label">${k}</div><div class="metric-val">${v}</div></div>`)
+            .join("");
+          infoQuiz.innerHTML = `<strong>💡 课堂互动提示</strong>${p.quiz}`;
+        } else {
+          const info = getWaterPhaseInfo(water.targetTemp);
+          hudMain.textContent = `${info.title} (${Math.round(water.targetTemp)}℃)`;
+          hudSub.textContent = `微观放大 ${water.targetZoom.toFixed(1)}x · ${state.paused ? "分子已定格" : "热运动模拟中"}`;
+          infoTag.textContent = info.tag;
+          infoTitle.textContent = info.title;
+          infoDesc.textContent = info.desc;
+          infoMetrics.innerHTML = info.metrics
+            .map(([k, v]) => `<div class="metric-box"><div class="metric-label">${k}</div><div class="metric-val">${v}</div></div>`)
+            .join("");
+          infoQuiz.innerHTML = `<strong>💡 课堂互动提示</strong>${info.quiz}`;
+        }
+
+        renderPresets();
+      }
+
+      function selectPlanet(idx) {
+        solar.selectedIdx = (idx + PLANETS.length) % PLANETS.length;
+        solar.targetZoom = solar.selectedIdx === 0 ? 1.0 : solar.selectedIdx === 3 ? 2.6 : 2.1;
+        syncUI();
+      }
+
+      function switchScene(sceneName) {
+        state.activeScene = sceneName;
+        document.getElementById("tabSolar").classList.toggle("active", sceneName === "solar");
+        document.getElementById("tabWater").classList.toggle("active", sceneName === "water");
+        renderDock();
+        syncUI();
+      }
+
+      document.getElementById("tabSolar").onclick = () => switchScene("solar");
+      document.getElementById("tabWater").onclick = () => switchScene("water");
+
+      // Mouse wheel fallback for smooth zooming
+      canvas.addEventListener(
+        "wheel",
+        (ev) => {
+          ev.preventDefault();
+          const delta = ev.deltaY < 0 ? 1 : -1;
+          ctrl.emitAction("zoom", { delta }, { source_gesture: "ui_button", source_gesture_zh: "滚轮缩放" });
+        },
+        { passive: false }
+      );
+
+      // =========================================================================
+      // 5. Connect to Abstracted Gesture Control API (GestureControlClient)
+      // =========================================================================
+      const ctrl = new window.GestureControlClient({
+        enableKeyboardFallback: true,
+        minIntervalMs: 140,
+      });
+
+      ctrl.on("status", (st) => {
+        connPill.classList.toggle("connected", st.connected && st.controlEnabled);
+        connPill.classList.toggle("paused", st.connected && !st.controlEnabled);
+        if (!st.connected) {
+          connText.textContent = "等待手势引擎（支持键盘 / 点击演示）";
+        } else if (!st.controlEnabled) {
+          connText.textContent = "已连手势引擎 · 总开关已暂停";
+        } else {
+          connText.textContent = "已连接手势 API (/ws/actions)";
+        }
+      });
+
+      // Semantic Action 1: navigate (left/right swipe)
+      ctrl.on("navigate", (ev) => {
+        const dir = ev.dir >= 0 ? 1 : -1;
+        pulseDockAction("navigate");
+        if (state.activeScene === "solar") {
+          selectPlanet(solar.selectedIdx + dir);
+          showToast(ev.source_gesture_zh, `聚焦观察：${PLANETS[solar.selectedIdx].name}`);
+        } else {
+          // Jump to next/prev teaching preset temperature
+          let nearest = 0;
+          let minDiff = Infinity;
+          WATER_PRESETS.forEach((wp, i) => {
+            const d = Math.abs(water.targetTemp - wp.temp);
+            if (d < minDiff) { minDiff = d; nearest = i; }
+          });
+          const nextIdx = (nearest + dir + WATER_PRESETS.length) % WATER_PRESETS.length;
+          water.lastDirection = WATER_PRESETS[nextIdx].temp >= water.targetTemp ? 1 : -1;
+          water.targetTemp = WATER_PRESETS[nextIdx].temp;
+          water.heatFlash = 1.0;
+          syncUI();
+          showToast(ev.source_gesture_zh, `切换实验状态：${WATER_PRESETS[nextIdx].name}`);
+        }
+      });
+
+      // Semantic Action 2: adjust (up/down swipe)
+      ctrl.on("adjust", (ev) => {
+        const delta = ev.delta >= 0 ? 1 : -1;
+        pulseDockAction("adjust");
+        if (state.activeScene === "solar") {
+          solar.speedScale = Math.max(0.2, Math.min(4.0, +(solar.speedScale + delta * 0.4).toFixed(1)));
+          syncUI();
+          showToast(ev.source_gesture_zh, `公转时间流速：${solar.speedScale.toFixed(1)}x`);
+        } else {
+          water.lastDirection = delta;
+          water.targetTemp = Math.max(-20, Math.min(120, water.targetTemp + delta * 15));
+          water.heatFlash = 1.0;
+          syncUI();
+          showToast(
+            ev.source_gesture_zh,
+            `${delta > 0 ? "🔥 隔空加热" : "❄️ 隔空制冷"} → ${Math.round(water.targetTemp)}℃`
+          );
+        }
+      });
+
+      // Semantic Action 3: zoom (two-hand zoom in/out or push/pull)
+      ctrl.on("zoom", (ev) => {
+        const delta = ev.delta >= 0 ? 1 : -1;
+        pulseDockAction("zoom");
+        if (state.activeScene === "solar") {
+          solar.targetZoom = Math.max(0.6, Math.min(3.8, +(solar.targetZoom + delta * 0.35).toFixed(2)));
+          syncUI();
+          showToast(ev.source_gesture_zh, `${delta > 0 ? "放大视野" : "缩小视野"} (${solar.targetZoom.toFixed(1)}x)`);
+        } else {
+          water.targetZoom = Math.max(1.0, Math.min(2.6, +(water.targetZoom + delta * 0.32).toFixed(2)));
+          syncUI();
+          showToast(
+            ev.source_gesture_zh,
+            delta > 0 ? `🔍 放大微观水分子 (${water.targetZoom.toFixed(1)}x)` : `🔭 返回宏观烧杯 (${water.targetZoom.toFixed(1)}x)`
+          );
+        }
+      });
+
+      // Semantic Action 4: toggle_play (fist / open palm / grab)
+      ctrl.on("toggle_play", (ev) => {
+        pulseDockAction("toggle_play");
+        if (ev.state === "pause") {
+          state.paused = true;
+        } else if (ev.state === "play") {
+          state.paused = false;
+        } else {
+          state.paused = !state.paused;
+        }
+        syncUI();
+        showToast(ev.source_gesture_zh, state.paused ? "⏸️ 已定格当前科学画面" : "▶️ 继续动态模拟");
+      });
+
+      // Semantic Action 5: toggle_info (peace gesture)
+      ctrl.on("toggle_info", (ev) => {
+        pulseDockAction("toggle_info");
+        state.showInfo = !state.showInfo;
+        syncUI();
+        showToast(ev.source_gesture_zh, state.showInfo ? "📖 显示科学原理与知识卡片" : "🙈 隐藏标注进入纯净视图");
+      });
+
+      // Semantic Action 6: confirm (OK pinch -> switch between the 2 labs)
+      ctrl.on("confirm", (ev) => {
+        pulseDockAction("confirm");
+        const nextScene = state.activeScene === "solar" ? "water" : "solar";
+        switchScene(nextScene);
+        showToast(ev.source_gesture_zh, nextScene === "solar" ? "🌌 切换至：太阳系与四季昼夜" : "💧 切换至：水的三态与水分子");
+      });
+
+      // Semantic Action 7: reset (two-hand fist->palm)
+      ctrl.on("reset", (ev) => {
+        pulseDockAction("reset");
+        state.paused = false;
+        if (state.activeScene === "solar") {
+          solar.selectedIdx = 0;
+          solar.targetZoom = 1.0;
+          solar.speedScale = 1.0;
+        } else {
+          water.targetTemp = 25;
+          water.targetZoom = 1.0;
+          water.lastDirection = 0;
+        }
+        syncUI();
+        showToast(ev.source_gesture_zh, "🔄 已一键复位实验状态");
+      });
+
+      // Start SDK & Animation Loop
+      switchScene("solar");
+      ctrl.connect();
+
+      let lastFrame = performance.now();
+      function loop(now) {
+        const dt = Math.min(0.05, (now - lastFrame) / 1000);
+        lastFrame = now;
+        if (!state.paused) state.time += dt;
+
+        if (state.activeScene === "solar") {
+          updateSolar(dt);
+          drawSolar();
+        } else {
+          updateWater(dt);
+          drawWater();
+        }
+        requestAnimationFrame(loop);
+      }
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>

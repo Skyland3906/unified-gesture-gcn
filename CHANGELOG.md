@@ -6,6 +6,18 @@
 
 ---
 
+## 2026-12-02
+
+### 2026-12-02 16:45 | `feat`: 抽象手势语义交互 API（`/ws/actions` + `gesture-sdk.js`）并新增小学科学互动实验室（`/science`）
+- **语义手势交互抽象层**（[src/gesture_gcn/inference/actions.py](src/gesture_gcn/inference/actions.py)、[src/gesture_gcn/web/app.py](src/gesture_gcn/web/app.py)、[src/gesture_gcn/web/static/gesture-sdk.js](src/gesture_gcn/web/static/gesture-sdk.js)）：
+  - 将底层原始手势事件解耦翻译为 7 类跨场景通用语义动作：`navigate`、`adjust`、`zoom`、`toggle_play`、`toggle_info`、`confirm`、`reset`。
+  - 后端新增 `GET /api/actions`（语义动作 Schema 发现）、`POST /api/actions/trigger`（调试/远程触发动作广播）与 `WS /ws/actions`（标准化语义动作事件流），与原有 `/ws/events` 100% 兼容并行运行。
+  - 前端新增零依赖 `GestureControlClient` SDK（`static/gesture-sdk.js`），自动处理 WebSocket 连接、断线指数退避重连、心跳保活、场景自定义手势覆盖及键盘/鼠标兜底演示。
+- **小学基础科学手势互动实验室**（[src/gesture_gcn/web/static/science_lab.html](src/gesture_gcn/web/static/science_lab.html)，路由 `GET /science`）：
+  - **实验 1 · 太阳系与四季昼夜**：八大行星与月球公转动画、双手缩放聚焦行星（地球特写展示 23.5° 倾斜地轴、昼夜晨昏线、太阳平行光线与北半球四季）、左右划切换聚焦星球、上下划调节公转流速、握拳/张掌定格与恢复、剪刀手切换科学原理卡片。
+  - **实验 2 · 水的三态与水分子**：宏观烧杯热力学动画（-20℃ ~ 120℃ 冰块融化、水波沸腾气泡、水蒸气与冷玻璃片液化水珠）+ 微观 36 个 H₂O 水分子实时物理仿真（固态六角晶格振动 → 液态自由流动 → 气态高速飞散）；上下划隔空升降温，双手拉开放大进入微观水分子显微镜视野。
+  - 在 [src/gesture_gcn/web/static/index.html](src/gesture_gcn/web/static/index.html) 控制栏新增「🔬 小学科学互动实验室」一键入口，并在 [tests/test_inference_and_web.py](tests/test_inference_and_web.py) 补充语义动作 API 与 `/science` 自动化单元测试。
+
 ## 2026-11-30
 
 ### 2026-11-30 17:04 | `feat`: 新增网页端醒目手势操控总开关与单圆左右分屏半透明液体悬浮窗

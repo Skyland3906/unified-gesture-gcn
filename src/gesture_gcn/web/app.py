@@ -26,6 +26,11 @@ from gesture_gcn.data.skeleton import get_skeleton_spec
 from gesture_gcn.data.synthetic import GESTURE_LABELS, build_synthetic_dataloaders
 from gesture_gcn.data.transforms import SkeletonPreprocessor
 from gesture_gcn.engine.trainer import Trainer, resolve_device
+from gesture_gcn.inference.actions import (
+    build_action_event,
+    get_actions_schema,
+    translate_gesture_event,
+)
 from gesture_gcn.inference.buffer import SlidingWindowBuffer
 from gesture_gcn.inference.events import (
     PRESET_GESTURES,
@@ -49,6 +54,12 @@ class RecordSampleRequest(BaseModel):
 class TrainRequest(BaseModel):
     epochs: int = Field(default=18, ge=4, le=100)
     use_shape_branch: bool | None = None
+
+
+class TriggerActionRequest(BaseModel):
+    action: str = Field(..., min_length=1, max_length=48)
+    params: dict[str, Any] = Field(default_factory=dict)
+    source_gesture: str = Field(default="api_trigger", max_length=64)
 
 
 class _AppState:
@@ -92,6 +103,7 @@ class _AppState:
         }
         self.event_engine = GestureEventEngine()
         self.broadcaster = EventBroadcaster()
+        self.action_broadcaster = EventBroadcaster()
         self.overlay_hub = OverlayStateHub(
             control_enabled=self.event_engine.config.enabled,
             pc_control_path=project_root / "configs" / "pc_control.yaml",
@@ -168,6 +180,35 @@ def create_app(
             headers={"Cache-Control": "no-store"},
         )
 
+    @app.get("/science")
+    async def science_lab() -> FileResponse:
+        return FileResponse(
+            STATIC_DIR / "science_lab.html",
+            headers={"Cache-Control": "no-store"},
+        )
+
+    @app.get("/api/actions")
+    async def list_actions() -> dict[str, Any]:
+        return {
+            **get_actions_schema(),
+            "control_enabled": state.event_engine.config.enabled,
+            "action_subscribers": state.action_broadcaster.subscriber_count,
+        }
+
+    @app.post("/api/actions/trigger")
+    async def trigger_action(req: TriggerActionRequest) -> dict[str, Any]:
+        action_evt = build_action_event(
+            action=req.action,
+            params=req.params,
+            source_gesture=req.source_gesture,
+        )
+        await state.action_broadcaster.broadcast(action_evt)
+        return {
+            "dispatched": True,
+            "subscribers": state.action_broadcaster.subscriber_count,
+            "event": action_evt,
+        }
+
     @app.get("/api/status")
     async def status() -> dict[str, Any]:
         return {
@@ -212,6 +253,9 @@ def create_app(
             "subscribers": state.broadcaster.subscriber_count,
         }
         await state.broadcaster.broadcast({"event": "config_updated", "config": updated.model_dump()})
+        await state.action_broadcaster.broadcast(
+            {"event": "config_updated", "config": updated.model_dump()}
+        )
         snap = state.overlay_hub.set_control_enabled(updated.enabled)
         await state.overlay_broadcaster.broadcast(snap)
         return payload
@@ -274,6 +318,9 @@ def create_app(
                     await state.broadcaster.broadcast(
                         {"event": "config_updated", "config": updated.model_dump()}
                     )
+                    await state.action_broadcaster.broadcast(
+                        {"event": "config_updated", "config": updated.model_dump()}
+                    )
                     snap = state.overlay_hub.set_control_enabled(updated.enabled)
                     await state.overlay_broadcaster.broadcast(snap)
                 elif act == "toggle_display":
@@ -305,6 +352,28 @@ def create_app(
             return
         finally:
             state.broadcaster.disconnect(websocket)
+
+    @app.websocket("/ws/actions")
+    async def ws_actions(websocket: WebSocket) -> None:
+        """Abstracted semantic interaction action stream for HTML scenes & third-party apps."""
+        await state.action_broadcaster.connect(websocket)
+        try:
+            await websocket.send_json(
+                {
+                    "event": "connected",
+                    "labels": state.recognizer.labels,
+                    "config": state.event_engine.config.model_dump(),
+                    "schema": get_actions_schema(),
+                }
+            )
+            while True:
+                msg = await websocket.receive_json()
+                if msg.get("action") == "ping":
+                    await websocket.send_json({"event": "pong"})
+        except WebSocketDisconnect:
+            return
+        finally:
+            state.action_broadcaster.disconnect(websocket)
 
     @app.post("/api/samples")
     async def add_sample(req: RecordSampleRequest) -> dict[str, Any]:
@@ -578,6 +647,9 @@ def create_app(
 
                     for evt in fired_events:
                         await state.broadcaster.broadcast(evt)
+                        action_evt = translate_gesture_event(evt)
+                        if action_evt is not None:
+                            await state.action_broadcaster.broadcast(action_evt)
 
                     overlay_snap = state.overlay_hub.update_frame(
                         results_by_hand=results,
@@ -630,6 +702,9 @@ def create_app(
                 evt = state.event_engine.process(hand, preds[k])
                 if evt is not None:
                     await state.broadcaster.broadcast(evt)
+                    action_evt = translate_gesture_event(evt)
+                    if action_evt is not None:
+                        await state.action_broadcaster.broadcast(action_evt)
                 payload = serialize_pred(hand, preds[k], triggered_event=evt)
                 overlay_snap = state.overlay_hub.update_frame(
                     results_by_hand={hand: payload},

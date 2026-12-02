@@ -687,3 +687,78 @@ def test_overlay_websocket_stream_and_liquid_geometry(tmp_path: Path) -> None:
                 else:
                     assert x >= cx - 1e-3
 
+
+def test_semantic_actions_api_and_science_lab(tmp_path: Path) -> None:
+    from gesture_gcn.inference.actions import translate_gesture_event
+
+    # Unit-test raw gesture -> semantic action translation
+    evt = translate_gesture_event(
+        {
+            "event": "gesture_triggered",
+            "hand": "Both",
+            "gesture": "combo_two_hand_zoom_in",
+            "confidence": 0.96,
+            "timestamp": 1234.5,
+        }
+    )
+    assert evt is not None
+    assert evt["event"] == "action_triggered"
+    assert evt["action"] == "zoom"
+    assert evt["params"] == {"delta": 1}
+    assert evt["source_gesture"] == "combo_two_hand_zoom_in"
+    assert translate_gesture_event({"event": "connected"}) is None
+
+    app = create_app(
+        checkpoint_path=tmp_path / "ckpt.pt",
+        custom_store_path=tmp_path / "custom.json",
+    )
+    client = TestClient(app)
+
+    # REST discovery schema & static SDK / science lab HTML
+    actions_res = client.get("/api/actions")
+    assert actions_res.status_code == 200
+    schema = actions_res.json()
+    assert schema["ws_endpoint"] == "/ws/actions"
+    action_names = {a["action"] for a in schema["actions"]}
+    assert {"navigate", "adjust", "zoom", "toggle_play", "toggle_info", "confirm", "reset"}.issubset(
+        action_names
+    )
+
+    sdk_res = client.get("/static/gesture-sdk.js")
+    assert sdk_res.status_code == 200
+    assert "class GestureControlClient" in sdk_res.text
+
+    sci_res = client.get("/science")
+    assert sci_res.status_code == 200
+    assert "小学科学手势互动实验室" in sci_res.text
+    assert "/static/gesture-sdk.js" in sci_res.text
+    assert "太阳系与四季昼夜" in sci_res.text
+    assert "水的三态与水分子" in sci_res.text
+
+    idx_res = client.get("/")
+    assert idx_res.status_code == 200
+    assert 'href="/science"' in idx_res.text
+
+    # WebSocket /ws/actions handshake, ping/pong, and REST trigger dispatch
+    with client.websocket_connect("/ws/actions") as ws:
+        hello = ws.receive_json()
+        assert hello["event"] == "connected"
+        assert "schema" in hello
+
+        ws.send_json({"action": "ping"})
+        assert ws.receive_json() == {"event": "pong"}
+
+        trig = client.post(
+            "/api/actions/trigger",
+            json={"action": "adjust", "params": {"delta": 1}, "source_gesture": "dynamic_swipe_up"},
+        )
+        assert trig.status_code == 200
+        assert trig.json()["dispatched"] is True
+
+        pushed = ws.receive_json()
+        assert pushed["event"] == "action_triggered"
+        assert pushed["action"] == "adjust"
+        assert pushed["params"] == {"delta": 1}
+        assert pushed["source_gesture"] == "dynamic_swipe_up"
+
+
