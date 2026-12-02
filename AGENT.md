@@ -192,7 +192,19 @@ docker run -p 7860:7860 unified-gesture-gcn
   - 在完成功能改动、Bug 修复、性能优化或文档变更并验收通过后，提交前必须在 `CHANGELOG.md` 顶部按时间倒序（最新在前）追加本次改动条目，包含**精确到分钟的改动时间**（`YYYY-MM-DD HH:MM`）、**改动类型**（`feat` / `fix` / `perf` / `docs` / `refactor` 等）、**核心标题**与**具体改动要点**，并将 `CHANGELOG.md` 与本次代码改动一并 `git add` 提交。
   - 当改动带来用户可感知的新功能或体验变化时，同步用简明易懂的语言更新 [UPDATES.md](UPDATES.md) 及 [README.md](README.md) 顶部的「最近更新（普通日志速览）」。
 - **发现或新增待解决问题时，必须同步写入 GitHub Issues 与 [ROADMAP.md](ROADMAP.md)**：
-  - 每当用户提出新的痛点、Bug 或待优化功能需求时，Agent 应先更新 [ROADMAP.md](ROADMAP.md) 与 [README.md](README.md) 中的「待解决问题与后续优化」列表，并**同步在 GitHub 仓库 Issues 板块创建对应 Issue**（若本机已安装并登录 `gh` CLI，使用 `gh issue create` 创建；若未配置 `gh` / `GITHUB_TOKEN`，则提示用户授权或提供预填链接）。
+  - 每当用户提出新的痛点、Bug 或待优化功能需求时，Agent 应先更新 [ROADMAP.md](ROADMAP.md) 与 [README.md](README.md) 中的「待解决问题与后续优化」列表，并**同步在 GitHub 仓库 Issues 板块创建对应 Issue**（若本机已安装并登录 `gh` CLI，使用 `gh issue create` 创建并打上对应标签；若未配置 `gh` / `GITHUB_TOKEN`，则提示用户授权或提供预填链接）。
+- **GitHub Issue / PR 标签（Labels）分配规范**：
+  - 每次创建新 Issue、认领解决 Issue 或提交 PR 时，**必须**按「**性质标签 + 所属功能层级标签**」的组合分配合适的 Labels（可通过 `gh issue edit <编号> --add-label "..."` 或 GitHub 页面右侧 **Labels** 栏设置）：
+    - **性质标签（必选其一）**：
+      - `bug`：功能异常、误触发、精度下降或兼容性缺陷。
+      - `enhancement`：新功能需求、性能优化、体验改进或场景定制。
+      - `question`：方案评估、可行性探讨或待确认问题。
+      - `documentation`：文档、README、CHANGELOG 或教程补充。
+    - **功能层级标签（按涉及模块多选）**：
+      - `手势识别`：手部追踪、骨架提取、模型推理、远距离精度与录入手势相关。
+      - `人机交互`：电脑控制、防误触门控、响应跟手度与悬浮窗反馈相关。
+      - `场景应用`：PPT 演示、小学基础科学互动教学等具体业务场景落地。
+    - **协作辅助标签（按需选用）**：`good first issue`（适合新协作者上手）、`help wanted`（急需协助）。
   - 当前已知核心待解决问题（需跟踪解决）：
     1. 误触发问题（不想触发功能时意外触发，需智能唤醒门控与意图过滤）。
     2. PPT 控制跟手度不足（需优化触发时机、防抖冷却与全链路延迟）。
@@ -213,4 +225,4 @@ docker run -p 7860:7860 unified-gesture-gcn
   1. **拉取代码并新建分支**：外部协作者先 **Fork** 本仓库再 `git clone`（内部成员直接 `git clone` 或 `git pull origin main`），随后创建对应问题的专属分支（避免直接修改 `main`），例如：`git checkout -b fix/issue-1-false-trigger`。
   2. **测试与文档同步**：修改代码后运行 `pytest -v` 确保全部测试通过；按上述规范在 `CHANGELOG.md` 顶部补充本次改动记录（用户可感知变化同步更新 `UPDATES.md`）。
   3. **提交并推送分支**：使用中文 commit 信息并注明关联 Issue，例如 `git commit -m "fix: 优化误触发门控机制 (Fixes #1)"`，随后 `git push origin <分支名>`。
-  4. **创建 PR 并自动关闭 Issue**：在 GitHub 提交 Pull Request 合入 `main`，并在 PR 正文中包含 `Fixes #<Issue编号>`（或 `Closes #<编号>` / `Resolves #<编号>`）。仓库维护者 Review 并将 PR 合并至 `main` 后，GitHub 会自动关闭对应 Issue 并关联提交记录。
+  4. **创建 PR 并自动关闭 Issue**：在 GitHub 提交 Pull Request 合入 `main`，在 PR 右侧 **Labels** 栏分配与对应 Issue 一致的标签，并在 PR 正文中包含 `Fixes #<Issue编号>`（或 `Closes #<编号>` / `Resolves #<编号>`）。仓库维护者 Review 并将 PR 合并至 `main` 后，GitHub 会自动关闭对应 Issue 并关联提交记录。
