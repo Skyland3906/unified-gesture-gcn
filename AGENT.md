@@ -207,3 +207,8 @@ docker run -p 7860:7860 unified-gesture-gcn
     - `fix: 修复单手画圈时左右手身份跳变问题`
     - `perf: 合并双手 Batch=2 推理并启用 TorchScript 加速`
   - 如改动涉及多个文件或关键参数调整，建议在 commit 正文中补充要点列表，方便后续回溯。
+- **协作者针对 Issue 修复代码的 Pull Request（PR）提交流程**：
+  1. **拉取代码并新建分支**：外部协作者先 **Fork** 本仓库再 `git clone`（内部成员直接 `git clone` 或 `git pull origin main`），随后创建对应问题的专属分支（避免直接修改 `main`），例如：`git checkout -b fix/issue-1-false-trigger`。
+  2. **测试与文档同步**：修改代码后运行 `pytest -v` 确保全部测试通过；按上述规范在 `CHANGELOG.md` 顶部补充本次改动记录（用户可感知变化同步更新 `UPDATES.md`）。
+  3. **提交并推送分支**：使用中文 commit 信息并注明关联 Issue，例如 `git commit -m "fix: 优化误触发门控机制 (Fixes #1)"`，随后 `git push origin <分支名>`。
+  4. **创建 PR 并自动关闭 Issue**：在 GitHub 提交 Pull Request 合入 `main`，并在 PR 正文中包含 `Fixes #<Issue编号>`（或 `Closes #<编号>` / `Resolves #<编号>`）。仓库维护者 Review 并将 PR 合并至 `main` 后，GitHub 会自动关闭对应 Issue 并关联提交记录。
