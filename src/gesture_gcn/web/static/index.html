@@ -1,47 +1,510 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-style="vision">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>统一手势图卷积网络 — 实时静+动态手势识别</title>
   <script src="/static/mediapipe/hands/hands.js"></script>
   <style>
-    :root {
-      --bg: #0f172a; --panel: #1e293b; --border: #334155;
-      --text: #f1f5f9; --muted: #94a3b8;
-      --accent: #38bdf8; --green: #22c55e; --amber: #f59e0b; --red: #ef4444;
+    /* =====================================================================
+       STYLE B (DEFAULT): VisionOS 晨光玻璃 (SPATIAL GLASS LIGHT)
+       ===================================================================== */
+    :root,
+    [data-style="vision"] {
+      --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Segoe UI", Roboto, sans-serif;
+      --font-mono: "SF Mono", ui-monospace, "JetBrains Mono", Menlo, monospace;
+      --tracking: -0.02em;
+
+      --bg: #eaf0f7;
+      --panel: rgba(255, 255, 255, 0.82);
+      --border: rgba(15, 23, 42, 0.11);
+      --text: #0f172a;
+      --text-soft: #334155;
+      --muted: #64748b;
+      --accent: #2563eb;
+      --green: #10b981;
+      --amber: #f59e0b;
+      --red: #ef4444;
+      --left-color: #0284c7;
+      --right-color: #ea580c;
+
+      --page-bg:
+        radial-gradient(circle at 12% 14%, rgba(59, 130, 246, 0.14), transparent 38%),
+        radial-gradient(circle at 86% 18%, rgba(16, 185, 129, 0.12), transparent 36%),
+        #eaf0f7;
+      --surface: rgba(255, 255, 255, 0.78);
+      --topbar-bg: rgba(255, 255, 255, 0.84);
+      --drawer-bg: rgba(248, 250, 252, 0.94);
+      --subtle-bg: rgba(241, 245, 249, 0.92);
+      --stage-bg: #0f172a;
+
+      --radius-xl: 22px;
+      --radius-lg: 18px;
+      --radius-md: 14px;
+      --radius-sm: 10px;
+      --radius-dock: 999px;
+      --radius-pill: 999px;
+
+      --frame-border: 1px solid rgba(255, 255, 255, 0.96);
+      --frame-shadow: 0 18px 46px rgba(15, 23, 42, 0.11), 0 2px 6px rgba(15, 23, 42, 0.05);
+      --divider: 1px solid rgba(15, 23, 42, 0.08);
+      --blur: blur(22px);
+
+      --brand-bg: linear-gradient(135deg, #3b82f6, #6366f1);
+      --brand-border: none;
+
+      --master-on-bg: rgba(16, 185, 129, 0.12);
+      --master-on-border: 1px solid rgba(16, 185, 129, 0.36);
+      --master-on-text: #047857;
+      --master-off-bg: rgba(245, 158, 11, 0.14);
+      --master-off-border: 1px solid rgba(245, 158, 11, 0.38);
+      --master-off-text: #b45309;
+
+      --kbd-bg: #ffffff;
+      --kbd-text: #475569;
+      --kbd-border: 1px solid #cbd5e1;
+
+      --toggle-off-bg: #cbd5e1;
+      --toggle-border: 1px solid #94a3b8;
+
+      --hud-bg: rgba(255, 255, 255, 0.72);
+      --hud-border: 1px solid rgba(255, 255, 255, 0.88);
+      --hud-card-bg: rgba(255, 255, 255, 0.36);
+      --hud-card-bg-hover: rgba(255, 255, 255, 0.82);
+      --hud-card-border: 1px solid rgba(255, 255, 255, 0.55);
+      --hud-blur: blur(12px);
+      --hud-shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
+      --hud-text: #0f172a;
+      --hud-muted: #334155;
+      --hud-sub-bg: rgba(15, 23, 42, 0.08);
+      --hud-track: rgba(15, 23, 42, 0.14);
+
+      --dock-bg: rgba(255, 255, 255, 0.88);
+      --dock-border: 1px solid rgba(255, 255, 255, 0.96);
+      --dock-shadow: 0 12px 32px rgba(15, 23, 42, 0.24);
+
+      --btn-primary-bg: #2563eb;
+      --btn-primary-text: #ffffff;
+      --btn-primary-border: none;
+      --btn-primary-shadow: 0 4px 12px rgba(37, 99, 235, 0.28);
+
+      --btn-sec-bg: rgba(255, 255, 255, 0.92);
+      --btn-sec-text: #1e293b;
+      --btn-sec-border: 1px solid rgba(15, 23, 42, 0.12);
+
+      --btn-success-bg: #10b981;
+      --btn-success-text: #ffffff;
+      --btn-success-border: none;
+
+      --btn-danger-bg: rgba(239, 68, 68, 0.12);
+      --btn-danger-text: #dc2626;
+      --btn-danger-border: 1px solid rgba(239, 68, 68, 0.28);
+
+      --btn-orb-bg: linear-gradient(135deg, #0ea5e9, #10b981);
+      --btn-orb-text: #ffffff;
+      --btn-orb-border: none;
+      --btn-orb-active-bg: rgba(16, 185, 129, 0.16);
+      --btn-orb-active-text: #047857;
+      --btn-orb-active-border: 1.5px solid rgba(16, 185, 129, 0.55);
+
+      --btn-science-bg: linear-gradient(135deg, #6366f1, #ec4899);
+      --btn-science-text: #ffffff;
+      --btn-science-border: none;
+      --btn-science-shadow: 0 4px 14px rgba(99, 102, 241, 0.28);
+
+      --chip-bg: #ffffff;
+      --chip-border: 1px solid rgba(15, 23, 42, 0.12);
+      --chip-active-bg: #2563eb;
+      --chip-active-border: #2563eb;
+      --chip-active-text: #ffffff;
+
+      --input-bg: #ffffff;
+      --input-border: 1px solid rgba(15, 23, 42, 0.14);
+      --bar-track: #e2e8f0;
+      --bracket-opacity: 0;
     }
+
+    /* =====================================================================
+       STYLE A: 极光光学 HUD (AERO OPTICAL HUD — 深空电影级科技风)
+       ===================================================================== */
+    [data-style="optical"] {
+      --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "Segoe UI", Roboto, sans-serif;
+      --font-mono: ui-monospace, "JetBrains Mono", Menlo, monospace;
+      --tracking: -0.01em;
+
+      --bg: #040710;
+      --panel: #090f1d;
+      --border: rgba(56, 189, 248, 0.2);
+      --text: #f0f6ff;
+      --text-soft: #cbd5e1;
+      --muted: #7c90b0;
+      --accent: #00e5ff;
+      --green: #10f59b;
+      --amber: #ffb020;
+      --red: #ff3b5c;
+      --left-color: #00e5ff;
+      --right-color: #ff7a33;
+
+      --page-bg: radial-gradient(circle at 20% 10%, rgba(0, 229, 255, 0.08), transparent 40%), #040710;
+      --surface: #090f1d;
+      --topbar-bg: rgba(9, 15, 29, 0.92);
+      --drawer-bg: #0a1122;
+      --subtle-bg: rgba(4, 8, 18, 0.78);
+      --stage-bg: #02050c;
+
+      --radius-xl: 16px;
+      --radius-lg: 14px;
+      --radius-md: 11px;
+      --radius-sm: 8px;
+      --radius-dock: 16px;
+      --radius-pill: 999px;
+
+      --frame-border: 1px solid rgba(56, 189, 248, 0.24);
+      --frame-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+      --divider: 1px solid rgba(56, 189, 248, 0.16);
+      --blur: blur(16px);
+
+      --brand-bg: linear-gradient(135deg, rgba(0, 229, 255, 0.22), rgba(99, 102, 241, 0.22));
+      --brand-border: 1px solid rgba(0, 229, 255, 0.45);
+
+      --master-on-bg: rgba(16, 245, 155, 0.13);
+      --master-on-border: 1px solid rgba(16, 245, 155, 0.45);
+      --master-on-text: #10f59b;
+      --master-off-bg: rgba(255, 176, 32, 0.13);
+      --master-off-border: 1px solid rgba(255, 176, 32, 0.45);
+      --master-off-text: #ffb020;
+
+      --kbd-bg: rgba(30, 41, 59, 0.85);
+      --kbd-text: #94a3b8;
+      --kbd-border: 1px solid rgba(148, 163, 184, 0.25);
+
+      --toggle-off-bg: #1e293b;
+      --toggle-border: 1px solid #334155;
+
+      --hud-bg: rgba(5, 10, 22, 0.68);
+      --hud-border: 1px solid rgba(0, 229, 255, 0.24);
+      --hud-card-bg: rgba(5, 10, 22, 0.36);
+      --hud-card-bg-hover: rgba(5, 10, 22, 0.82);
+      --hud-card-border: 1px solid rgba(0, 229, 255, 0.28);
+      --hud-blur: blur(12px);
+      --hud-shadow: 0 8px 24px rgba(0, 0, 0, 0.36);
+      --hud-text: #f0f6ff;
+      --hud-muted: #cbd5e1;
+      --hud-sub-bg: rgba(255, 255, 255, 0.1);
+      --hud-track: rgba(30, 41, 59, 0.72);
+
+      --dock-bg: rgba(9, 15, 29, 0.86);
+      --dock-border: 1px solid rgba(0, 229, 255, 0.24);
+      --dock-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+
+      --btn-primary-bg: linear-gradient(135deg, #00e5ff, #0ea5e9);
+      --btn-primary-text: #020617;
+      --btn-primary-border: none;
+      --btn-primary-shadow: 0 0 16px rgba(0, 229, 255, 0.28);
+
+      --btn-sec-bg: rgba(30, 41, 59, 0.85);
+      --btn-sec-text: #e2e8f0;
+      --btn-sec-border: 1px solid rgba(148, 163, 184, 0.22);
+
+      --btn-success-bg: linear-gradient(135deg, #10f59b, #059669);
+      --btn-success-text: #022c22;
+      --btn-success-border: none;
+
+      --btn-danger-bg: rgba(255, 59, 92, 0.16);
+      --btn-danger-text: #ff7a90;
+      --btn-danger-border: 1px solid rgba(255, 59, 92, 0.42);
+
+      --btn-orb-bg: rgba(0, 229, 255, 0.12);
+      --btn-orb-text: #00e5ff;
+      --btn-orb-border: 1px solid rgba(0, 229, 255, 0.42);
+      --btn-orb-active-bg: rgba(16, 245, 155, 0.18);
+      --btn-orb-active-text: #10f59b;
+      --btn-orb-active-border: 1.5px solid rgba(16, 245, 155, 0.58);
+
+      --btn-science-bg: linear-gradient(135deg, #6366f1, #a855f7);
+      --btn-science-text: #ffffff;
+      --btn-science-border: 1px solid rgba(255, 255, 255, 0.16);
+      --btn-science-shadow: 0 0 18px rgba(139, 92, 246, 0.35);
+
+      --chip-bg: rgba(5, 10, 22, 0.85);
+      --chip-border: 1px solid rgba(56, 189, 248, 0.2);
+      --chip-active-bg: rgba(0, 229, 255, 0.16);
+      --chip-active-border: #00e5ff;
+      --chip-active-text: #00e5ff;
+
+      --input-bg: #050a16;
+      --input-border: 1px solid rgba(56, 189, 248, 0.24);
+      --bar-track: #1e293b;
+      --bracket-opacity: 1;
+    }
+
     * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      height: 100%;
+    }
     body {
-      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-      background: var(--bg); color: var(--text); padding: 20px; line-height: 1.5;
+      height: 100vh;
+      overflow: hidden;
+      font-family: var(--font-sans);
+      background: var(--page-bg);
+      color: var(--text);
+      padding: 10px 14px;
+      line-height: 1.45;
+      transition: background 0.26s ease, color 0.26s ease;
     }
-    header {
-      max-width: 1380px; margin: 0 auto 20px; display: flex;
-      justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;
+
+    .app-shell {
+      max-width: 1520px;
+      height: 100%;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
     }
-    h1 { font-size: 1.4rem; font-weight: 700; }
-    .meta { font-size: 0.85rem; color: var(--muted); }
-    .grid {
-      max-width: 1380px; margin: 0 auto; display: grid;
-      grid-template-columns: 1.2fr 1.15fr; gap: 20px;
+
+    .app-frame {
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      border-radius: var(--radius-xl);
+      overflow: hidden;
+      border: var(--frame-border);
+      box-shadow: var(--frame-shadow);
+      background: var(--surface);
+      transition: border-color 0.26s ease, box-shadow 0.26s ease, background 0.26s ease;
     }
-    @media (max-width: 980px) { .grid { grid-template-columns: 1fr; } }
-    .card {
-      background: var(--panel); border: 1px solid var(--border);
-      border-radius: 14px; padding: 18px;
+
+    /* =====================================================================
+       TOP COMMAND BAR
+       ===================================================================== */
+    header.topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px 14px;
+      padding: 10px 16px;
+      background: var(--topbar-bg);
+      border-bottom: var(--divider);
+      backdrop-filter: var(--blur);
+      -webkit-backdrop-filter: var(--blur);
     }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .brand-mark {
+      width: 34px;
+      height: 34px;
+      border-radius: var(--radius-sm);
+      background: var(--brand-bg);
+      border: var(--brand-border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 16px;
+      flex-shrink: 0;
+    }
+    h1 {
+      font-size: 1rem;
+      font-weight: 800;
+      letter-spacing: var(--tracking);
+      color: var(--text);
+      line-height: 1.25;
+    }
+    .meta {
+      font-size: 0.74rem;
+      color: var(--muted);
+      line-height: 1.35;
+    }
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .top-actions button,
+    .top-actions a.science-btn {
+      padding: 7px 11px;
+      font-size: 0.78rem;
+    }
+
+    /* Master Control Switch (Compact Header Pill) */
+    .hero-switch-bar {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 5px 12px 5px 11px;
+      border-radius: var(--radius-pill);
+      background: var(--master-on-bg);
+      border: var(--master-on-border);
+      cursor: pointer;
+      user-select: none;
+      transition: background 0.2s ease, border-color 0.2s ease;
+    }
+    .hero-switch-bar.paused {
+      background: var(--master-off-bg);
+      border: var(--master-off-border);
+    }
+    .hero-switch-info {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+    .hero-switch-title-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+    .hero-switch-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--green);
+      box-shadow: 0 0 8px var(--green);
+      flex-shrink: 0;
+    }
+    .hero-switch-bar.paused .hero-switch-dot {
+      background: var(--amber);
+      box-shadow: 0 0 8px var(--amber);
+    }
+    .hero-switch-title {
+      font-size: 0.82rem;
+      font-weight: 800;
+      color: var(--text);
+    }
+    .hero-switch-pill {
+      font-size: 0.72rem;
+      font-weight: 800;
+      padding: 1px 7px;
+      border-radius: var(--radius-pill);
+      background: rgba(16, 185, 129, 0.18);
+      color: var(--master-on-text);
+    }
+    .hero-switch-bar.paused .hero-switch-pill {
+      background: rgba(245, 158, 11, 0.2);
+      color: var(--master-off-text);
+    }
+    .hero-switch-kbd {
+      font-size: 0.7rem;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 5px;
+      background: var(--kbd-bg);
+      color: var(--kbd-text);
+      border: var(--kbd-border);
+      font-family: var(--font-mono);
+    }
+    .hero-switch-sub {
+      display: none;
+    }
+    .toggle-switch {
+      position: relative;
+      display: inline-block;
+      width: 44px;
+      height: 24px;
+      flex-shrink: 0;
+    }
+    .toggle-switch input { opacity: 0; width: 0; height: 0; position: absolute; }
+    .toggle-slider {
+      position: absolute;
+      inset: 0;
+      cursor: pointer;
+      background: var(--toggle-off-bg);
+      border: var(--toggle-border);
+      border-radius: 999px;
+      transition: background 0.2s ease, border-color 0.2s ease;
+    }
+    .toggle-slider::before {
+      content: "";
+      position: absolute;
+      width: 18px;
+      height: 18px;
+      left: 2px;
+      top: 2px;
+      background: #ffffff;
+      border-radius: 50%;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
+      transition: transform 0.2s cubic-bezier(0.34, 1.3, 0.64, 1);
+    }
+    .toggle-switch input:checked + .toggle-slider {
+      background: var(--green);
+      border-color: var(--green);
+    }
+    .toggle-switch input:checked + .toggle-slider::before {
+      transform: translateX(20px);
+    }
+
+    /* =====================================================================
+       MAIN WORKSPACE: ROUNDED IMMERSIVE STAGE + RIGHT TRAINING PANEL
+       ===================================================================== */
+    .workspace {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      display: flex;
+      gap: 12px;
+      padding: 12px;
+      background: var(--surface);
+    }
+
     .stage {
-      position: relative; width: 100%; aspect-ratio: 4/3;
-      background: #020617; border-radius: 10px; overflow: hidden;
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      height: 100%;
+      background: var(--stage-bg);
+      border-radius: var(--radius-lg);
+      border: var(--divider);
+      overflow: hidden;
     }
     .stage::after {
-      content: ""; position: absolute; inset: 0; border-radius: 10px;
-      pointer-events: none; z-index: 7; transition: box-shadow 0.15s ease;
+      content: "";
+      position: absolute;
+      inset: 0;
+      border-radius: var(--radius-lg);
+      pointer-events: none;
+      z-index: 7;
+      transition: box-shadow 0.15s ease;
     }
     .stage.rec-prep::after { box-shadow: inset 0 0 0 5px var(--amber), inset 0 0 28px rgba(245, 158, 11, 0.35); }
     .stage.rec-live::after { box-shadow: inset 0 0 0 6px var(--red), inset 0 0 34px rgba(239, 68, 68, 0.45); animation: recPulse 0.7s ease-in-out infinite; }
     .stage.rec-done::after { box-shadow: inset 0 0 0 5px var(--green), inset 0 0 24px rgba(34, 197, 94, 0.35); }
+
+    /* Optical HUD Corner Brackets (visible in Style A) */
+    .stage-brackets {
+      position: absolute;
+      inset: 14px;
+      pointer-events: none;
+      z-index: 4;
+      opacity: var(--bracket-opacity);
+      transition: opacity 0.25s ease;
+    }
+    .stage-brackets span {
+      position: absolute;
+      width: 22px;
+      height: 22px;
+      border-color: rgba(0, 229, 255, 0.55);
+      border-style: solid;
+    }
+    .stage-brackets span:nth-child(1) { top: 0; left: 0; border-width: 2px 0 0 2px; }
+    .stage-brackets span:nth-child(2) { top: 0; right: 0; border-width: 2px 2px 0 0; }
+    .stage-brackets span:nth-child(3) { bottom: 0; left: 0; border-width: 0 0 2px 2px; }
+    .stage-brackets span:nth-child(4) { bottom: 0; right: 0; border-width: 0 2px 2px 0; }
+
+    video, canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transform: scaleX(-1);
+    }
+    canvas { pointer-events: none; background: transparent; }
+
     @keyframes recPulse {
       0%, 100% { opacity: 1; }
       50% { opacity: 0.45; }
@@ -50,452 +513,888 @@
       0% { transform: scale(1.35); opacity: 0.35; }
       100% { transform: scale(1); opacity: 1; }
     }
+
+    /* Stage Top Badges */
+    .overlay-badge {
+      position: absolute;
+      top: 14px;
+      left: 16px;
+      z-index: 6;
+      background: var(--hud-bg);
+      border: var(--hud-border);
+      color: var(--hud-text);
+      backdrop-filter: var(--hud-blur);
+      -webkit-backdrop-filter: var(--hud-blur);
+      box-shadow: var(--hud-shadow);
+      padding: 6px 13px;
+      border-radius: var(--radius-pill);
+      font-size: 0.8rem;
+      font-weight: 600;
+      font-family: var(--font-mono);
+    }
+    .stage-pause-badge {
+      position: absolute;
+      top: 14px;
+      right: 16px;
+      z-index: 6;
+      display: none;
+      align-items: center;
+      gap: 6px;
+      background: rgba(245, 158, 11, 0.94);
+      color: #0f172a;
+      padding: 6px 14px;
+      border-radius: var(--radius-pill);
+      font-size: 0.82rem;
+      font-weight: 800;
+      box-shadow: 0 4px 16px rgba(245, 158, 11, 0.42);
+      pointer-events: none;
+    }
+    .stage-pause-badge.show { display: inline-flex; }
+
+    .rec-pill {
+      position: absolute;
+      top: 14px;
+      right: 16px;
+      z-index: 9;
+      pointer-events: none;
+      display: none;
+      align-items: center;
+      gap: 7px;
+      background: rgba(220, 38, 38, 0.92);
+      color: #fff;
+      padding: 6px 14px;
+      border-radius: 999px;
+      font-size: 0.86rem;
+      font-weight: 800;
+      font-family: var(--font-mono);
+      box-shadow: 0 2px 14px rgba(239, 68, 68, 0.55);
+    }
+    .rec-pill.show { display: inline-flex; }
+    .rec-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #fff;
+      animation: recPulse 0.6s ease-in-out infinite;
+    }
+
     .rec-hud {
-      position: absolute; inset: 0; z-index: 8; pointer-events: none;
-      display: none; flex-direction: column; align-items: center; justify-content: center;
-      gap: 10px; background: rgba(2, 6, 23, 0.28); text-align: center; padding: 16px;
+      position: absolute;
+      inset: 0;
+      z-index: 12;
+      pointer-events: none;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      background: rgba(2, 6, 23, 0.34);
+      backdrop-filter: blur(2px);
+      text-align: center;
+      padding: 16px;
     }
     .rec-hud.show { display: flex; }
     .rec-big {
-      font-size: 5.2rem; font-weight: 900; line-height: 1;
-      color: var(--amber); text-shadow: 0 4px 22px rgba(0, 0, 0, 0.85);
+      font-size: 5.2rem;
+      font-weight: 900;
+      line-height: 1;
+      color: var(--amber);
+      text-shadow: 0 4px 22px rgba(0, 0, 0, 0.85);
       animation: countPop 0.22s ease-out;
     }
     .rec-big.done { font-size: 2.3rem; color: var(--green); }
     .rec-big.warn { font-size: 2.1rem; color: var(--amber); }
     .rec-sub {
-      background: rgba(15, 23, 42, 0.88); border: 1px solid rgba(255, 255, 255, 0.18);
-      padding: 6px 16px; border-radius: 999px; font-size: 0.96rem; font-weight: 700;
-      color: #fff; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
-    }
-    .rec-pill {
-      position: absolute; top: 12px; right: 12px; z-index: 9; pointer-events: none;
-      display: none; align-items: center; gap: 7px;
-      background: rgba(220, 38, 38, 0.92); color: #fff;
-      padding: 6px 14px; border-radius: 999px; font-size: 0.9rem; font-weight: 800;
-      box-shadow: 0 2px 14px rgba(239, 68, 68, 0.55);
-    }
-    .rec-pill.show { display: inline-flex; }
-    .rec-dot {
-      width: 10px; height: 10px; border-radius: 50%; background: #fff;
-      animation: recPulse 0.6s ease-in-out infinite;
+      background: rgba(15, 23, 42, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      padding: 6px 16px;
+      border-radius: 999px;
+      font-size: 0.94rem;
+      font-weight: 700;
+      color: #fff;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
     }
     .rec-bar-wrap {
-      position: absolute; left: 0; right: 0; bottom: 0; height: 8px; z-index: 9;
-      background: rgba(15, 23, 42, 0.72); display: none; pointer-events: none;
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 7px;
+      z-index: 13;
+      background: rgba(15, 23, 42, 0.72);
+      display: none;
+      pointer-events: none;
     }
     .rec-bar-wrap.show { display: block; }
     .rec-bar-fill {
-      height: 100%; width: 0%; background: linear-gradient(90deg, #f97316, #ef4444);
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #f97316, #ef4444);
       transition: width 0.05s linear;
     }
-    video, canvas {
-      position: absolute; inset: 0; width: 100%; height: 100%;
-      object-fit: cover; transform: scaleX(-1);
+
+    /* =====================================================================
+       TRANSLUCENT FLOATING DUAL-HAND HUD CARDS (Compact + Scrollable)
+       ===================================================================== */
+    .hand-panel {
+      position: absolute;
+      bottom: 72px;
+      width: 214px;
+      z-index: 8;
+      background: var(--hud-card-bg);
+      border: var(--hud-card-border);
+      backdrop-filter: var(--hud-blur);
+      -webkit-backdrop-filter: var(--hud-blur);
+      box-shadow: var(--hud-shadow);
+      border-radius: var(--radius-lg);
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      transition: opacity 0.2s ease, background 0.2s ease, border-color 0.2s ease;
     }
-    canvas { pointer-events: none; background: transparent; }
-    .overlay-badge {
-      position: absolute; top: 12px; left: 12px; z-index: 5;
-      background: rgba(15, 23, 42, 0.82); border: 1px solid var(--border);
-      padding: 6px 12px; border-radius: 999px; font-size: 0.85rem;
+    .hand-panel:hover {
+      background: var(--hud-card-bg-hover);
+      opacity: 1;
     }
-    .stage-pause-badge {
-      position: absolute; top: 12px; right: 12px; z-index: 6;
-      display: none; align-items: center; gap: 6px;
-      background: rgba(245, 158, 11, 0.92); color: #0f172a;
-      padding: 6px 14px; border-radius: 999px; font-size: 0.85rem; font-weight: 800;
-      box-shadow: 0 2px 14px rgba(245, 158, 11, 0.45);
-      pointer-events: none;
+    .hand-panel.left { left: 14px; border-left: 3px solid var(--left-color); }
+    .hand-panel.right { right: 14px; border-left: 3px solid var(--right-color); }
+    .hand-panel.idle { opacity: 0.62; }
+    .hand-panel.idle:hover { opacity: 0.96; }
+
+    .hand-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
     }
-    .stage-pause-badge.show { display: inline-flex; }
-    .hero-switch-bar {
-      display: flex; align-items: center; justify-content: space-between; gap: 14px;
-      margin-bottom: 12px; padding: 12px 16px; border-radius: 12px;
-      background: linear-gradient(135deg, rgba(16, 185, 129, 0.16), rgba(15, 23, 42, 0.92));
-      border: 1.5px solid rgba(34, 197, 94, 0.55);
-      box-shadow: 0 4px 18px rgba(34, 197, 94, 0.12);
-      cursor: pointer; user-select: none;
-      transition: background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+    .hand-title {
+      font-size: 0.76rem;
+      font-weight: 800;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
     }
-    .hero-switch-bar.paused {
-      background: linear-gradient(135deg, rgba(245, 158, 11, 0.14), rgba(15, 23, 42, 0.94));
-      border-color: rgba(245, 158, 11, 0.55);
-      box-shadow: 0 4px 18px rgba(245, 158, 11, 0.10);
+    .hand-panel.left .hand-title { color: var(--left-color); }
+    .hand-panel.right .hand-title { color: var(--right-color); }
+    .hand-dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+    .hand-panel.left .hand-dot { background: var(--left-color); }
+    .hand-panel.right .hand-dot { background: var(--right-color); }
+
+    .pred-label {
+      font-size: 1.15rem;
+      font-weight: 900;
+      line-height: 1.2;
+      min-height: 1.4rem;
+      letter-spacing: var(--tracking);
+      color: var(--hud-text);
     }
-    .hero-switch-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-    .hero-switch-title-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .hero-switch-dot {
-      width: 10px; height: 10px; border-radius: 50%; background: var(--green);
-      box-shadow: 0 0 10px var(--green); flex-shrink: 0;
-      transition: background 0.2s ease, box-shadow 0.2s ease;
+    .hand-panel.left .pred-label { color: var(--left-color); }
+    .hand-panel.right .pred-label { color: var(--right-color); }
+    .hand-panel.idle .pred-label {
+      color: var(--hud-muted);
+      font-size: 0.92rem;
+      font-weight: 700;
     }
-    .hero-switch-bar.paused .hero-switch-dot {
-      background: var(--amber); box-shadow: 0 0 8px var(--amber);
+
+    .pred-sub {
+      display: flex;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 0.69rem;
+      color: var(--hud-muted);
+      font-family: var(--font-mono);
+      flex-wrap: wrap;
     }
-    .hero-switch-title { font-size: 1.05rem; font-weight: 800; color: #f8fafc; letter-spacing: 0.01em; }
-    .hero-switch-pill {
-      font-size: 0.75rem; font-weight: 800; padding: 2px 9px; border-radius: 999px;
-      background: rgba(34, 197, 94, 0.22); color: #4ade80; border: 1px solid rgba(34, 197, 94, 0.45);
+    .tag {
+      padding: 1px 7px;
+      border-radius: var(--radius-pill);
+      font-weight: 700;
+      font-size: 0.68rem;
+      font-family: var(--font-mono);
     }
-    .hero-switch-bar.paused .hero-switch-pill {
-      background: rgba(245, 158, 11, 0.22); color: #fbbf24; border-color: rgba(245, 158, 11, 0.45);
+    .tag.idle { background: var(--hud-sub-bg); color: var(--hud-muted); }
+    .tag.static { background: rgba(2, 132, 199, 0.16); color: var(--left-color); }
+    .tag.dynamic { background: rgba(234, 88, 12, 0.16); color: var(--right-color); }
+
+    .prob-list {
+      border-top: 1px solid var(--hud-track);
+      padding-top: 5px;
+      margin-top: 2px;
+      min-height: 54px;
+      max-height: 76px;
+      overflow-y: auto;
+      padding-right: 3px;
     }
-    .hero-switch-kbd {
-      font-size: 0.72rem; font-weight: 700; padding: 1px 7px; border-radius: 5px;
-      background: rgba(51, 65, 85, 0.7); color: #cbd5e1; border: 1px solid var(--border);
+    .prob-empty {
+      font-size: 0.74rem;
+      color: var(--hud-muted);
+      text-align: center;
+      padding: 18px 0;
     }
-    .hero-switch-sub { font-size: 0.8rem; color: var(--muted); }
-    .toggle-switch {
-      position: relative; display: inline-block; width: 62px; height: 34px; flex-shrink: 0;
+    .prob-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin: 4px 0;
+      font-size: 0.74rem;
+      color: var(--hud-text);
     }
-    .toggle-switch input { opacity: 0; width: 0; height: 0; position: absolute; }
-    .toggle-slider {
-      position: absolute; inset: 0; cursor: pointer;
-      background: #334155; border: 1.5px solid #475569; border-radius: 999px;
-      transition: background 0.22s ease, border-color 0.22s ease, box-shadow 0.22s ease;
+    .prob-name {
+      width: 72px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      font-weight: 600;
     }
-    .toggle-slider::before {
-      content: ""; position: absolute; width: 26px; height: 26px; left: 3px; top: 2.5px;
-      background: #fff; border-radius: 50%;
-      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.38);
-      transition: transform 0.22s cubic-bezier(0.34, 1.3, 0.64, 1);
+    .bar-bg {
+      flex: 1;
+      height: 6px;
+      background: var(--hud-track);
+      border-radius: 999px;
+      overflow: hidden;
     }
-    .toggle-switch input:checked + .toggle-slider {
-      background: var(--green); border-color: #4ade80;
-      box-shadow: 0 0 14px rgba(34, 197, 94, 0.45);
+    .bar-fill {
+      height: 100%;
+      background: var(--accent);
+      border-radius: 999px;
+      transition: width 0.08s linear;
     }
-    .toggle-switch input:checked + .toggle-slider::before {
-      transform: translateX(27px);
+    .hand-panel.left .bar-fill { background: var(--left-color); }
+    .hand-panel.right .bar-fill { background: var(--right-color); }
+
+    /* =====================================================================
+       FLOATING BOTTOM ACTION DOCK
+       ===================================================================== */
+    .stage-dock {
+      position: absolute;
+      bottom: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      border-radius: var(--radius-dock);
+      background: var(--dock-bg);
+      border: var(--dock-border);
+      backdrop-filter: var(--hud-blur);
+      -webkit-backdrop-filter: var(--hud-blur);
+      box-shadow: var(--dock-shadow);
+      flex-wrap: wrap;
+      justify-content: center;
+      max-width: calc(100% - 24px);
     }
-    .toggle-switch input:focus-visible + .toggle-slider {
-      outline: 2px solid var(--accent); outline-offset: 2px;
-    }
-    .controls { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+
+    /* =====================================================================
+       BUTTONS & LINKS
+       ===================================================================== */
     button {
-      background: var(--accent); color: #0f172a; border: none; font-weight: 600;
-      padding: 9px 16px; border-radius: 8px; cursor: pointer; font-size: 0.9rem;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      background: var(--btn-primary-bg);
+      color: var(--btn-primary-text);
+      border: var(--btn-primary-border);
+      box-shadow: var(--btn-primary-shadow);
+      font-weight: 700;
+      padding: 8px 14px;
+      border-radius: var(--radius-sm);
+      cursor: pointer;
+      font-size: 0.82rem;
+      font-family: var(--font-sans);
+      white-space: nowrap;
+      transition: transform 0.14s ease, filter 0.14s ease, background 0.14s ease;
     }
-    button.secondary { background: #334155; color: var(--text); }
-    button.danger { background: var(--red); color: #fff; }
-    button.success { background: var(--green); color: #052e16; }
+    button:hover:not(:disabled) { filter: brightness(1.05); }
+    button:active:not(:disabled) { transform: translateY(1px); }
+    button:disabled { opacity: 0.48; cursor: not-allowed; }
+
+    button.secondary {
+      background: var(--btn-sec-bg);
+      color: var(--btn-sec-text);
+      border: var(--btn-sec-border);
+      box-shadow: none;
+    }
+    button.danger {
+      background: var(--btn-danger-bg);
+      color: var(--btn-danger-text);
+      border: var(--btn-danger-border);
+      box-shadow: none;
+    }
+    button.success {
+      background: var(--btn-success-bg);
+      color: var(--btn-success-text);
+      border: var(--btn-success-border);
+      box-shadow: none;
+    }
     button.orb-btn {
-      background: linear-gradient(135deg, #0ea5e9, #10b981); color: #022c22;
-      box-shadow: 0 2px 12px rgba(16, 185, 129, 0.28);
+      background: var(--btn-orb-bg);
+      color: var(--btn-orb-text);
+      border: var(--btn-orb-border);
+      box-shadow: none;
     }
     button.orb-btn.active {
-      background: rgba(16, 185, 129, 0.22); color: #4ade80;
-      border: 1.5px solid rgba(34, 197, 94, 0.65);
-      box-shadow: 0 0 14px rgba(34, 197, 94, 0.25);
+      background: var(--btn-orb-active-bg);
+      color: var(--btn-orb-active-text);
+      border: var(--btn-orb-active-border);
     }
     a.science-btn,
     a.science-btn:link,
     a.science-btn:visited {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
-      padding: 9px 16px;
-      border-radius: 8px;
-      font-size: 0.9rem;
-      font-weight: 600;
+      gap: 5px;
+      padding: 8px 13px;
+      border-radius: var(--radius-sm);
+      font-size: 0.82rem;
+      font-weight: 700;
       line-height: 1.2;
       text-decoration: none;
-      color: #f8fafc;
-      background: linear-gradient(135deg, #6366f1, #8b5cf6 55%, #ec4899);
-      border: 1px solid rgba(255, 255, 255, 0.16);
-      box-shadow: 0 2px 14px rgba(139, 92, 246, 0.36);
+      color: var(--btn-science-text);
+      background: var(--btn-science-bg);
+      border: var(--btn-science-border);
+      box-shadow: var(--btn-science-shadow);
       cursor: pointer;
-      transition: transform 0.16s ease, box-shadow 0.16s ease, filter 0.16s ease;
+      white-space: nowrap;
+      transition: transform 0.15s ease, filter 0.15s ease;
     }
-    a.science-btn:hover {
-      filter: brightness(1.08);
-      transform: translateY(-1px);
-      box-shadow: 0 4px 18px rgba(139, 92, 246, 0.52);
+    a.science-btn:hover { filter: brightness(1.07); transform: translateY(-1px); }
+    a.science-btn .ext-arrow { font-size: 0.8em; opacity: 0.85; }
+
+    /* =====================================================================
+       RIGHT RECORDING & TRAINING PANEL (Fixed Panel, Fits 100% Height)
+       ===================================================================== */
+    .drawer {
+      width: 390px;
+      flex-shrink: 0;
+      background: var(--drawer-bg);
+      border: var(--divider);
+      border-radius: var(--radius-lg);
+      padding: 13px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      overflow-y: auto;
+      min-height: 0;
+      height: 100%;
     }
-    a.science-btn:active {
-      transform: translateY(0);
+    .drawer-sec {
+      padding-bottom: 10px;
+      border-bottom: var(--divider);
     }
-    a.science-btn .ext-arrow {
-      font-size: 0.8em;
-      opacity: 0.85;
+    .drawer-sec:last-child { border-bottom: none; padding-bottom: 0; }
+    .drawer-title {
+      font-size: 0.84rem;
+      font-weight: 800;
+      color: var(--text);
+      margin-bottom: 7px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
     }
-    button:disabled { opacity: 0.5; cursor: not-allowed; }
-    .options-bar {
-      display: flex; justify-content: space-between; align-items: center;
-      flex-wrap: wrap; gap: 10px; margin-bottom: 12px;
-      padding: 8px 12px; background: #0f172a; border: 1px solid var(--border);
-      border-radius: 10px; font-size: 0.82rem; color: var(--muted);
-    }
-    .options-bar label { cursor: pointer; user-select: none; display: inline-flex; align-items: center; gap: 5px; }
-    .hands-grid {
-      display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 14px;
-    }
-    @media (max-width: 640px) { .hands-grid { grid-template-columns: 1fr; } }
-    .hand-panel {
-      background: #0f172a; border-radius: 12px; border: 1px solid var(--border);
-      padding: 12px; display: flex; flex-direction: column; gap: 8px;
-      transition: border-color 0.15s ease, opacity 0.15s ease;
-    }
-    .hand-panel.left { border-top: 3px solid #22d3ee; }
-    .hand-panel.right { border-top: 3px solid #fb923c; }
-    .hand-panel.idle { opacity: 0.78; }
-    .hand-header {
-      display: flex; justify-content: space-between; align-items: center; gap: 6px;
-    }
-    .hand-title { font-size: 0.92rem; font-weight: 700; display: inline-flex; align-items: center; gap: 6px; }
-    .hand-panel.left .hand-title { color: #22d3ee; }
-    .hand-panel.right .hand-title { color: #fb923c; }
-    .hand-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
-    .hand-panel.left .hand-dot { background: #22d3ee; }
-    .hand-panel.right .hand-dot { background: #fb923c; }
-    .pred-label {
-      text-align: center; font-size: 1.45rem; font-weight: 800; line-height: 1.25;
-      min-height: 1.85rem; padding: 4px 0;
-    }
-    .hand-panel.left .pred-label { color: #22d3ee; }
-    .hand-panel.right .pred-label { color: #fb923c; }
-    .hand-panel.idle .pred-label { color: var(--muted); font-size: 1.15rem; font-weight: 600; }
-    .pred-sub {
-      display: flex; justify-content: center; gap: 10px;
-      font-size: 0.78rem; color: var(--muted); flex-wrap: wrap;
-    }
-    .tag {
-      padding: 2px 8px; border-radius: 999px; font-weight: 600; font-size: 0.74rem;
-    }
-    .tag.idle { background: rgba(148, 163, 184, 0.16); color: var(--muted); }
-    .tag.static { background: rgba(56, 189, 248, 0.2); color: var(--accent); }
-    .tag.dynamic { background: rgba(245, 158, 11, 0.2); color: var(--amber); }
-    .prob-list {
-      border-top: 1px solid rgba(51, 65, 85, 0.7); padding-top: 8px; margin-top: 2px;
-      min-height: 112px;
-    }
-    .prob-empty {
-      font-size: 0.78rem; color: var(--muted); text-align: center; padding: 28px 0;
-    }
-    .prob-row { display: flex; align-items: center; gap: 6px; margin: 4px 0; font-size: 0.78rem; }
-    .prob-name { width: 88px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .bar-bg { flex: 1; height: 7px; background: #1e293b; border-radius: 4px; overflow: hidden; }
-    .bar-fill { height: 100%; background: var(--accent); transition: width 0.08s linear; }
-    .hand-panel.left .bar-fill { background: #22d3ee; }
-    .hand-panel.right .bar-fill { background: #fb923c; }
-    .section-title {
-      font-size: 0.95rem; font-weight: 700; margin: 16px 0 10px;
-      border-top: 1px solid var(--border); padding-top: 14px;
-    }
-    .row { display: flex; gap: 8px; margin-bottom: 10px; }
+
+    .row { display: flex; gap: 8px; margin-bottom: 8px; }
+    .controls { display: flex; gap: 7px; margin-top: 7px; flex-wrap: wrap; }
+    .drawer button { padding: 7px 11px; font-size: 0.78rem; }
+
     input[type="text"], select {
-      flex: 1; background: #0f172a; color: var(--text); border: 1px solid var(--border);
-      padding: 8px 12px; border-radius: 8px; font-size: 0.9rem;
+      flex: 1;
+      min-width: 0;
+      background: var(--input-bg);
+      color: var(--text);
+      border: var(--input-border);
+      padding: 7px 10px;
+      border-radius: var(--radius-sm);
+      font-size: 0.78rem;
+      font-family: var(--font-sans);
+      outline: none;
     }
-    .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    input[type="text"]:focus, select:focus { border-color: var(--accent); }
+
+    .options-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px 10px;
+      padding: 8px 10px;
+      background: var(--subtle-bg);
+      border: var(--divider);
+      border-radius: var(--radius-sm);
+      font-size: 0.75rem;
+      color: var(--muted);
+    }
+    .options-bar label {
+      cursor: pointer;
+      user-select: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      color: var(--text-soft);
+    }
+    .options-bar input[type="checkbox"] { accent-color: var(--accent); }
+
+    .check-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px 10px;
+      width: 100%;
+    }
+    #overlayDisplayBar .check-grid {
+      grid-template-columns: repeat(3, auto);
+      gap: 6px 12px;
+    }
+
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
     .chip {
-      background: #0f172a; border: 1px solid var(--border); color: var(--text);
-      padding: 4px 10px; border-radius: 999px; font-size: 0.8rem; cursor: pointer;
+      background: var(--chip-bg);
+      border: var(--chip-border);
+      color: var(--text-soft);
+      padding: 3px 9px;
+      border-radius: var(--radius-pill);
+      font-size: 0.74rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
     }
-    .chip.active { border-color: var(--accent); color: var(--accent); }
-    .log {
-      font-size: 0.82rem; color: var(--muted); background: #0f172a;
-      padding: 8px 10px; border-radius: 8px; min-height: 36px; margin-top: 10px;
+    .chip.active {
+      background: var(--chip-active-bg);
+      border-color: var(--chip-active-border);
+      color: var(--chip-active-text);
     }
+
     .train-progress {
-      display: none; margin-top: 10px; padding: 10px 12px;
-      background: #0f172a; border: 1px solid var(--border); border-radius: 10px;
+      display: none;
+      margin-top: 6px;
+      padding: 7px 9px;
+      background: var(--subtle-bg);
+      border: var(--divider);
+      border-radius: var(--radius-sm);
     }
     .train-progress.show { display: block; }
     .train-progress-head {
-      display: flex; justify-content: space-between; align-items: center; gap: 8px;
-      font-size: 0.8rem; color: var(--text); margin-bottom: 7px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.74rem;
+      color: var(--text);
+      margin-bottom: 5px;
     }
     .train-progress-pct {
-      font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; white-space: nowrap;
+      font-weight: 800;
+      color: var(--accent);
+      font-family: var(--font-mono);
+      white-space: nowrap;
     }
     .train-progress.done .train-progress-pct { color: var(--green); }
     .train-progress.err .train-progress-pct { color: var(--red); }
     .train-bar-bg {
-      width: 100%; height: 10px; background: #1e293b; border-radius: 999px; overflow: hidden;
+      width: 100%;
+      height: 7px;
+      background: var(--bar-track);
+      border-radius: 999px;
+      overflow: hidden;
     }
     .train-bar-fill {
-      height: 100%; width: 0%; border-radius: 999px;
-      background: linear-gradient(90deg, #38bdf8, #22c55e, #38bdf8);
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--accent), var(--green), var(--accent));
       background-size: 200% 100%;
       transition: width 0.22s ease;
     }
-    .train-progress.running .train-bar-fill {
-      animation: trainShimmer 1.4s linear infinite;
-    }
-    .train-progress.done .train-bar-fill {
-      background: var(--green); animation: none;
-    }
-    .train-progress.err .train-bar-fill {
-      background: var(--red); animation: none;
-    }
+    .train-progress.running .train-bar-fill { animation: trainShimmer 1.4s linear infinite; }
+    .train-progress.done .train-bar-fill { background: var(--green); animation: none; }
+    .train-progress.err .train-bar-fill { background: var(--red); animation: none; }
     @keyframes trainShimmer {
       0% { background-position: 200% 0; }
       100% { background-position: -200% 0; }
     }
+
+    .log {
+      font-size: 0.74rem;
+      color: var(--muted);
+      background: var(--subtle-bg);
+      border: var(--divider);
+      padding: 8px 10px;
+      border-radius: var(--radius-sm);
+      min-height: 44px;
+      max-height: 92px;
+      overflow-y: auto;
+      margin-top: 10px;
+      font-family: var(--font-mono);
+      word-break: break-word;
+    }
+
+    /* =====================================================================
+       ADVANCED SETTINGS FLOATING MODAL
+       ===================================================================== */
+    .adv-modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 120;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: rgba(2, 6, 23, 0.46);
+      backdrop-filter: blur(8px);
+      -webkit-backdrop-filter: blur(8px);
+    }
+    .adv-modal-backdrop.show { display: flex; }
+
+    .adv-modal {
+      width: 100%;
+      max-width: 540px;
+      max-height: 86vh;
+      display: flex;
+      flex-direction: column;
+      background: var(--drawer-bg);
+      border: var(--frame-border);
+      border-radius: var(--radius-xl);
+      box-shadow: var(--frame-shadow);
+      overflow: hidden;
+      animation: modalPop 0.18s ease-out;
+    }
+    @keyframes modalPop {
+      from { opacity: 0; transform: translateY(8px) scale(0.97); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .adv-modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 18px;
+      background: var(--topbar-bg);
+      border-bottom: var(--divider);
+    }
+    .adv-modal-title {
+      font-size: 0.96rem;
+      font-weight: 800;
+      color: var(--text);
+    }
+    .adv-modal-sub {
+      font-size: 0.74rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+    .adv-modal-body {
+      padding: 16px 18px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      overflow-y: auto;
+    }
+    .adv-sec {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .adv-sec-title {
+      font-size: 0.82rem;
+      font-weight: 800;
+      color: var(--text);
+    }
+
+    .drawer-footer-bar {
+      margin-top: auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 9px 11px;
+      background: var(--subtle-bg);
+      border: var(--divider);
+      border-radius: var(--radius-sm);
+    }
+
+    @media (max-width: 980px) {
+      html, body { height: auto; overflow: auto; }
+      body { padding: 10px; }
+      .app-shell, .app-frame { height: auto; }
+      .workspace { flex-direction: column; min-height: auto; }
+      .stage { min-height: 460px; height: 460px; }
+      .drawer {
+        width: 100%;
+        height: auto;
+        max-height: none;
+      }
+      .hand-panel { width: 180px; bottom: 88px; padding: 8px 10px; }
+    }
   </style>
 </head>
 <body>
-  <header>
-    <div>
-      <h1>统一手势图卷积网络 — 实时静+动态手势识别</h1>
-      <div class="meta" id="modelMeta">正在连接后端推理模型...</div>
+  <div class="app-shell">
+    <div class="app-frame">
+      <!-- Top Slim Command Bar -->
+      <header class="topbar">
+        <div class="brand">
+          <div class="brand-mark">🖐️</div>
+          <div>
+            <h1>统一手势图卷积网络 — 实时静+动态手势识别</h1>
+            <div class="meta" id="modelMeta">正在连接后端推理模型...</div>
+          </div>
+        </div>
+        <div class="top-actions">
+          <label class="hero-switch-bar" id="heroControlBar" for="heroControlToggle" title="点击或按 G 键快速开关手势操控">
+            <div class="hero-switch-info">
+              <div class="hero-switch-title-row">
+                <span class="hero-switch-dot"></span>
+                <span class="hero-switch-title">手势操控总开关</span>
+                <span class="hero-switch-pill" id="heroControlPill">已开启</span>
+                <span class="hero-switch-kbd">G</span>
+              </div>
+              <div class="hero-switch-sub" id="heroControlSub">实时识别正常，手势触发将操控电脑（关闭后可自由比划不误触）</div>
+            </div>
+            <span class="toggle-switch">
+              <input type="checkbox" id="heroControlToggle" checked />
+              <span class="toggle-slider"></span>
+            </span>
+          </label>
+          <button id="btnThemeToggle" class="secondary" title="在 VisionOS 晨光玻璃与极光光学 HUD 两种风格间切换">🌙 极光光学</button>
+          <button id="btnOverlay" class="orb-btn" title="在桌面最上层打开左右手合一的半透明液体圆形悬浮窗（支持全屏 PPT/WPS 置顶，快捷键 O）">🫧 圆形状态悬浮窗</button>
+          <a id="btnScienceLab" class="science-btn" href="/science" target="_blank" rel="noopener" title="打开基于语义手势 API 驱动的小学科学互动实验室（太阳系 + 水的三态）">🔬 小学科学互动实验室 <span class="ext-arrow">↗</span></a>
+          <button id="btnAdvancedSettings" class="secondary" title="打开高级设置悬浮窗（摄像头、视觉防误检、形状分支、安全锁、悬浮窗显示项）">⚙️ 高级设置</button>
+        </div>
+      </header>
+
+      <!-- Main Workspace: Immersive Stage + Collapsible Right Drawer -->
+      <div class="workspace">
+        <!-- Immersive Camera & Translucent Floating HUD Stage -->
+        <div class="stage" id="videoStage">
+          <video id="video" autoplay playsinline muted></video>
+          <canvas id="canvas" width="640" height="480"></canvas>
+          <div class="stage-brackets" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+
+          <div class="overlay-badge" id="camStatus">摄像头未开启</div>
+          <div class="stage-pause-badge" id="stagePauseBadge">⏸ 手势操控已暂停</div>
+          <div class="rec-pill" id="recPill"><span class="rec-dot"></span><span id="recPillText">REC 1.2s</span></div>
+
+          <!-- Floating Left Hand HUD -->
+          <div class="hand-panel left idle" id="panelLeft">
+            <div class="hand-header">
+              <span class="hand-title"><span class="hand-dot"></span>左手识别窗口</span>
+              <span id="predModeLeft" class="tag idle">未检测</span>
+            </div>
+            <div class="pred-label" id="predLabelLeft">等待左手进入</div>
+            <div class="pred-sub">
+              <span id="predConfLeft">置信度: --</span>
+              <span id="predLatencyLeft">延迟: -- ms</span>
+            </div>
+            <div class="pred-sub">
+              <span id="predEnergyLeft">能量: 0.000 | 窗口: 0%</span>
+            </div>
+            <div class="prob-list" id="probListLeft">
+              <div class="prob-empty">等待左手关键点输入...</div>
+            </div>
+          </div>
+
+          <!-- Floating Right Hand HUD -->
+          <div class="hand-panel right idle" id="panelRight">
+            <div class="hand-header">
+              <span class="hand-title"><span class="hand-dot"></span>右手识别窗口</span>
+              <span id="predModeRight" class="tag idle">未检测</span>
+            </div>
+            <div class="pred-label" id="predLabelRight">等待右手进入</div>
+            <div class="pred-sub">
+              <span id="predConfRight">置信度: --</span>
+              <span id="predLatencyRight">延迟: -- ms</span>
+            </div>
+            <div class="pred-sub">
+              <span id="predEnergyRight">能量: 0.000 | 窗口: 0%</span>
+            </div>
+            <div class="prob-list" id="probListRight">
+              <div class="prob-empty">等待右手关键点输入...</div>
+            </div>
+          </div>
+
+          <!-- Countdown / Recording Overlay -->
+          <div class="rec-hud" id="recHud">
+            <div class="rec-big" id="recBig">3</div>
+            <div class="rec-sub" id="recSub">准备录制</div>
+          </div>
+          <div class="rec-bar-wrap" id="recBarWrap"><div class="rec-bar-fill" id="recBarFill"></div></div>
+
+          <!-- Floating Bottom Action Dock -->
+          <div class="stage-dock">
+            <button id="btnStart">开启摄像头实时识别</button>
+            <button id="btnStop" class="secondary" disabled>停止</button>
+            <button id="btnReset" class="secondary">重置滑动窗口</button>
+            <button id="btnPip" class="secondary" disabled title="打开悬浮小窗，全屏放映 PPT/Keynote 时防止浏览器休眠摄像头">画中画后台保活</button>
+          </div>
+        </div>
+
+        <!-- Right Panel: Focused on Recording & One-Click Training -->
+        <aside class="drawer" id="sideDrawer">
+          <div class="drawer-sec" style="border-bottom:none; padding-bottom:0;">
+            <div class="drawer-title">
+              <span>录制真实手势并一键训练</span>
+            </div>
+            <div class="meta" style="margin-bottom:10px;">
+              提示：点击录制（或按 <b>空格键</b>）后有 1.5 秒准备倒计时，每类建议录 4~6 条。
+            </div>
+            <div class="chips" id="presetChips"></div>
+            <div class="row">
+              <input type="text" id="labelInput" placeholder="输入或选择手势名称（如：握拳 / 剪刀手 / 向下划）" value="张开手掌" />
+              <button id="btnRecord" class="secondary" disabled>倒计时录制 (空格)</button>
+            </div>
+            <div class="controls">
+              <button id="btnTrain" class="success" style="flex:1;">一键训练并热加载</button>
+              <button id="btnClearOne" class="secondary">清空当前类别</button>
+              <button id="btnClear" class="danger">清空全部样本</button>
+            </div>
+            <div class="train-progress" id="trainProgressWrap">
+              <div class="train-progress-head">
+                <span id="trainProgressText">准备训练...</span>
+                <span class="train-progress-pct" id="trainProgressPct">0%</span>
+              </div>
+              <div class="train-bar-bg">
+                <div class="train-bar-fill" id="trainProgressFill"></div>
+              </div>
+            </div>
+            <div class="log" id="statusLog">就绪。请点击下方“开启摄像头实时识别”。</div>
+          </div>
+
+          <!-- Compact Bottom Status + Advanced Settings Shortcut -->
+          <div class="drawer-footer-bar">
+            <span id="controlStatus" style="color:var(--accent); font-weight:700; font-family:var(--font-mono); font-size:0.76rem;">操控端: 0 | 等待触发</span>
+            <button id="btnOpenAdvFromDrawer" class="secondary" style="padding:4px 9px; font-size:0.74rem;">⚙️ 高级设置</button>
+          </div>
+        </aside>
+      </div>
     </div>
-    <div class="meta">方案一：注意力增强图卷积 + 双流时空注意力图卷积（分组 + 多尺度时间卷积）+ 运动能量估计</div>
-  </header>
+  </div>
 
-  <div class="grid">
-    <!-- Left: Camera & Skeleton -->
-    <div class="card">
-      <label class="hero-switch-bar" id="heroControlBar" for="heroControlToggle" title="点击或按 G 键快速开关手势操控">
-        <div class="hero-switch-info">
-          <div class="hero-switch-title-row">
-            <span class="hero-switch-dot"></span>
-            <span class="hero-switch-title">手势操控总开关</span>
-            <span class="hero-switch-pill" id="heroControlPill">已开启</span>
-            <span class="hero-switch-kbd">快捷键 G</span>
-          </div>
-          <div class="hero-switch-sub" id="heroControlSub">实时识别正常，手势触发将操控电脑（关闭后可自由比划不误触）</div>
+  <!-- Advanced Settings Floating Modal (Always-On Defaults & Debugging Options) -->
+  <div class="adv-modal-backdrop" id="advancedModal" role="dialog" aria-modal="true" aria-labelledby="advModalTitle">
+    <div class="adv-modal">
+      <div class="adv-modal-head">
+        <div>
+          <div class="adv-modal-title" id="advModalTitle">⚙️ 高级设置与调试选项</div>
+          <div class="adv-modal-sub">暗光增强、防人脸误检、操控推送等均已默认后台开启，可在此微调</div>
         </div>
-        <span class="toggle-switch">
-          <input type="checkbox" id="heroControlToggle" checked />
-          <span class="toggle-slider"></span>
-        </span>
-      </label>
-      <div class="stage" id="videoStage">
-        <video id="video" autoplay playsinline muted></video>
-        <canvas id="canvas" width="640" height="480"></canvas>
-        <div class="overlay-badge" id="camStatus">摄像头未开启</div>
-        <div class="stage-pause-badge" id="stagePauseBadge">⏸ 手势操控已暂停</div>
-        <div class="rec-pill" id="recPill"><span class="rec-dot"></span><span id="recPillText">REC 1.2s</span></div>
-        <div class="rec-hud" id="recHud">
-          <div class="rec-big" id="recBig">3</div>
-          <div class="rec-sub" id="recSub">准备录制</div>
-        </div>
-        <div class="rec-bar-wrap" id="recBarWrap"><div class="rec-bar-fill" id="recBarFill"></div></div>
+        <button id="btnCloseAdvModal" class="secondary" style="padding:5px 10px;">关闭 ✕</button>
       </div>
-      <div class="row" style="margin-top:14px; margin-bottom:0;">
-        <select id="cameraSelect">
-          <option value="">自动选择物理摄像头（跳过虚拟摄像头）</option>
-        </select>
-        <button id="btnRefreshCams" class="secondary">刷新列表</button>
-      </div>
-      <div class="controls">
-        <button id="btnStart">开启摄像头实时识别</button>
-        <button id="btnStop" class="secondary" disabled>停止</button>
-        <button id="btnReset" class="secondary">重置滑动窗口</button>
-        <button id="btnPip" class="secondary" disabled title="打开悬浮小窗，全屏放映 PPT/Keynote 时防止浏览器休眠摄像头">画中画后台保活</button>
-        <button id="btnOverlay" class="orb-btn" title="在桌面最上层打开左右手合一的半透明液体圆形悬浮窗（支持全屏 PPT/WPS 置顶，快捷键 O）">🫧 圆形状态悬浮窗</button>
-        <a id="btnScienceLab" class="science-btn" href="/science" target="_blank" rel="noopener" title="打开基于语义手势 API 驱动的小学科学互动实验室（太阳系 + 水的三态）">🔬 小学科学互动实验室 <span class="ext-arrow">↗</span></a>
-      </div>
-      <div class="options-bar" id="overlayDisplayBar" style="margin-top:10px; margin-bottom:0;">
-        <span style="color:var(--text); font-weight:600;">🫧 悬浮窗显示：</span>
-        <label><input type="checkbox" id="ovShowFunction" checked /> 功能名称</label>
-        <label><input type="checkbox" id="ovShowGesture" checked /> 手势类别(小字)</label>
-        <label><input type="checkbox" id="ovShowLiquid" checked /> 液体填充精度</label>
-        <label><input type="checkbox" id="ovShowAccuracy" checked /> 精度数值</label>
-        <label><input type="checkbox" id="ovShowHandTitle" checked /> 左右手标签</label>
-      </div>
-    </div>
-
-    <!-- Right: Dual-Hand Prediction & Custom Recording/Training -->
-    <div class="card">
-      <div class="options-bar">
-        <label>
-          <input type="checkbox" id="swapHands" /> 交换左右（标反了切一下）
-        </label>
-        <label>
-          <input type="checkbox" id="hqMode" /> 高精度（远距离更稳）
-        </label>
-        <label>
-          <input type="checkbox" id="autoEnhance" checked /> 暗光提亮增强
-        </label>
-        <label>
-          <input type="checkbox" id="antiFace" checked /> 防人脸误检
-        </label>
-      </div>
-
-      <div class="hands-grid">
-        <!-- Left Hand Window -->
-        <div class="hand-panel left idle" id="panelLeft">
-          <div class="hand-header">
-            <span class="hand-title"><span class="hand-dot"></span>左手识别窗口</span>
-            <span id="predModeLeft" class="tag idle">未检测</span>
-          </div>
-          <div class="pred-label" id="predLabelLeft">等待左手进入</div>
-          <div class="pred-sub">
-            <span id="predConfLeft">置信度: --</span>
-            <span id="predLatencyLeft">延迟: -- ms</span>
-          </div>
-          <div class="pred-sub">
-            <span id="predEnergyLeft">能量: 0.000 | 窗口: 0%</span>
-          </div>
-          <div class="prob-list" id="probListLeft">
-            <div class="prob-empty">等待左手关键点输入...</div>
+      <div class="adv-modal-body">
+        <div class="adv-sec">
+          <div class="adv-sec-title">摄像头设备</div>
+          <div class="row" style="margin-bottom:0;">
+            <select id="cameraSelect">
+              <option value="">自动选择物理摄像头（跳过虚拟摄像头）</option>
+            </select>
+            <button id="btnRefreshCams" class="secondary">刷新列表</button>
           </div>
         </div>
 
-        <!-- Right Hand Window -->
-        <div class="hand-panel right idle" id="panelRight">
-          <div class="hand-header">
-            <span class="hand-title"><span class="hand-dot"></span>右手识别窗口</span>
-            <span id="predModeRight" class="tag idle">未检测</span>
-          </div>
-          <div class="pred-label" id="predLabelRight">等待右手进入</div>
-          <div class="pred-sub">
-            <span id="predConfRight">置信度: --</span>
-            <span id="predLatencyRight">延迟: -- ms</span>
-          </div>
-          <div class="pred-sub">
-            <span id="predEnergyRight">能量: 0.000 | 窗口: 0%</span>
-          </div>
-          <div class="prob-list" id="probListRight">
-            <div class="prob-empty">等待右手关键点输入...</div>
+        <div class="adv-sec">
+          <div class="adv-sec-title">视觉预处理与防误检</div>
+          <div class="options-bar">
+            <div class="check-grid">
+              <label><input type="checkbox" id="swapHands" /> 交换左右（标反了切一下）</label>
+              <label><input type="checkbox" id="hqMode" /> 高精度（远距离更稳）</label>
+              <label><input type="checkbox" id="autoEnhance" checked /> 暗光提亮增强</label>
+              <label><input type="checkbox" id="antiFace" checked /> 防人脸误检</label>
+            </div>
           </div>
         </div>
-      </div>
 
-      <div class="options-bar" style="margin-bottom:0;">
-        <div style="display:flex; gap:12px; flex-wrap:wrap; align-items:center;">
-          <label><input type="checkbox" id="controlEnabled" checked /> 操控事件推送 (/ws/events)</label>
-          <label><input type="checkbox" id="requireLeftLock" /> 左手张掌安全锁</label>
+        <div class="adv-sec">
+          <div class="adv-sec-title">模型分支与操控安全</div>
+          <div class="options-bar">
+            <label>
+              <input type="checkbox" id="useShapeBranch" /> 启用相对形状分支检测
+            </label>
+            <span id="shapeBranchHint" style="color:var(--muted);">当前模型: 未启用</span>
+          </div>
+          <div class="options-bar">
+            <div class="check-grid">
+              <label><input type="checkbox" id="controlEnabled" checked /> 操控事件推送 (/ws/events)</label>
+              <label><input type="checkbox" id="requireLeftLock" /> 左手张掌安全锁</label>
+            </div>
+          </div>
         </div>
-        <span id="controlStatus" style="color:var(--accent); font-weight:600;">操控端: 0 | 等待触发</span>
-      </div>
 
-      <div class="section-title">录制真实手势并一键训练手势模型</div>
-      <div class="meta" style="margin-bottom:8px;">
-        提示：点击录制（或按 <b>空格键</b>）后有 1.5 秒准备倒计时，请先把手摆到起始位置再做动作；每类建议录 4~6 条。
-      </div>
-      <div class="chips" id="presetChips"></div>
-      <div class="row">
-        <input type="text" id="labelInput" placeholder="输入或选择手势名称（如：握拳 / 剪刀手 / 向下划）" value="张开手掌" />
-        <button id="btnRecord" class="secondary" disabled>倒计时录制 (空格)</button>
-      </div>
-      <div class="options-bar" style="margin-top:8px; margin-bottom:8px;">
-        <label>
-          <input type="checkbox" id="useShapeBranch" /> 启用相对形状分支检测
-        </label>
-        <span id="shapeBranchHint" style="color:var(--muted);">当前模型: 未启用</span>
-      </div>
-      <div class="controls" style="margin-top:8px;">
-        <button id="btnTrain" class="success">一键训练并热加载</button>
-        <button id="btnClearOne" class="secondary">清空当前类别</button>
-        <button id="btnClear" class="danger">清空全部样本</button>
-      </div>
-      <div class="train-progress" id="trainProgressWrap">
-        <div class="train-progress-head">
-          <span id="trainProgressText">准备训练...</span>
-          <span class="train-progress-pct" id="trainProgressPct">0%</span>
-        </div>
-        <div class="train-bar-bg">
-          <div class="train-bar-fill" id="trainProgressFill"></div>
+        <div class="adv-sec">
+          <div class="adv-sec-title">🫧 圆形状态悬浮窗显示项</div>
+          <div class="options-bar" id="overlayDisplayBar">
+            <div class="check-grid">
+              <label><input type="checkbox" id="ovShowFunction" checked /> 功能名称</label>
+              <label><input type="checkbox" id="ovShowGesture" checked /> 手势类别(小字)</label>
+              <label><input type="checkbox" id="ovShowLiquid" checked /> 液体填充精度</label>
+              <label><input type="checkbox" id="ovShowAccuracy" checked /> 精度数值</label>
+              <label><input type="checkbox" id="ovShowHandTitle" checked /> 左右手标签</label>
+            </div>
+          </div>
         </div>
       </div>
-      <div class="log" id="statusLog">就绪。请点击左侧“开启摄像头实时识别”。</div>
     </div>
   </div>
 
   <script>
+    // UI Style Switcher (Default: Style B "vision" | Alternative: Style A "optical") & Advanced Modal
+    (function initThemeAndModal() {
+      const rootEl = document.documentElement;
+      const btnThemeToggle = document.getElementById("btnThemeToggle");
+      const advancedModal = document.getElementById("advancedModal");
+      const btnAdvancedSettings = document.getElementById("btnAdvancedSettings");
+      const btnOpenAdvFromDrawer = document.getElementById("btnOpenAdvFromDrawer");
+      const btnCloseAdvModal = document.getElementById("btnCloseAdvModal");
+
+      function applyStyle(styleName, persist = false) {
+        const next = styleName === "optical" ? "optical" : "vision";
+        rootEl.setAttribute("data-style", next);
+        if (btnThemeToggle) {
+          btnThemeToggle.textContent = next === "vision" ? "🌙 极光光学" : "☀️ 晨光玻璃";
+          btnThemeToggle.title = next === "vision"
+            ? "当前：VisionOS 晨光玻璃（点击切换到极光光学 HUD）"
+            : "当前：极光光学 HUD（点击切换到 VisionOS 晨光玻璃）";
+        }
+        if (persist) {
+          try { localStorage.setItem("uiStyleV1", next); } catch (_) {}
+        }
+      }
+
+      let savedStyle = "vision";
+      try {
+        const s = localStorage.getItem("uiStyleV1");
+        if (s === "optical" || s === "vision") savedStyle = s;
+      } catch (_) {}
+      applyStyle(savedStyle, false);
+
+      if (btnThemeToggle) {
+        btnThemeToggle.addEventListener("click", () => {
+          const cur = rootEl.getAttribute("data-style") || "vision";
+          applyStyle(cur === "vision" ? "optical" : "vision", true);
+        });
+      }
+
+      function openAdvModal() {
+        if (advancedModal) advancedModal.classList.add("show");
+      }
+      function closeAdvModal() {
+        if (advancedModal) advancedModal.classList.remove("show");
+      }
+      if (btnAdvancedSettings) btnAdvancedSettings.addEventListener("click", openAdvModal);
+      if (btnOpenAdvFromDrawer) btnOpenAdvFromDrawer.addEventListener("click", openAdvModal);
+      if (btnCloseAdvModal) btnCloseAdvModal.addEventListener("click", closeAdvModal);
+      if (advancedModal) {
+        advancedModal.addEventListener("click", (e) => {
+          if (e.target === advancedModal) closeAdvModal();
+        });
+      }
+      window.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && advancedModal && advancedModal.classList.contains("show")) {
+          closeAdvModal();
+        }
+      });
+    })();
+
     const video = document.getElementById("video");
     const canvas = document.getElementById("canvas");
     const ctx = canvas.getContext("2d");
