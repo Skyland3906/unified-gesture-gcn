@@ -6,6 +6,29 @@
 
 ---
 
+## 2026-12-03
+
+### 2026-12-03 23:19 | `feat`: 升级多角度手势录制、3D 视角数据增强、左右手镜像与录制方法指南 (`f73feab`)
+- **3D 视角数据增强与可选左右手镜像**（[src/gesture_gcn/inference/recorder.py](src/gesture_gcn/inference/recorder.py)、[src/gesture_gcn/inference/custom_registry.py](src/gesture_gcn/inference/custom_registry.py)）：
+  - 升级 `_augment_raw_sequence`：绕手部局部质心执行 **3D 偏航（Yaw ±22°）+ 俯仰（Pitch ±16°）+ 滚转（Roll ±10°）** 视角旋转，保留划动方向性的同时显著提升偏角与站位鲁棒性。
+  - 新增 `mirror_raw_sequence` 与自定义手势 `mirror_hands` 配置（静态手势默认开启，动态手势默认关闭可手动切换），单手录制后自动水平镜像覆盖左右手。
+  - 新增 `CustomGestureStore.add_multi_angle_clips()`，支持将 1 次连续慢转手腕录制自动切分为 4 个重叠视角片段（`num_slices=4`）。
+- **多视角原型匹配升级**（[src/gesture_gcn/inference/recognizer.py](src/gesture_gcn/inference/recognizer.py)）：
+  - `CustomPrototype` 将静态几何特征从单一均值升级为多视角集合 `sample_finger_profiles`（取最佳匹配视角得分），并在 `build_prototype` 中按需自动注入镜像样本，避免正/侧/背面视角互相平均糊掉。
+- **Web Studio 多角度引导录制与自动方法提示**（[src/gesture_gcn/web/static/index.html](src/gesture_gcn/web/static/index.html)、[src/gesture_gcn/web/app.py](src/gesture_gcn/web/app.py)）：
+  - **静态手势（6 秒慢转 · 自动切 4 视角）**：1 次录制 6 秒（每角度 1.5 秒），画面顶部正中显示醒目悬浮引导横幅 `.rec-guide-banner`（`正面 → 向左转 → 向右转 → 微倾/翻背`）；补录模式为 4 秒 2 视角。
+  - **动态手势（3 条独立连录 · 防回手污染）**：自定义与内置 11 类校准页签均按动/静态自动切换录制模式，动态手势采用 3 次独立 1 秒录制 + 停顿回手 + 方向校验，避免回手动作污染方向样本。
+  - **录制方法指南弹窗**：点击「✨ 自定义手势录入」或「🧪 内置 11 类校准」页签时自动弹出指南卡片，并在弹窗底部与「⚙️ 高级设置」提供双向同步的「不再自动弹出 / 立即查看指南」开关（持久化至 `localStorage`）。
+  - 同步优化 [src/gesture_gcn/web/static/cases_hub.html](src/gesture_gcn/web/static/cases_hub.html) 与 [src/gesture_gcn/web/static/science_lab.html](src/gesture_gcn/web/static/science_lab.html) 导航入口文案，并在 [tests/test_custom_enrollment.py](tests/test_custom_enrollment.py) 新增 3D 视角增强、64 帧自动切 4 视角与左右手镜像原型识别端到端测试。
+
+### 2026-12-03 20:59 | `feat`: 新增面向用户的自定义手势录入、双模式高精度识别与双端动作热绑定 (`06fae33`)
+- **双模式识别架构（完整保留内置 11 类手势）**（[src/gesture_gcn/models/network.py](src/gesture_gcn/models/network.py)、[src/gesture_gcn/inference/recognizer.py](src/gesture_gcn/inference/recognizer.py)、[src/gesture_gcn/inference/recorder.py](src/gesture_gcn/inference/recorder.py)）：
+  - **秒级原型匹配**：模型新增 `extract_embedding` / `forward_with_embedding`，识别器新增 `CustomPrototype` 融合推理（GCN 嵌入余弦相似度 + 6 维尺度无关手指几何特征 + 动静态运动能量门控），录完 0 秒激活且不覆盖原有 11 类手势。
+  - **热启动增量融合训练**：新增 `CustomGestureStore.train_incremental()`，迁移预训练骨干与相对形状分支权重、直拷旧类分类头行、对新类执行原型权重印刻（Weight Imprinting），并与内置 11 类真实样本联合回放微调。
+- **自定义手势注册表与双端热绑定**（[src/gesture_gcn/inference/custom_registry.py](src/gesture_gcn/inference/custom_registry.py)、[src/gesture_gcn/inference/actions.py](src/gesture_gcn/inference/actions.py)、[src/gesture_gcn/overlay/manager.py](src/gesture_gcn/overlay/manager.py)、[scripts/pc_controller.py](scripts/pc_controller.py)）：
+  - 持久化至 `data/custom_gesture_registry.json`，保护内置 11 类 ID 不可覆盖；支持同时绑定 **电脑/PPT 动作（含自定义组合热键）** 与 **科学实验语义动作（`/ws/actions`）**，通过 `/ws/events` 内联 `pc_action` 实现免重启热生效，并在桌面圆形悬浮窗自动显示自定义中文名与功能简称。
+  - 新增 `/api/custom-gestures` 全套 CRUD、样本采集与 `/api/custom-gestures/finetune` 接口，并在 Web Studio 右侧面板上线浅色主题适配的「✨ 自定义手势录入」与「🧪 内置 11 类校准」双页签界面及 [tests/test_custom_enrollment.py](tests/test_custom_enrollment.py) 单元测试。
+
 ## 2026-12-02
 
 ### 2026-12-02 16:53 | `fix`: 美化 Web Studio「小学科学互动实验室」入口按钮样式
