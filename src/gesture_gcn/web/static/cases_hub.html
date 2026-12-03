@@ -507,11 +507,10 @@
 <body>
   <header class="topbar">
     <div class="brand">
-      <span>🎓 教师科学案例共享平台</span>
+      <span>🔬 互动实验室 · 案例平台</span>
       <span class="brand-badge">ScienceCase v1.0</span>
     </div>
     <div class="top-actions">
-      <a class="nav-btn" href="/science">🔬 标杆实验室</a>
       <a class="nav-btn" href="/">🎥 手势识别台</a>
       <button class="nav-btn" id="btnTogglePrompt">✨ AI 生成提示词</button>
       <button class="nav-btn primary" id="btnOpenUpload">＋ 上传教学案例</button>
@@ -774,7 +773,7 @@
             <div class="gesture-preview" data-gestures>${gestures}</div>
 
             <div class="card-actions">
-              <a class="btn-launch" href="${escapeHtml(c.url)}" target="_blank" rel="noopener">▶ 开始课堂演示</a>
+              <a class="btn-launch" href="${escapeHtml(c.url)}">▶ 进入教学案例</a>
               <button class="btn-mini" data-toggle-g>🖐 手势</button>
               ${c.builtin ? "" : `<button class="btn-mini danger" data-del="${escapeHtml(c.id)}">🗑</button>`}
             </div>

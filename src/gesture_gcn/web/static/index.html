@@ -632,6 +632,60 @@
       background: linear-gradient(90deg, #f97316, #ef4444);
       transition: width 0.05s linear;
     }
+    .rec-guide-banner {
+      position: absolute;
+      top: 52px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 14;
+      pointer-events: none;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      min-width: 280px;
+      max-width: calc(100% - 32px);
+      padding: 10px 18px;
+      border-radius: 16px;
+      background: rgba(15, 23, 42, 0.9);
+      border: 1.5px solid rgba(251, 191, 36, 0.8);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+      backdrop-filter: blur(8px);
+      text-align: center;
+    }
+    .rec-guide-banner.show { display: flex; }
+    .rec-guide-main {
+      font-size: 1.2rem;
+      font-weight: 800;
+      color: #fef08a;
+      letter-spacing: 0.01em;
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.65);
+    }
+    .rec-guide-steps {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 6px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: rgba(226, 232, 240, 0.65);
+    }
+    .rec-guide-step {
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.1);
+      transition: all 0.16s ease;
+    }
+    .rec-guide-step.active {
+      background: rgba(251, 191, 36, 0.28);
+      color: #fef08a;
+      box-shadow: inset 0 0 0 1px rgba(251, 191, 36, 0.85);
+    }
+    .rec-guide-step.done {
+      background: rgba(16, 185, 129, 0.24);
+      color: #86efac;
+    }
 
     /* =====================================================================
        TRANSLUCENT FLOATING DUAL-HAND HUD CARDS (Compact + Scrollable)
@@ -1027,6 +1081,79 @@
       background: var(--subtle-bg);
       border: 1px solid var(--border);
     }
+    .rec-tips-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+      font-size: 0.76rem;
+      color: var(--text-soft);
+    }
+    .rec-tips-foot label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .rec-tips-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 90;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 18px;
+      background: rgba(15, 23, 42, 0.36);
+      backdrop-filter: blur(4px);
+    }
+    .rec-tips-backdrop.open { display: flex; }
+    .rec-tips-card {
+      width: 100%;
+      max-width: 460px;
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.97);
+      border: 1px solid rgba(15, 23, 42, 0.12);
+      box-shadow: 0 22px 54px rgba(15, 23, 42, 0.22);
+      color: var(--text);
+      padding: 16px 18px;
+    }
+    .rec-tips-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--border);
+    }
+    .rec-tips-title {
+      font-size: 0.96rem;
+      font-weight: 800;
+      color: var(--text);
+    }
+    .rec-tips-item {
+      padding: 9px 11px;
+      border-radius: 10px;
+      background: var(--subtle-bg);
+      border: 1px solid var(--border);
+      margin-bottom: 8px;
+    }
+    .rec-tips-item:last-child { margin-bottom: 0; }
+    .rec-tips-item h4 {
+      margin: 0 0 4px 0;
+      font-size: 0.82rem;
+      font-weight: 800;
+      color: var(--accent);
+    }
+    .rec-tips-item p {
+      margin: 0;
+      font-size: 0.76rem;
+      line-height: 1.55;
+      color: var(--text-soft);
+    }
     .drawer-tab {
       padding: 6px 8px;
       border-radius: 7px;
@@ -1333,7 +1460,7 @@
           </label>
           <button id="btnThemeToggle" class="secondary" title="在 VisionOS 晨光玻璃与极光光学 HUD 两种风格间切换">🌙 极光光学</button>
           <button id="btnOverlay" class="orb-btn" title="在桌面最上层打开左右手合一的半透明液体圆形悬浮窗（支持全屏 PPT/WPS 置顶，快捷键 O）">🫧 圆形状态悬浮窗</button>
-          <a id="btnScienceLab" class="science-btn" href="/science" target="_blank" rel="noopener" title="打开基于语义手势 API 驱动的小学科学互动实验室（太阳系 + 水的三态）">🔬 小学科学互动实验室 <span class="ext-arrow">↗</span></a>
+          <a id="btnScienceLab" class="science-btn" href="/cases" target="_blank" rel="noopener" title="打开互动实验室（科学案例共享平台，可进入官方标杆案例或上传自定义教学案例）">🔬 互动实验室 <span class="ext-arrow">↗</span></a>
           <button id="btnAdvancedSettings" class="secondary" title="打开高级设置悬浮窗（摄像头、视觉防误检、形状分支、安全锁、悬浮窗显示项）">⚙️ 高级设置</button>
         </div>
       </header>
@@ -1392,6 +1519,10 @@
           <div class="rec-hud" id="recHud">
             <div class="rec-big" id="recBig">3</div>
             <div class="rec-sub" id="recSub">准备录制</div>
+          </div>
+          <div class="rec-guide-banner" id="recGuideBanner">
+            <div class="rec-guide-main" id="recGuideMain">✋ ① 正面保持姿势</div>
+            <div class="rec-guide-steps" id="recGuideSteps"></div>
           </div>
           <div class="rec-bar-wrap" id="recBarWrap"><div class="rec-bar-fill" id="recBarFill"></div></div>
 
@@ -1468,8 +1599,14 @@
                   <label for="cgThresholdRange">原型匹配灵敏度阈值：<b id="cgThresholdVal">0.78</b>（越高越防误触）</label>
                   <input type="range" id="cgThresholdRange" min="0.60" max="0.92" step="0.02" value="0.78" style="width:100%;" />
                 </div>
+                <div class="cg-field" style="margin-bottom:4px;">
+                  <label style="display:flex; align-items:center; gap:6px; cursor:pointer; font-weight:500;">
+                    <input type="checkbox" id="cgMirrorCheck" checked style="width:auto;" />
+                    <span>自动镜像左右手（单手录制，左右手均生效；左右划动建议取消）</span>
+                  </label>
+                </div>
                 <div class="controls" style="margin-top:6px; margin-bottom:0;">
-                  <button id="btnCgSaveAndRec" type="button" style="flex:1;">保存并引导连录 4 条</button>
+                  <button id="btnCgSaveAndRec" type="button" style="flex:1;">保存并 6 秒多角度录制</button>
                   <button id="btnCgSaveOnly" type="button" class="secondary">仅保存配置</button>
                 </div>
               </div>
@@ -1488,7 +1625,10 @@
               <div class="chips" id="presetChips"></div>
               <div class="row">
                 <input type="text" id="labelInput" placeholder="输入或选择手势名称（如：握拳 / 剪刀手 / 向下划）" value="张开手掌" />
-                <button id="btnRecord" class="secondary" disabled>倒计时录制 (空格)</button>
+                <button id="btnRecord" class="secondary" disabled>单条录制 (空格)</button>
+              </div>
+              <div class="controls" style="margin-bottom:6px;">
+                <button id="btnRecordMulti" class="secondary" style="flex:1;" disabled title="1 次 6 秒慢转手腕（每个角度 1.5 秒），自动切出 4 个视角">🌀 6 秒多角度录制 (4 视角)</button>
               </div>
               <div class="controls">
                 <button id="btnTrain" class="success" style="flex:1;">全量重训并热加载</button>
@@ -1515,6 +1655,45 @@
             <button id="btnOpenAdvFromDrawer" class="secondary" style="padding:4px 9px; font-size:0.74rem;">⚙️ 高级设置</button>
           </div>
         </aside>
+      </div>
+    </div>
+  </div>
+
+  <!-- Floating Recording Method Tips Popover -->
+  <div class="rec-tips-backdrop" id="recTipsModal" role="dialog" aria-modal="true" aria-labelledby="recTipsTitle">
+    <div class="rec-tips-card">
+      <div class="rec-tips-head">
+        <div class="rec-tips-title" id="recTipsTitle">💡 手势录制方法指南</div>
+        <button id="btnCloseRecTips" type="button" class="secondary" style="padding:4px 9px; font-size:0.74rem;">关闭 ✕</button>
+      </div>
+      <div class="rec-tips-item">
+        <h4>🖐 静态手势（6 秒慢转 · 自动切 4 视角）</h4>
+        <p>
+          只需点 1 次录制，按画面上方横幅提示每 <b>1.5 秒</b> 换一个角度：<b>正面保持 → 慢慢向左转 → 慢慢向右转 → 微倾</b>。<br/>
+          • <b>需要手背也生效时</b>：最后 1.5 秒顺手翻一下手背，或录完后点「补录视角」单独翻手背。<br/>
+          • 推荐勾选<b>「自动镜像左右手」</b>，单手录完后左右手都能稳稳识别。
+        </p>
+      </div>
+      <div class="rec-tips-item">
+        <h4>🎬 动态手势（3 条独立连录 · 防回手污染）</h4>
+        <p>
+          向左/向右/向上/向下划、前推、后拉、抓握等动态手势，系统会自动按 <b>3 次独立录制（每次 1 秒）</b> 采集：<br/>
+          • 每次只做<b>单程动作</b>，等倒计时停顿再把手放回起始位，<b>切勿在录制中回手</b>。<br/>
+          • 3 次稍微变换一点偏角或远近；左右方向划动建议<b>取消</b>「自动镜像左右手」。
+        </p>
+      </div>
+      <div class="rec-tips-item">
+        <h4>🎯 秒级试测 vs 高精度融合训练</h4>
+        <p>
+          自定义手势录完即<b>秒级激活</b>（保留全部 11 类内置手势），可直接对着摄像头试测；如果新动作与已有手势较相似（如“点赞”与“握拳”），点一次<b>「🎯 高精度融合训练」</b>即可把区分度拉满。
+        </p>
+      </div>
+      <div class="rec-tips-foot">
+        <label>
+          <input type="checkbox" id="chkRecTipsMute" style="width:auto;" />
+          <span>不再自动弹出（可在「⚙️ 高级设置」重新开启）</span>
+        </label>
+        <button id="btnConfirmRecTips" type="button" style="padding:5px 12px; font-size:0.76rem;">我知道了</button>
       </div>
     </div>
   </div>
@@ -1565,6 +1744,17 @@
               <label><input type="checkbox" id="controlEnabled" checked /> 操控事件推送 (/ws/events)</label>
               <label><input type="checkbox" id="requireLeftLock" /> 左手张掌安全锁</label>
             </div>
+          </div>
+        </div>
+
+        <div class="adv-sec">
+          <div class="adv-sec-title">💡 手势录制方法提示</div>
+          <div class="options-bar" style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+            <label style="display:flex; align-items:center; gap:6px; cursor:pointer;">
+              <input type="checkbox" id="advShowRecTips" checked />
+              <span>点击「自定义手势录入 / 内置 11 类校准」时自动弹出提示</span>
+            </label>
+            <button id="btnOpenRecTipsFromAdv" type="button" class="secondary" style="padding:4px 10px; font-size:0.74rem;">立即查看指南</button>
           </div>
         </div>
 
@@ -2296,6 +2486,22 @@
       return true;
     }
 
+    function isDynamicBuiltinLabel(label) {
+      return String(label || "").startsWith("dynamic_");
+    }
+
+    function updateBuiltinMultiBtnLabel() {
+      if (!btnRecordMulti) return;
+      const lbl = toInternalLabel(labelInput.value.trim());
+      if (isDynamicBuiltinLabel(lbl)) {
+        btnRecordMulti.textContent = "🎬 3 条多角度快速连录（动态防回手）";
+        btnRecordMulti.title = "分 3 次独立录制（每次 1 秒），中间自动停顿以便回手，避免把回手动作混入训练样本";
+      } else {
+        btnRecordMulti.textContent = "🌀 6 秒多角度录制 (4 视角)";
+        btnRecordMulti.title = "1 次 6 秒慢转手腕（每个角度 1.5 秒），自动切出 4 个视角（适合静态手势）";
+      }
+    }
+
     function renderChips() {
       const names = Array.from(new Set([...PRESETS, ...Object.keys(recordedCounts)]));
       presetChips.innerHTML = "";
@@ -2307,6 +2513,7 @@
         el.onclick = () => { labelInput.value = zhLabel(name); renderChips(); };
         presetChips.appendChild(el);
       });
+      updateBuiltinMultiBtnLabel();
     }
 
     async function fetchStatus() {
@@ -3283,7 +3490,7 @@
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       btnStart.disabled = false;
       btnStop.disabled = true;
-      btnRecord.disabled = true;
+      setRecordBtnsDisabled(true);
       updatePipButtonUI();
       camStatus.textContent = "摄像头已停止";
       logMsg(message);
@@ -3412,7 +3619,7 @@
       const sessionId = ++activeSessionId;
       btnStart.disabled = true;
       btnStop.disabled = false;
-      btnRecord.disabled = true;
+      setRecordBtnsDisabled(true);
       consecutiveErrors = 0;
 
       try {
@@ -3436,7 +3643,7 @@
 
         initBgTimerWorker();
         running = true;
-        btnRecord.disabled = false;
+        setRecordBtnsDisabled(false);
         updatePipButtonUI();
         const activeName = stream.getVideoTracks()[0]?.label || "默认摄像头";
         const camCount = cameraSelect.options.length;
@@ -3512,9 +3719,37 @@
 
     let isRecordBusy = false;
 
+    const recGuideBanner = document.getElementById("recGuideBanner");
+    const recGuideMain = document.getElementById("recGuideMain");
+    const recGuideSteps = document.getElementById("recGuideSteps");
+    const btnRecordMulti = document.getElementById("btnRecordMulti");
+
+    function setRecordBtnsDisabled(disabled) {
+      btnRecord.disabled = disabled;
+      if (btnRecordMulti) btnRecordMulti.disabled = disabled;
+    }
+
+    function updateLiveGuideBanner(mainText, stepLabels = [], activeIdx = -1) {
+      if (!recGuideBanner) return;
+      recGuideMain.textContent = mainText;
+      if (stepLabels.length) {
+        recGuideSteps.innerHTML = stepLabels
+          .map((lbl, idx) => {
+            const cls = idx < activeIdx ? "done" : (idx === activeIdx ? "active" : "");
+            return `<span class="rec-guide-step ${cls}">${lbl}</span>`;
+          })
+          .join("");
+        recGuideSteps.style.display = "flex";
+      } else {
+        recGuideSteps.style.display = "none";
+      }
+      recGuideBanner.classList.add("show");
+    }
+
     function clearRecordVisuals() {
       videoStage.classList.remove("rec-prep", "rec-live", "rec-done");
       recHud.classList.remove("show");
+      if (recGuideBanner) recGuideBanner.classList.remove("show");
       recBig.className = "rec-big";
       recPill.classList.remove("show");
       recBarWrap.classList.remove("show");
@@ -3538,7 +3773,7 @@
       if (!raw) { logMsg("请先输入手势名称！"); return; }
       const label = toInternalLabel(raw);
       isRecordBusy = true;
-      btnRecord.disabled = true;
+      setRecordBtnsDisabled(true);
 
       let recTickTimer = null;
       try {
@@ -3619,11 +3854,184 @@
         recording = false;
         isRecordBusy = false;
         clearRecordVisuals();
-        btnRecord.disabled = !running;
+        setRecordBtnsDisabled(!running);
       }
     }
 
     btnRecord.onclick = startTimedRecord;
+
+    async function startBuiltinMultiAngleRecord() {
+      if (isRecordBusy || !running) return;
+      const raw = labelInput.value.trim();
+      if (!raw) { logMsg("请先选择或输入手势名称！"); return; }
+      const label = toInternalLabel(raw);
+      isRecordBusy = true;
+      setRecordBtnsDisabled(true);
+      let recTickTimer = null;
+      try {
+        // Dynamic built-in gestures (swipes/push/pull/grab) MUST be recorded as discrete takes
+        // so return strokes never pollute the opposite direction.
+        if (isDynamicBuiltinLabel(label)) {
+          const cues = [
+            "第 1/3 条 · 正面自然做 1 次（勿回手）",
+            "第 2/3 条 · 略偏左换角度做 1 次",
+            "第 3/3 条 · 略偏右或稍远做 1 次",
+          ];
+          let savedCount = 0;
+          for (let idx = 0; idx < cues.length; idx++) {
+            if (!running) break;
+            const cue = cues[idx];
+            clearRecordVisuals();
+            videoStage.classList.add("rec-prep");
+            for (const n of ["2", "1"]) {
+              if (!running) break;
+              showRecordHud(n, `【${raw}】${cue} — 先把手放回起始位`);
+              await sleep(550);
+            }
+            if (!running) break;
+
+            videoStage.classList.remove("rec-prep");
+            videoStage.classList.add("rec-live");
+            recHud.classList.remove("show");
+            recPill.classList.add("show");
+            recBarWrap.classList.add("show");
+
+            const durationMs = 1000;
+            const recStart = performance.now();
+            recordedFrames = [];
+            recording = true;
+            const updateRecProgress = () => {
+              const elapsed = Math.min(durationMs, performance.now() - recStart);
+              const remain = Math.max(0, (durationMs - elapsed) / 1000);
+              updateLiveGuideBanner(`🎬 ${cue}`, ["第 1 条", "第 2 条", "第 3 条"], idx);
+              recPillText.textContent = `REC (${idx + 1}/3) ${remain.toFixed(1)}s · ${recordedFrames.length}帧`;
+              recBarFill.style.width = `${(elapsed / durationMs) * 100}%`;
+            };
+            updateRecProgress();
+            recTickTimer = setInterval(updateRecProgress, 50);
+
+            await sleep(durationMs);
+            recording = false;
+            if (recTickTimer) { clearInterval(recTickTimer); recTickTimer = null; }
+            clearRecordVisuals();
+
+            if (!running) break;
+            if (recordedFrames.length < 6) {
+              videoStage.classList.add("rec-prep");
+              showRecordHud("⚠ 帧数不足", `第 ${idx + 1} 条仅捕获 ${recordedFrames.length} 帧，已跳过`, "warn");
+              await sleep(800);
+              continue;
+            }
+            const checkMsg = inspectRecordedClip(label, recordedFrames);
+            const hasWarn = checkMsg.includes("⚠");
+            const res = await fetch("/api/samples", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ label, frames: recordedFrames, num_slices: 1 }),
+            });
+            const data = await res.json();
+            if (!res.ok) {
+              logMsg("保存失败: " + (data.detail || `HTTP ${res.status}`));
+            } else {
+              savedCount++;
+              recordedCounts = data.recorded_counts || recordedCounts;
+              renderChips();
+              videoStage.classList.add(hasWarn ? "rec-prep" : "rec-done");
+              showRecordHud(
+                hasWarn ? "⚠ 已保存(注意方向)" : `✓ 第 ${idx + 1}/3 条完成`,
+                `【${raw}】累计 ${data.count} 条`,
+                hasWarn ? "warn" : "done"
+              );
+              logMsg(`已保存【${raw}】第 ${data.count} 条（${recordedFrames.length} 帧，${checkMsg}）。`);
+              await sleep(750);
+            }
+          }
+          if (savedCount > 0) {
+            logMsg(`完成【${raw}】3 条动态多角度录制（新增 ${savedCount} 条），点击「全量重训并热加载」生效。`);
+          }
+          return;
+        }
+
+        // Static built-in gestures: 1-shot 6s slow wrist turn -> auto-sliced into 4 viewpoints
+        clearRecordVisuals();
+        videoStage.classList.add("rec-prep");
+        for (const n of ["2", "1"]) {
+          if (!running) return;
+          showRecordHud(n, `【${raw}】保持姿势，录制时跟着上方提示慢慢转动手腕`);
+          await sleep(550);
+        }
+        if (!running) return;
+
+        videoStage.classList.remove("rec-prep");
+        videoStage.classList.add("rec-live");
+        recHud.classList.remove("show");
+        recPill.classList.add("show");
+        recBarWrap.classList.add("show");
+
+        const durationMs = 6000;
+        const recStart = performance.now();
+        recordedFrames = [];
+        recording = true;
+        const steps = ["① 正面", "② 向左转", "③ 向右转", "④ 微倾/翻背"];
+        const stageInfo = (ratio) => {
+          if (ratio < 0.25) return { idx: 0, text: "✋ ① 正面保持姿势" };
+          if (ratio < 0.50) return { idx: 1, text: "⬅️ ② 慢慢向左转动手腕" };
+          if (ratio < 0.75) return { idx: 2, text: "➡️ ③ 慢慢向右转动手腕" };
+          return { idx: 3, text: "🔄 ④ 微倾 / 如需背面顺手翻转" };
+        };
+
+        const updateRecProgress = () => {
+          const elapsed = Math.min(durationMs, performance.now() - recStart);
+          const ratio = elapsed / durationMs;
+          const remain = Math.max(0, (durationMs - elapsed) / 1000);
+          const st = stageInfo(ratio);
+          updateLiveGuideBanner(st.text, steps, st.idx);
+          recPillText.textContent = `REC ${remain.toFixed(1)}s · ${recordedFrames.length}帧`;
+          recBarFill.style.width = `${ratio * 100}%`;
+        };
+        updateRecProgress();
+        recTickTimer = setInterval(updateRecProgress, 50);
+
+        await sleep(durationMs);
+        recording = false;
+        if (recTickTimer) { clearInterval(recTickTimer); recTickTimer = null; }
+        clearRecordVisuals();
+
+        if (!running) return;
+        if (recordedFrames.length < 10) {
+          videoStage.classList.add("rec-prep");
+          showRecordHud("⚠ 帧数不足", `仅捕获 ${recordedFrames.length} 帧，请确保手部在画面中`, "warn");
+          await sleep(900);
+          return;
+        }
+
+        const res = await fetch("/api/samples", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ label, frames: recordedFrames, num_slices: 4 }),
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          logMsg("保存失败: " + (data.detail || `HTTP ${res.status}`));
+        } else {
+          recordedCounts = data.recorded_counts || recordedCounts;
+          renderChips();
+          const slices = data.added_slices || 1;
+          videoStage.classList.add("rec-done");
+          showRecordHud(`✓ 已切出 ${slices} 个视角`, `【${raw}】累计 ${data.count} 条`, "done");
+          logMsg(`已为【${raw}】多角度切出 ${slices} 条样本（累计 ${data.count} 条），点击「全量重训并热加载」生效。`);
+          await sleep(900);
+        }
+      } finally {
+        if (recTickTimer) clearInterval(recTickTimer);
+        recording = false;
+        isRecordBusy = false;
+        clearRecordVisuals();
+        setRecordBtnsDisabled(!running);
+      }
+    }
+    if (btnRecordMulti) btnRecordMulti.onclick = startBuiltinMultiAngleRecord;
+    labelInput.addEventListener("input", updateBuiltinMultiBtnLabel);
 
     window.addEventListener("keydown", (e) => {
       const tag = document.activeElement ? document.activeElement.tagName : "";
@@ -3751,6 +4159,67 @@
     const tabBtnBuiltin = document.getElementById("tabBtnBuiltin");
     const tabPaneCustom = document.getElementById("tabPaneCustom");
     const tabPaneBuiltin = document.getElementById("tabPaneBuiltin");
+    const recTipsModal = document.getElementById("recTipsModal");
+    const btnCloseRecTips = document.getElementById("btnCloseRecTips");
+    const btnConfirmRecTips = document.getElementById("btnConfirmRecTips");
+    const chkRecTipsMute = document.getElementById("chkRecTipsMute");
+    const advShowRecTips = document.getElementById("advShowRecTips");
+    const btnOpenRecTipsFromAdv = document.getElementById("btnOpenRecTipsFromAdv");
+
+    const REC_TIPS_STORAGE_KEY = "showRecTipsOnTabClickV1";
+    let recTipsAutoShow = true;
+    try {
+      const saved = localStorage.getItem(REC_TIPS_STORAGE_KEY);
+      if (saved === "0" || saved === "false") recTipsAutoShow = false;
+    } catch (_) {}
+
+    function syncRecTipsPrefUI() {
+      if (chkRecTipsMute) chkRecTipsMute.checked = !recTipsAutoShow;
+      if (advShowRecTips) advShowRecTips.checked = recTipsAutoShow;
+    }
+
+    function setRecTipsAutoShow(enabled) {
+      recTipsAutoShow = Boolean(enabled);
+      try {
+        localStorage.setItem(REC_TIPS_STORAGE_KEY, recTipsAutoShow ? "1" : "0");
+      } catch (_) {}
+      syncRecTipsPrefUI();
+    }
+
+    function openRecTipsModal() {
+      syncRecTipsPrefUI();
+      if (recTipsModal) recTipsModal.classList.add("open");
+    }
+
+    function closeRecTipsModal() {
+      if (recTipsModal) recTipsModal.classList.remove("open");
+    }
+
+    syncRecTipsPrefUI();
+    if (chkRecTipsMute) {
+      chkRecTipsMute.onchange = () => setRecTipsAutoShow(!chkRecTipsMute.checked);
+    }
+    if (advShowRecTips) {
+      advShowRecTips.onchange = () => setRecTipsAutoShow(advShowRecTips.checked);
+    }
+    if (btnCloseRecTips) btnCloseRecTips.onclick = closeRecTipsModal;
+    if (btnConfirmRecTips) btnConfirmRecTips.onclick = closeRecTipsModal;
+    if (btnOpenRecTipsFromAdv) {
+      btnOpenRecTipsFromAdv.onclick = () => {
+        if (typeof closeAdvancedModal === "function") closeAdvancedModal();
+        openRecTipsModal();
+      };
+    }
+    if (recTipsModal) {
+      recTipsModal.addEventListener("click", (e) => {
+        if (e.target === recTipsModal) closeRecTipsModal();
+      });
+      window.addEventListener("keydown", (e) => {
+        if (e.key === "Escape" && recTipsModal.classList.contains("open")) {
+          closeRecTipsModal();
+        }
+      });
+    }
     const btnCgNew = document.getElementById("btnCgNew");
     const btnCgFinetune = document.getElementById("btnCgFinetune");
     const cgForm = document.getElementById("cgForm");
@@ -3765,11 +4234,28 @@
     const cgSemActionSelect = document.getElementById("cgSemActionSelect");
     const cgThresholdRange = document.getElementById("cgThresholdRange");
     const cgThresholdVal = document.getElementById("cgThresholdVal");
+    const cgMirrorCheck = document.getElementById("cgMirrorCheck");
     const btnCgSaveAndRec = document.getElementById("btnCgSaveAndRec");
     const btnCgSaveOnly = document.getElementById("btnCgSaveOnly");
     const cgList = document.getElementById("cgList");
 
     let cgEditingId = null;
+
+    function updateCgRecBtnLabel() {
+      const isStatic = cgKindSelect.value === "static";
+      if (cgEditingId) {
+        btnCgSaveAndRec.textContent = isStatic ? "保存并补录视角 (4s)" : "保存并补录 2 条";
+      } else {
+        btnCgSaveAndRec.textContent = isStatic ? "保存并 6 秒多角度录制" : "保存并快速连录 3 条";
+      }
+    }
+
+    cgKindSelect.onchange = () => {
+      if (!cgEditingId) {
+        cgMirrorCheck.checked = cgKindSelect.value === "static";
+      }
+      updateCgRecBtnLabel();
+    };
 
     function switchDrawerTab(which) {
       const isCustom = which === "custom";
@@ -3778,8 +4264,14 @@
       tabPaneCustom.classList.toggle("active", isCustom);
       tabPaneBuiltin.classList.toggle("active", !isCustom);
     }
-    tabBtnCustom.onclick = () => switchDrawerTab("custom");
-    tabBtnBuiltin.onclick = () => switchDrawerTab("builtin");
+    tabBtnCustom.onclick = () => {
+      switchDrawerTab("custom");
+      if (recTipsAutoShow) openRecTipsModal();
+    };
+    tabBtnBuiltin.onclick = () => {
+      switchDrawerTab("builtin");
+      if (recTipsAutoShow) openRecTipsModal();
+    };
 
     cgPcActionSelect.onchange = () => {
       cgHotkeyWrap.style.display = cgPcActionSelect.value === "hotkey" ? "block" : "none";
@@ -3815,6 +4307,7 @@
       cgKindSelect.value = entry ? entry.kind : "static";
       cgThresholdRange.value = entry ? String(entry.threshold) : "0.78";
       cgThresholdVal.textContent = Number(cgThresholdRange.value).toFixed(2);
+      cgMirrorCheck.checked = entry ? Boolean(entry.mirror_hands) : true;
 
       const pc = entry && entry.pc_action ? entry.pc_action : null;
       cgPcActionSelect.value = pc ? pc.action : "";
@@ -3831,7 +4324,7 @@
         if (matched) semId = matched.id;
       }
       cgSemActionSelect.value = semId;
-      btnCgSaveAndRec.textContent = entry ? "保存并补录 3 条" : "保存并引导连录 4 条";
+      updateCgRecBtnLabel();
       cgForm.classList.add("open");
       cgNameInput.focus();
     }
@@ -3879,7 +4372,14 @@
         }
       }
 
-      return { name, kind, threshold, pc_action, semantic_action };
+      return {
+        name,
+        kind,
+        threshold,
+        mirror_hands: Boolean(cgMirrorCheck.checked),
+        pc_action,
+        semantic_action,
+      };
     }
 
     async function saveCgForm() {
@@ -3894,6 +4394,7 @@
             name: payload.name,
             kind: payload.kind,
             threshold: payload.threshold,
+            mirror_hands: payload.mirror_hands,
             pc_action: payload.pc_action,
             clear_pc_action: payload.pc_action === null,
             semantic_action: payload.semantic_action,
@@ -3918,27 +4419,125 @@
       return data.gesture;
     }
 
-    async function recordCustomGestureClips(gestureId, gestureName, targetTakes = 4) {
+    async function recordCustomGestureClips(gestureId, gestureName, kind = "static", isSupplement = false) {
       if (isRecordBusy) return;
       if (!running) {
-        logMsg("请先点击左下角「开启摄像头实时识别」，再开始引导录制！");
+        logMsg("请先点击左下角「开启摄像头实时识别」，再开始多角度录制！");
         return;
       }
       isRecordBusy = true;
-      btnRecord.disabled = true;
+      setRecordBtnsDisabled(true);
       btnCgSaveAndRec.disabled = true;
       let recTickTimer = null;
-      let savedCount = 0;
 
       try {
-        for (let take = 1; take <= targetTakes; take++) {
-          if (!running) break;
+        if (kind === "static") {
+          // Face-ID-style single 3.5s continuous multi-angle capture -> auto-sliced into 4 (or 2) viewpoints
           clearRecordVisuals();
           videoStage.classList.add("rec-prep");
-          for (const n of ["3", "2", "1"]) {
+          for (const n of ["2", "1"]) {
+            if (!running) return;
+            showRecordHud(n, `【${gestureName}】保持姿势，录制时轻轻左右转手腕（如需背面可顺手翻转）`);
+            logMsg(`准备多角度录制【${gestureName}】：倒计时 ${n}...`);
+            await sleep(550);
+          }
+          if (!running) return;
+
+          videoStage.classList.remove("rec-prep");
+          videoStage.classList.add("rec-live");
+          recHud.classList.remove("show");
+          recPill.classList.add("show");
+          recBarWrap.classList.add("show");
+
+          const durationMs = isSupplement ? 4000 : 6000;
+          const numSlices = isSupplement ? 2 : 4;
+          const recStart = performance.now();
+          recordedFrames = [];
+          recording = true;
+
+          const stepLabels = isSupplement
+            ? ["① 补充视角", "② 微转保持"]
+            : ["① 正面", "② 向左转", "③ 向右转", "④ 微倾/翻背"];
+          const stageInfo = (ratio) => {
+            if (isSupplement) {
+              return ratio < 0.5
+                ? { idx: 0, text: "🔄 ① 请摆出补充角度（如手背 / 远距）" }
+                : { idx: 1, text: "↔️ ② 慢慢微转手腕保持" };
+            }
+            if (ratio < 0.25) return { idx: 0, text: "✋ ① 正面保持姿势" };
+            if (ratio < 0.50) return { idx: 1, text: "⬅️ ② 慢慢向左转动手腕" };
+            if (ratio < 0.75) return { idx: 2, text: "➡️ ③ 慢慢向右转动手腕" };
+            return { idx: 3, text: "🔄 ④ 微倾 / 如需背面顺手翻转" };
+          };
+
+          const updateRecProgress = () => {
+            const elapsed = Math.min(durationMs, performance.now() - recStart);
+            const ratio = elapsed / durationMs;
+            const remain = Math.max(0, (durationMs - elapsed) / 1000);
+            const st = stageInfo(ratio);
+            updateLiveGuideBanner(st.text, stepLabels, st.idx);
+            recPillText.textContent = `REC ${remain.toFixed(1)}s · ${recordedFrames.length}帧`;
+            recBarFill.style.width = `${ratio * 100}%`;
+          };
+          updateRecProgress();
+          recTickTimer = setInterval(updateRecProgress, 50);
+
+          await sleep(durationMs);
+          recording = false;
+          if (recTickTimer) { clearInterval(recTickTimer); recTickTimer = null; }
+          clearRecordVisuals();
+
+          if (!running) return;
+          if (recordedFrames.length < 10) {
+            videoStage.classList.add("rec-prep");
+            showRecordHud("⚠ 帧数不足", `仅捕获 ${recordedFrames.length} 帧，请确保手部在画面中`, "warn");
+            logMsg(`多角度录制失败：仅捕获 ${recordedFrames.length} 帧，请确保手部清晰入镜。`);
+            await sleep(900);
+            return;
+          }
+
+          const res = await fetch(`/api/custom-gestures/${encodeURIComponent(gestureId)}/samples`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ frames: recordedFrames, num_slices: numSlices }),
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            logMsg("保存样本失败: " + (data.detail || `HTTP ${res.status}`));
+          } else {
+            const slices = data.added_slices || 1;
+            videoStage.classList.add("rec-done");
+            showRecordHud(
+              `✓ 已切出 ${slices} 个视角`,
+              `【${gestureName}】累计 ${data.count} 条 · 多视角原型已即时激活`,
+              "done"
+            );
+            logMsg(`【${gestureName}】1 次连续录制自动切出 ${slices} 个视角（共 ${recordedFrames.length} 帧，累计 ${data.count} 条），可直接对着摄像头试测！`);
+            await fetchCustomGestures();
+            await fetchStatus();
+            await sleep(950);
+          }
+          return;
+        }
+
+        // Dynamic gesture: streamlined 3-take (or 2-take supplement) multi-angle capture
+        const cues = isSupplement
+          ? ["补录视角 1：换个侧角度做 1 次", "补录视角 2：离镜头稍远做 1 次"]
+          : [
+              "第 1/3 条 · 正面自然做 1 次",
+              "第 2/3 条 · 略偏左换角度做 1 次",
+              "第 3/3 条 · 略偏右或稍远做 1 次",
+            ];
+        let savedCount = 0;
+        for (let idx = 0; idx < cues.length; idx++) {
+          if (!running) break;
+          const cue = cues[idx];
+          clearRecordVisuals();
+          videoStage.classList.add("rec-prep");
+          for (const n of ["2", "1"]) {
             if (!running) break;
-            showRecordHud(n, `【${gestureName}】第 ${take}/${targetTakes} 条 — 请摆好起始姿势`);
-            logMsg(`引导录制【${gestureName}】第 ${take}/${targetTakes} 条：倒计时 ${n}...`);
+            showRecordHud(n, `【${gestureName}】${cue}`);
+            logMsg(`引导录制【${gestureName}】${cue}：倒计时 ${n}...`);
             await sleep(500);
           }
           if (!running) break;
@@ -3957,7 +4556,8 @@
           const updateRecProgress = () => {
             const elapsed = Math.min(durationMs, performance.now() - recStart);
             const remain = Math.max(0, (durationMs - elapsed) / 1000);
-            recPillText.textContent = `REC (${take}/${targetTakes})  ${remain.toFixed(1)}s · ${recordedFrames.length} 帧`;
+            updateLiveGuideBanner(`🎬 ${cue}`, cues.map((_, i) => `第 ${i + 1} 条`), idx);
+            recPillText.textContent = `REC (${idx + 1}/${cues.length}) ${remain.toFixed(1)}s · ${recordedFrames.length}帧`;
             recBarFill.style.width = `${(elapsed / durationMs) * 100}%`;
           };
           updateRecProgress();
@@ -3966,23 +4566,21 @@
           await sleep(durationMs);
           recording = false;
           if (recTickTimer) { clearInterval(recTickTimer); recTickTimer = null; }
-          recPill.classList.remove("show");
-          recBarWrap.classList.remove("show");
-          videoStage.classList.remove("rec-live");
+          clearRecordVisuals();
 
           if (!running) break;
           if (recordedFrames.length < 6) {
             videoStage.classList.add("rec-prep");
-            showRecordHud("⚠ 帧数不足", `第 ${take} 条仅捕获 ${recordedFrames.length} 帧，将重试`, "warn");
-            logMsg(`第 ${take} 条仅捕获 ${recordedFrames.length} 帧，未保存，请确保手部在画面中。`);
-            await sleep(850);
+            showRecordHud("⚠ 帧数不足", `第 ${idx + 1} 条仅捕获 ${recordedFrames.length} 帧，已跳过`, "warn");
+            logMsg(`第 ${idx + 1} 条仅捕获 ${recordedFrames.length} 帧，未保存，请确保手部在画面中。`);
+            await sleep(800);
             continue;
           }
 
           const res = await fetch(`/api/custom-gestures/${encodeURIComponent(gestureId)}/samples`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ frames: recordedFrames }),
+            body: JSON.stringify({ frames: recordedFrames, num_slices: 1 }),
           });
           const data = await res.json();
           if (!res.ok) {
@@ -3990,22 +4588,22 @@
           } else {
             savedCount++;
             videoStage.classList.add("rec-done");
-            showRecordHud(`✓ 第 ${take}/${targetTakes} 条完成`, `【${gestureName}】累计 ${data.count} 条 · 已秒级激活`, "done");
-            logMsg(`【${gestureName}】已保存第 ${data.count} 条样本（${recordedFrames.length} 帧），原型识别已即时生效！`);
+            showRecordHud(`✓ 第 ${idx + 1}/${cues.length} 条完成`, `【${gestureName}】累计 ${data.count} 条 · 已即时激活`, "done");
+            logMsg(`【${gestureName}】已保存第 ${data.count} 条动态样本（${recordedFrames.length} 帧）。`);
             await fetchCustomGestures();
-            await sleep(750);
+            await sleep(650);
           }
         }
         if (savedCount > 0) {
           await fetchStatus();
-          logMsg(`完成【${gestureName}】录制（新增 ${savedCount} 条）。现在可直接对着摄像头试测，或点击「🎯 高精度融合训练」进一步提升精度！`);
+          logMsg(`完成【${gestureName}】多角度录制（新增 ${savedCount} 条），可立即试测或点击「🎯 高精度融合训练」开启 3D 视角增强训练！`);
         }
       } finally {
         if (recTickTimer) clearInterval(recTickTimer);
         recording = false;
         isRecordBusy = false;
         clearRecordVisuals();
-        btnRecord.disabled = !running;
+        setRecordBtnsDisabled(!running);
         btnCgSaveAndRec.disabled = false;
       }
     }
@@ -4020,7 +4618,7 @@
       const g = await saveCgForm();
       if (!g) return;
       closeCgForm();
-      await recordCustomGestureClips(g.id, g.name, isEdit ? 3 : 4);
+      await recordCustomGestureClips(g.id, g.name, g.kind, isEdit);
     };
 
     function formatPcActionLabel(pc) {
@@ -4061,6 +4659,11 @@
                 : `<span class="cg-badge need">待录制</span>`;
 
         const kindText = g.kind === "dynamic" ? "动态" : "静态";
+        const mirrorBadge = g.mirror_hands ? `<span class="cg-badge kind">🪞 双手镜像</span>` : "";
+        const recBtnText =
+          g.kind === "static"
+            ? (g.clip_count > 0 ? "● 补录视角 (4s)" : "● 6 秒多角度录制")
+            : (g.clip_count > 0 ? "● 补录 2 条" : "● 快速连录 3 条");
         const pcLabel = formatPcActionLabel(g.pc_action);
         const semLabel = formatSemActionLabel(g.semantic_action);
 
@@ -4073,13 +4676,14 @@
           <div class="cg-card-head">
             <div class="cg-card-name">
               <span>${g.name}</span>
-              <span class="cg-badge kind">${kindText} · ${g.clip_count} 条</span>
+              <span class="cg-badge kind">${kindText} · ${g.clip_count} 视角</span>
+              ${mirrorBadge}
               ${modeBadge}
             </div>
           </div>
           <div class="cg-bindings">${bindHtml}</div>
           <div class="cg-card-actions">
-            <button type="button" class="cg-act-rec">● ${g.clip_count > 0 ? "补录 2 条" : "引导连录 4 条"}</button>
+            <button type="button" class="cg-act-rec">${recBtnText}</button>
             <button type="button" class="secondary cg-act-edit">编辑绑定</button>
             <button type="button" class="secondary cg-act-toggle">${g.enabled ? "暂停" : "启用"}</button>
             <button type="button" class="danger cg-act-del">删除</button>
@@ -4087,7 +4691,7 @@
         `;
 
         card.querySelector(".cg-act-rec").onclick = () =>
-          recordCustomGestureClips(g.id, g.name, g.clip_count > 0 ? 2 : 4);
+          recordCustomGestureClips(g.id, g.name, g.kind, g.clip_count > 0);
         card.querySelector(".cg-act-edit").onclick = () => openCgForm(g);
         card.querySelector(".cg-act-toggle").onclick = async () => {
           await fetch(`/api/custom-gestures/${encodeURIComponent(g.id)}`, {

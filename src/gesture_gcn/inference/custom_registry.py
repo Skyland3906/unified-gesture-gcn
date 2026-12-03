@@ -161,6 +161,7 @@ class CustomGestureEntry(BaseModel):
     name: str = Field(..., min_length=1, max_length=32)
     kind: str = Field(default="static", pattern="^(static|dynamic)$")
     enabled: bool = True
+    mirror_hands: bool = True
     threshold: float = Field(default=0.78, ge=0.55, le=0.96)
     semantic_action: SemanticActionBinding | None = None
     pc_action: PcActionBinding | None = None
@@ -227,6 +228,7 @@ class CustomGestureRegistry:
         kind: str = "static",
         threshold: float = 0.78,
         enabled: bool = True,
+        mirror_hands: bool | None = None,
         semantic_action: SemanticActionBinding | None = None,
         pc_action: PcActionBinding | None = None,
         gesture_id: str | None = None,
@@ -244,11 +246,13 @@ class CustomGestureRegistry:
         if gid in self._entries:
             raise ValueError(f"手势 ID '{gid}' 已存在。")
         now = time.time()
+        effective_mirror = (kind == "static") if mirror_hands is None else bool(mirror_hands)
         entry = CustomGestureEntry(
             id=gid,
             name=clean_name,
             kind=kind,
             enabled=enabled,
+            mirror_hands=effective_mirror,
             threshold=threshold,
             semantic_action=semantic_action,
             pc_action=pc_action,
@@ -264,7 +268,7 @@ class CustomGestureRegistry:
         if entry is None:
             raise KeyError(f"自定义手势 '{gesture_id}' 不存在。")
         data = entry.model_dump()
-        for key in ("name", "kind", "enabled", "threshold", "semantic_action", "pc_action"):
+        for key in ("name", "kind", "enabled", "mirror_hands", "threshold", "semantic_action", "pc_action"):
             if key in updates:
                 val = updates[key]
                 if key == "name" and isinstance(val, str):
@@ -290,6 +294,9 @@ class CustomGestureRegistry:
 
     def kind_map(self) -> dict[str, str]:
         return {e.id: e.kind for e in self._entries.values()}
+
+    def mirror_label_names(self) -> set[str]:
+        return {e.id for e in self._entries.values() if e.enabled and e.mirror_hands}
 
     def semantic_action_map(self) -> dict[str, dict[str, Any]]:
         out: dict[str, dict[str, Any]] = {}

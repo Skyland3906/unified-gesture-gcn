@@ -55,15 +55,15 @@ class PredictionResult:
 
 @dataclass(frozen=True)
 class CustomPrototype:
-    """Few-shot embedding + kinematic prototype for an enrolled custom gesture."""
+    """Multi-view few-shot embedding + kinematic prototype for an enrolled custom gesture."""
 
     label: str
     kind: str  # "static" | "dynamic"
     centroid: torch.Tensor  # L2-normalized (D,)
-    sample_embeddings: torch.Tensor  # L2-normalized (K, D)
+    sample_embeddings: torch.Tensor  # L2-normalized (K, D) across recorded/mirrored viewpoints
     threshold: float = 0.78
     mean_motion_energy: float = 0.0
-    finger_profile: tuple[float, ...] | None = None
+    sample_finger_profiles: tuple[tuple[float, ...], ...] = ()
 
 
 def extract_static_finger_profile(raw_seq: torch.Tensor) -> tuple[float, ...] | None:
@@ -191,21 +191,24 @@ class GestureRecognizer:
         kind: str,
         raw_seqs: list[torch.Tensor],
         threshold: float = 0.78,
+        mirror_hands: bool = False,
     ) -> CustomPrototype:
-        """Build a few-shot CustomPrototype from 1+ raw skeleton clips of shape (3, T, N)."""
+        """Build a multi-view few-shot CustomPrototype from 1+ raw skeleton clips of shape (3, T, N)."""
         if not raw_seqs:
             raise ValueError(f"Cannot build prototype for '{label}' without clips.")
-        emb_norm, energies = self.extract_embeddings(raw_seqs)
+        expanded_seqs: list[torch.Tensor] = list(raw_seqs)
+        if mirror_hands:
+            for seq in raw_seqs:
+                m = seq.clone()
+                m[0] = 1.0 - m[0]
+                expanded_seqs.append(m)
+
+        emb_norm, energies = self.extract_embeddings(expanded_seqs)
         centroid = torch.nn.functional.normalize(emb_norm.mean(dim=0, keepdim=True), p=2, dim=-1).squeeze(0)
-        finger_profile: tuple[float, ...] | None = None
+        sample_profiles: tuple[tuple[float, ...], ...] = ()
         if kind == "static":
-            profiles = [p for s in raw_seqs if (p := extract_static_finger_profile(s)) is not None]
-            if profiles:
-                n = len(profiles)
-                dims = len(profiles[0])
-                finger_profile = tuple(
-                    round(sum(p[d] for p in profiles) / n, 4) for d in range(dims)
-                )
+            profiles = [p for s in expanded_seqs if (p := extract_static_finger_profile(s)) is not None]
+            sample_profiles = tuple(profiles)
         mean_energy = sum(energies) / max(len(energies), 1)
         return CustomPrototype(
             label=label,
@@ -214,7 +217,7 @@ class GestureRecognizer:
             sample_embeddings=emb_norm,
             threshold=float(threshold),
             mean_motion_energy=float(mean_energy),
-            finger_profile=finger_profile,
+            sample_finger_profiles=sample_profiles,
         )
 
     def reset_smoothing(self, hand: str | None = None, keep_swipe_guard: bool = False) -> None:
@@ -788,12 +791,21 @@ class GestureRecognizer:
         for proto in self._active_prototypes:
             sim_centroid = float(torch.dot(emb_norm, proto.centroid).item())
             sim_max = float(torch.matmul(proto.sample_embeddings, emb_norm).max().item())
-            emb_sim = 0.55 * sim_centroid + 0.45 * sim_max
+            # Multi-angle & front/back viewpoints form multiple sub-clusters -> weight best viewpoint higher
+            emb_sim = 0.40 * sim_centroid + 0.60 * sim_max
 
-            if proto.kind == "static" and proto.finger_profile is not None and cur_profile is not None:
-                l1 = sum(abs(a - b) for a, b in zip(cur_profile, proto.finger_profile)) / len(cur_profile)
-                geo_sim = math.exp(-2.8 * l1)
-                score = 0.60 * emb_sim + 0.40 * geo_sim
+            if proto.kind == "static" and proto.sample_finger_profiles and cur_profile is not None:
+                best_geo_sim = max(
+                    math.exp(
+                        -2.8
+                        * (
+                            sum(abs(a - b) for a, b in zip(cur_profile, prof))
+                            / len(cur_profile)
+                        )
+                    )
+                    for prof in proto.sample_finger_profiles
+                )
+                score = 0.60 * emb_sim + 0.40 * best_geo_sim
                 if motion_energy >= 0.14:
                     score *= 0.72
             elif proto.kind == "dynamic":

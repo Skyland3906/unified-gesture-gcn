@@ -20,6 +20,7 @@ from gesture_gcn.inference.custom_registry import (
     SemanticActionBinding,
 )
 from gesture_gcn.inference.recognizer import GestureRecognizer
+from gesture_gcn.inference.recorder import _augment_raw_sequence, mirror_raw_sequence
 from gesture_gcn.models.network import UnifiedGestureGCN
 from gesture_gcn.overlay.manager import OverlayStateHub
 from gesture_gcn.web.app import create_app
@@ -247,3 +248,71 @@ def test_prototype_and_incremental_finetune_preserve_builtins(tmp_path: Path) ->
         del_res = client.delete(f"/api/custom-gestures/{gid}")
         assert del_res.status_code == 200
         assert client.get("/api/custom-gestures").json()["gestures"] == []
+
+
+def test_multi_angle_slicing_3d_aug_and_mirror_prototype(tmp_path: Path) -> None:
+    # 1. Verify 3D viewpoint augmentation (Yaw/Pitch/Roll + mirror) preserves shape & finiteness
+    clip_t = torch.tensor(_make_hand_clip(16, thumb_ext=1.8, seed=7), dtype=torch.float32).permute(2, 0, 1)
+    gen = torch.Generator().manual_seed(123)
+    aug = _augment_raw_sequence(clip_t, gen, allow_mirror=True)
+    assert aug.shape == clip_t.shape
+    assert torch.isfinite(aug).all()
+    mirrored = mirror_raw_sequence(clip_t)
+    assert torch.allclose(mirrored[0], 1.0 - clip_t[0])
+
+    # 2. Verify 3.5s continuous capture auto-slices into 4 viewpoints and recognizes mirrored hand
+    spec = get_skeleton_spec("mediapipe_21")
+    data_cfg = DataConfig(skeleton_type="mediapipe_21", seq_len=16, use_bone_fusion=True, use_velocity=True)
+    model_cfg = ModelConfig(num_classes=2, channels=(16, 24, 32, 32), num_groups=2, use_shape_branch=True)
+    preprocessor = SkeletonPreprocessor(spec=spec, use_bone_fusion=True, use_velocity=True)
+    model = UnifiedGestureGCN(cfg=model_cfg, spec=spec, in_channels=preprocessor.out_channels)
+    ckpt_path = tmp_path / "base_ckpt.pt"
+    GestureRecognizer(
+        model=model,
+        preprocessor=preprocessor,
+        labels=["static_fist", "static_open_palm"],
+        device=torch.device("cpu"),
+        optimize_inference=False,
+    ).save_checkpoint(ckpt_path, data_cfg)
+
+    app = create_app(
+        checkpoint_path=ckpt_path,
+        custom_store_path=tmp_path / "custom_gestures.json",
+        custom_registry_path=tmp_path / "custom_gesture_registry.json",
+    )
+    with TestClient(app) as client:
+        res = client.post(
+            "/api/custom-gestures",
+            json={"name": "比心", "kind": "static", "threshold": 0.72, "mirror_hands": True},
+        )
+        assert res.status_code == 200
+        gid = res.json()["gesture"]["id"]
+        assert res.json()["gesture"]["mirror_hands"] is True
+
+        # Simulate a 64-frame (~3.5s) multi-angle continuous recording -> auto-slice into 4 viewpoints
+        long_capture = _make_hand_clip(
+            64, thumb_ext=1.75, index_ext=1.55, middle_ext=0.62, ring_ext=0.62, pinky_ext=0.62, seed=42
+        )
+        s_res = client.post(
+            f"/api/custom-gestures/{gid}/samples",
+            json={"frames": long_capture, "num_slices": 4},
+        )
+        assert s_res.status_code == 200
+        assert s_res.json()["added_slices"] == 4
+        assert s_res.json()["count"] == 4
+        assert s_res.json()["gesture"]["mode"] == "prototype"
+
+        # Feed horizontally mirrored frames (Left hand) -> should still match custom prototype!
+        mirrored_frames = [
+            [[1.0 - p[0], p[1], p[2]] for p in frame]
+            for frame in long_capture[:16]
+        ]
+        with client.websocket_connect("/ws/predict") as ws:
+            last_pred = None
+            for frame in mirrored_frames:
+                ws.send_json({"hands": {"Left": frame}})
+                last_pred = ws.receive_json()
+            assert last_pred is not None
+            left_res = last_pred["results"]["Left"]
+            assert left_res["label"] == gid
+            assert left_res["confidence"] >= 0.70

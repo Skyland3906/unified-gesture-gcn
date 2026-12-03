@@ -18,35 +18,61 @@ from gesture_gcn.engine.trainer import EpochMetrics, Trainer
 from gesture_gcn.models.network import UnifiedGestureGCN
 
 
-def _augment_raw_sequence(seq: torch.Tensor, gen: torch.Generator) -> torch.Tensor:
-    """Apply direction-preserving 3D rotation, scale, translation, mild time-warp, and jitter."""
-    # Mild Z-axis rotation within [-10, 10] degrees (keeps left/right/up/down cleanly separated)
-    angle = (torch.rand((), generator=gen).item() * 2.0 - 1.0) * math.radians(10.0)
-    cos_a, sin_a = math.cos(angle), math.sin(angle)
-    rot = torch.tensor(
-        [[cos_a, -sin_a, 0.0], [sin_a, cos_a, 0.0], [0.0, 0.0, 1.0]],
-        dtype=torch.float32,
-    )
-    rotated = torch.einsum("ij,jtn->itn", rot, seq)
+def mirror_raw_sequence(seq: torch.Tensor) -> torch.Tensor:
+    """Horizontally mirror a (3, T, N) normalized MediaPipe hand sequence (Left <-> Right)."""
+    mirrored = seq.clone()
+    mirrored[0] = 1.0 - mirrored[0]
+    return mirrored
+
+
+def _augment_raw_sequence(
+    seq: torch.Tensor,
+    gen: torch.Generator,
+    *,
+    allow_mirror: bool = False,
+) -> torch.Tensor:
+    """Apply direction-preserving 3D viewpoint rotation (Yaw/Pitch/Roll), optional mirror,
+    scale, translation, mild time-warp, and jitter."""
+    src = mirror_raw_sequence(seq) if (allow_mirror and torch.rand((), generator=gen).item() < 0.5) else seq
+
+    # 3D viewpoint rotation around the hand's local centroid:
+    # - Yaw (Y-axis, ±22°): simulates viewing the hand from slightly left/right camera angles
+    # - Pitch (X-axis, ±16°): simulates higher/lower hand elevation or camera tilt
+    # - Roll (Z-axis, ±10°): mild in-plane wrist tilt while keeping swipe directions separated
+    yaw = (torch.rand((), generator=gen).item() * 2.0 - 1.0) * math.radians(22.0)
+    pitch = (torch.rand((), generator=gen).item() * 2.0 - 1.0) * math.radians(16.0)
+    roll = (torch.rand((), generator=gen).item() * 2.0 - 1.0) * math.radians(10.0)
+
+    cy, sy = math.cos(yaw), math.sin(yaw)
+    cp, sp = math.cos(pitch), math.sin(pitch)
+    cr, sr = math.cos(roll), math.sin(roll)
+
+    rot_y = torch.tensor([[cy, 0.0, sy], [0.0, 1.0, 0.0], [-sy, 0.0, cy]], dtype=torch.float32)
+    rot_x = torch.tensor([[1.0, 0.0, 0.0], [0.0, cp, -sp], [0.0, sp, cp]], dtype=torch.float32)
+    rot_z = torch.tensor([[cr, -sr, 0.0], [sr, cr, 0.0], [0.0, 0.0, 1.0]], dtype=torch.float32)
+    rot = rot_z @ rot_y @ rot_x
+
+    center = src.mean(dim=(1, 2), keepdim=True)
+    rotated = torch.einsum("ij,jtn->itn", rot, src - center) + center
 
     # Mild temporal trim/speed warp (85%~100% of clip resampled back to T)
-    t_len = int(seq.shape[1])
+    t_len = int(src.shape[1])
     if t_len >= 12 and torch.rand((), generator=gen).item() < 0.5:
-        keep = max(8, int(round(t_len * (0.85 + 0.15 * torch.rand((), generator=gen).item()))))
+        keep = max(8, round(t_len * (0.85 + 0.15 * torch.rand((), generator=gen).item())))
         max_start = max(0, t_len - keep)
         start = int(torch.randint(0, max_start + 1, (), generator=gen).item()) if max_start > 0 else 0
         cropped = rotated[:, start : start + keep, :]
         rotated = torch.nn.functional.interpolate(
             cropped.unsqueeze(0),
-            size=(t_len, seq.shape[2]),
+            size=(t_len, src.shape[2]),
             mode="bilinear",
             align_corners=False,
         ).squeeze(0)
 
-    scale = 0.88 + 0.24 * torch.rand((), generator=gen).item()
+    scale = 0.86 + 0.28 * torch.rand((), generator=gen).item()
     shift = (torch.rand((3, 1, 1), generator=gen) * 2.0 - 1.0) * 0.06
-    jitter = torch.randn(seq.shape, generator=gen) * 0.004
-    return rotated * scale + shift + jitter
+    jitter = torch.randn(src.shape, generator=gen) * 0.004
+    return (rotated - center) * scale + center + shift + jitter
 
 
 class _RecordedClipDataset(Dataset[tuple[torch.Tensor, torch.Tensor, int]]):
@@ -56,10 +82,12 @@ class _RecordedClipDataset(Dataset[tuple[torch.Tensor, torch.Tensor, int]]):
         preprocessor: SkeletonPreprocessor,
         augment_factor: int = 8,
         seed: int = 42,
+        mirror_labels: set[int] | None = None,
     ) -> None:
         self.preprocessor = preprocessor
         self.items: list[tuple[torch.Tensor, int]] = []
         gen = torch.Generator().manual_seed(seed)
+        mirror_set = mirror_labels or set()
 
         # Class-balanced augmentation so newly recorded 2~3 clip classes aren't drowned out
         by_label: dict[int, list[torch.Tensor]] = {}
@@ -69,12 +97,18 @@ class _RecordedClipDataset(Dataset[tuple[torch.Tensor, torch.Tensor, int]]):
         target_per_class = min(48, max(24, max_clips * (augment_factor + 1)))
 
         for label, seqs in by_label.items():
+            allow_mirror = label in mirror_set
             for seq in seqs:
                 self.items.append((seq, label))
-            needed = max(0, target_per_class - len(seqs))
+                if allow_mirror:
+                    self.items.append((mirror_raw_sequence(seq), label))
+            added_base = len(seqs) * (2 if allow_mirror else 1)
+            needed = max(0, target_per_class - added_base)
             for i in range(needed):
                 base_seq = seqs[i % len(seqs)]
-                self.items.append((_augment_raw_sequence(base_seq, gen), label))
+                self.items.append(
+                    (_augment_raw_sequence(base_seq, gen, allow_mirror=allow_mirror), label)
+                )
 
     def __len__(self) -> int:
         return len(self.items)
@@ -133,6 +167,56 @@ class CustomGestureStore:
         self._save()
         return len(self._clips_by_label[label])
 
+    def add_multi_angle_clips(
+        self,
+        label: str,
+        frames: list[list[list[float]]],
+        num_slices: int = 4,
+    ) -> tuple[int, int]:
+        """Auto-slice a continuous multi-angle capture (e.g. 3.5s slow wrist turn) into distinct viewpoint clips.
+
+        Returns ``(added_slices, total_count_for_label)``.
+        """
+        label = label.strip()
+        if not label:
+            raise ValueError("Label cannot be empty.")
+        n_frames = len(frames)
+        if n_frames < 4:
+            raise ValueError(f"Expected at least 4 frames, got {n_frames}")
+
+        # Fall back to a single clip if capture is too short to slice meaningfully
+        effective_slices = max(1, min(int(num_slices), n_frames // 6))
+        if effective_slices <= 1:
+            total = self.add_clip(label, frames)
+            return 1, total
+
+        # Slightly overlapping 32% windows so each slice has rich temporal context & distinct angle
+        win = max(6, round(n_frames * max(0.32, 1.0 / effective_slices)))
+        max_start = max(0, n_frames - win)
+        added = 0
+        for i in range(effective_slices):
+            frac = i / max(effective_slices - 1, 1)
+            start = round(frac * max_start)
+            sub_frames = frames[start : start + win]
+            tensor = torch.as_tensor(sub_frames, dtype=torch.float32)
+            if tensor.ndim != 3 or tensor.shape[1:] != (self.num_joints, 3):
+                raise ValueError(
+                    f"Expected frames shape (T, {self.num_joints}, 3), got {tuple(tensor.shape)}"
+                )
+            seq = tensor.permute(2, 0, 1).contiguous()
+            if seq.shape[1] != self.seq_len:
+                seq = torch.nn.functional.interpolate(
+                    seq.unsqueeze(0),
+                    size=(self.seq_len, self.num_joints),
+                    mode="bilinear",
+                    align_corners=False,
+                ).squeeze(0)
+            self._clips_by_label.setdefault(label, []).append(seq.tolist())
+            added += 1
+
+        self._save()
+        return added, len(self._clips_by_label[label])
+
     def counts(self) -> dict[str, int]:
         return {k: len(v) for k, v in self._clips_by_label.items()}
 
@@ -174,6 +258,7 @@ class CustomGestureStore:
         device: torch.device,
         epochs: int = 18,
         on_progress: Callable[[dict[str, Any]], None] | None = None,
+        mirror_label_names: set[str] | None = None,
     ) -> tuple[UnifiedGestureGCN, list[str], float]:
         """Train a fresh UnifiedGestureGCN on all recorded real-hand clips."""
         labels = sorted(k for k, v in self._clips_by_label.items() if len(v) > 0)
@@ -211,7 +296,15 @@ class CustomGestureStore:
             scale_floor=data_cfg.norm_scale_floor,
             use_velocity=data_cfg.use_velocity,
         )
-        dataset = _RecordedClipDataset(clips, preprocessor, augment_factor=8)
+        mirror_indices = {
+            idx for idx, lbl in enumerate(labels) if mirror_label_names and lbl in mirror_label_names
+        }
+        dataset = _RecordedClipDataset(
+            clips,
+            preprocessor,
+            augment_factor=8,
+            mirror_labels=mirror_indices,
+        )
         loader = DataLoader(dataset, batch_size=min(16, len(dataset)), shuffle=True)
 
         cfg_dict = base_model_cfg.model_dump()
@@ -263,6 +356,7 @@ class CustomGestureStore:
         device: torch.device,
         epochs: int = 16,
         on_progress: Callable[[dict[str, Any]], None] | None = None,
+        mirror_label_names: set[str] | None = None,
     ) -> tuple[UnifiedGestureGCN, list[str], float]:
         """Warm-start incremental fine-tuning preserving built-in classes + adding custom classes.
 
@@ -301,7 +395,15 @@ class CustomGestureStore:
             scale_floor=data_cfg.norm_scale_floor,
             use_velocity=data_cfg.use_velocity,
         )
-        dataset = _RecordedClipDataset(clips, preprocessor, augment_factor=8)
+        mirror_indices = {
+            idx for idx, lbl in enumerate(labels) if mirror_label_names and lbl in mirror_label_names
+        }
+        dataset = _RecordedClipDataset(
+            clips,
+            preprocessor,
+            augment_factor=8,
+            mirror_labels=mirror_indices,
+        )
         loader = DataLoader(dataset, batch_size=min(16, len(dataset)), shuffle=True)
 
         cfg_dict = base_model_cfg.model_dump()

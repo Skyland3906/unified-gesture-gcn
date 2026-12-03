@@ -59,6 +59,7 @@ STATIC_DIR = Path(__file__).resolve().parent / "static"
 class RecordSampleRequest(BaseModel):
     label: str = Field(..., min_length=1, max_length=48)
     frames: list[list[list[float]]] = Field(..., min_length=4)
+    num_slices: int = Field(default=1, ge=1, le=6)
 
 
 class TrainRequest(BaseModel):
@@ -71,6 +72,7 @@ class CreateCustomGestureRequest(BaseModel):
     kind: str = Field(default="static", pattern="^(static|dynamic)$")
     threshold: float = Field(default=0.78, ge=0.55, le=0.96)
     enabled: bool = True
+    mirror_hands: bool | None = None
     semantic_action: SemanticActionBinding | None = None
     pc_action: PcActionBinding | None = None
 
@@ -80,6 +82,7 @@ class UpdateCustomGestureRequest(BaseModel):
     kind: str | None = Field(default=None, pattern="^(static|dynamic)$")
     threshold: float | None = Field(default=None, ge=0.55, le=0.96)
     enabled: bool | None = None
+    mirror_hands: bool | None = None
     semantic_action: SemanticActionBinding | None = None
     pc_action: PcActionBinding | None = None
     clear_semantic_action: bool = False
@@ -88,6 +91,7 @@ class UpdateCustomGestureRequest(BaseModel):
 
 class CustomSampleRequest(BaseModel):
     frames: list[list[list[float]]] = Field(..., min_length=4)
+    num_slices: int = Field(default=1, ge=1, le=6)
 
 
 class FinetuneCustomRequest(BaseModel):
@@ -199,6 +203,7 @@ class _AppState:
                         kind=e.kind,
                         raw_seqs=clips,
                         threshold=e.threshold,
+                        mirror_hands=e.mirror_hands,
                     )
                     prototypes.append(proto)
                 except (ValueError, RuntimeError) as exc:
@@ -629,6 +634,7 @@ def create_app(
                 kind=req.kind,
                 threshold=req.threshold,
                 enabled=req.enabled,
+                mirror_hands=req.mirror_hands,
                 semantic_action=req.semantic_action,
                 pc_action=req.pc_action,
             )
@@ -655,6 +661,8 @@ def create_app(
             updates["threshold"] = req.threshold
         if req.enabled is not None:
             updates["enabled"] = req.enabled
+        if req.mirror_hands is not None:
+            updates["mirror_hands"] = req.mirror_hands
         if req.clear_semantic_action:
             updates["semantic_action"] = None
         elif req.semantic_action is not None:
@@ -685,12 +693,21 @@ def create_app(
         if entry is None:
             raise HTTPException(status_code=404, detail=f"自定义手势 '{gesture_id}' 不存在。")
         try:
-            count = state.store.add_clip(gesture_id, req.frames)
+            if req.num_slices > 1:
+                added_slices, count = state.store.add_multi_angle_clips(
+                    gesture_id,
+                    req.frames,
+                    num_slices=req.num_slices,
+                )
+            else:
+                count = state.store.add_clip(gesture_id, req.frames)
+                added_slices = 1
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         await asyncio.to_thread(state.sync_custom_gestures)
         return {
             "gesture_id": gesture_id,
+            "added_slices": added_slices,
             "count": count,
             "gesture": state.serialize_custom_gesture(entry),
             "active_labels": state.recognizer.active_labels,
@@ -776,6 +793,7 @@ def create_app(
                 device=state.train_device,
                 epochs=req.epochs,
                 on_progress=lambda payload: state.set_train_progress(**payload),
+                mirror_label_names=state.registry.mirror_label_names(),
             )
 
             state.set_train_progress(
@@ -845,11 +863,20 @@ def create_app(
     @app.post("/api/samples")
     async def add_sample(req: RecordSampleRequest) -> dict[str, Any]:
         try:
-            count = state.store.add_clip(req.label, req.frames)
+            if req.num_slices > 1:
+                added_slices, count = state.store.add_multi_angle_clips(
+                    req.label,
+                    req.frames,
+                    num_slices=req.num_slices,
+                )
+            else:
+                count = state.store.add_clip(req.label, req.frames)
+                added_slices = 1
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         return {
             "label": req.label,
+            "added_slices": added_slices,
             "count": count,
             "recorded_counts": state.store.counts(),
         }
