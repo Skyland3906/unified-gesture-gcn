@@ -42,6 +42,7 @@ from gesture_gcn.inference.recognizer import GestureRecognizer
 from gesture_gcn.inference.recorder import CustomGestureStore
 from gesture_gcn.models.network import UnifiedGestureGCN
 from gesture_gcn.overlay import OverlayDisplayConfig, OverlayProcessManager, OverlayStateHub
+from gesture_gcn.web.case_store import TeachingCaseStore, build_ai_prompt_template
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
@@ -62,6 +63,19 @@ class TriggerActionRequest(BaseModel):
     source_gesture: str = Field(default="api_trigger", max_length=64)
 
 
+class UploadCaseRequest(BaseModel):
+    filename: str = Field(default="custom_case.html", max_length=128)
+    html: str = Field(..., min_length=16)
+    title: str | None = Field(default=None, max_length=64)
+    emoji: str | None = Field(default=None, max_length=8)
+    grade: str | None = Field(default=None, max_length=32)
+    subject: str | None = Field(default=None, max_length=40)
+    author: str | None = Field(default=None, max_length=32)
+    summary: str | None = Field(default=None, max_length=240)
+    engine: str | None = Field(default=None, max_length=24)
+    tags: list[str] | str | None = None
+
+
 class _AppState:
     def __init__(
         self,
@@ -69,6 +83,7 @@ class _AppState:
         checkpoint_path: Path,
         custom_store_path: Path,
         project_root: Path,
+        cases_dir: Path | None = None,
     ) -> None:
         self.cfg = cfg
         self.train_device = resolve_device(cfg.device)
@@ -110,6 +125,7 @@ class _AppState:
         )
         self.overlay_broadcaster = EventBroadcaster()
         self.overlay_manager = OverlayProcessManager(project_root)
+        self.case_store = TeachingCaseStore(cases_dir or (project_root / "data" / "cases"))
 
     def set_train_progress(self, **updates: Any) -> None:
         with self.train_lock:
@@ -154,6 +170,7 @@ def create_app(
     config_path: Path | None = None,
     checkpoint_path: Path | None = None,
     custom_store_path: Path | None = None,
+    cases_dir: Path | None = None,
 ) -> FastAPI:
     project_root = Path(__file__).resolve().parents[3]
     cfg = (
@@ -169,6 +186,7 @@ def create_app(
         checkpoint_path=ckpt,
         custom_store_path=store,
         project_root=project_root,
+        cases_dir=cases_dir,
     )
     app = FastAPI(title="Unified Gesture GCN Live Studio", version="0.1.0")
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
@@ -186,6 +204,70 @@ def create_app(
             STATIC_DIR / "science_lab.html",
             headers={"Cache-Control": "no-store"},
         )
+
+    @app.get("/cases")
+    @app.get("/hub")
+    async def cases_hub() -> FileResponse:
+        return FileResponse(
+            STATIC_DIR / "cases_hub.html",
+            headers={"Cache-Control": "no-store"},
+        )
+
+    @app.get("/cases/{case_id}")
+    async def serve_uploaded_case(case_id: str) -> FileResponse:
+        html_path = state.case_store.get_uploaded_html_path(case_id)
+        if html_path is None:
+            raise HTTPException(status_code=404, detail="教学案例不存在")
+        return FileResponse(
+            html_path,
+            media_type="text/html; charset=utf-8",
+            headers={"Cache-Control": "no-store"},
+        )
+
+    @app.get("/api/cases")
+    async def list_cases(q: str = "", engine: str = "", source: str = "") -> dict[str, Any]:
+        cases = state.case_store.list_cases(query=q, engine=engine, source=source)
+        return {
+            "total": len(cases),
+            "cases": cases,
+        }
+
+    @app.get("/api/cases/prompt-template")
+    async def get_case_prompt_template(topic: str = "", grade: str = "小学科学") -> dict[str, Any]:
+        return {
+            "topic": topic or "小学四年级《简单电路与串并联》",
+            "grade": grade or "小学科学",
+            "prompt": build_ai_prompt_template(topic=topic, grade=grade),
+        }
+
+    @app.post("/api/cases/upload")
+    async def upload_case(req: UploadCaseRequest) -> dict[str, Any]:
+        overrides = {
+            k: v
+            for k, v in req.model_dump(exclude={"filename", "html"}).items()
+            if v is not None and v != ""
+        }
+        try:
+            record = state.case_store.save_uploaded_case(
+                html=req.html,
+                filename=req.filename,
+                overrides=overrides,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {
+            "uploaded": True,
+            "case": record,
+        }
+
+    @app.delete("/api/cases/{case_id}")
+    async def delete_case(case_id: str) -> dict[str, Any]:
+        if case_id.startswith("builtin-"):
+            raise HTTPException(status_code=400, detail="官方标杆案例不可删除")
+        removed = state.case_store.delete_case(case_id)
+        if not removed:
+            raise HTTPException(status_code=404, detail="未找到可删除的上传案例")
+        return {"deleted": True, "id": case_id}
 
     @app.get("/api/actions")
     async def list_actions() -> dict[str, Any]:

@@ -3,11 +3,11 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>小学科学手势互动实验室 · Unified Gesture GCN</title>
+  <title>小学科学手势互动实验室 · 3D 精修版</title>
   <style>
     :root {
-      --bg: #070d1c;
-      --bg-panel: rgba(13, 22, 43, 0.82);
+      --bg: #050914;
+      --bg-panel: rgba(11, 19, 38, 0.84);
       --border: rgba(148, 163, 184, 0.22);
       --text: #f1f5f9;
       --muted: #94a3b8;
@@ -34,6 +34,31 @@
       grid-template-rows: 62px 1fr 84px;
       width: 100vw;
       height: 100vh;
+      transition: grid-template-rows 0.25s ease;
+    }
+    body.projection-mode .app {
+      grid-template-rows: 0px 1fr 0px;
+    }
+    body.projection-mode .topbar,
+    body.projection-mode .dock {
+      opacity: 0;
+      pointer-events: none;
+      overflow: hidden;
+      border: none;
+      padding: 0;
+    }
+    body.projection-mode .hud-chip {
+      font-size: 16px;
+      padding: 12px 18px;
+    }
+    body.projection-mode .hud-chip strong {
+      font-size: 19px;
+    }
+    body.projection-mode .info-card {
+      width: 360px;
+    }
+    body.projection-mode .info-card p {
+      font-size: 15px;
     }
 
     /* ---------- Top Bar ---------- */
@@ -41,36 +66,37 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 0 20px;
-      background: rgba(10, 17, 34, 0.92);
+      padding: 0 18px;
+      background: rgba(8, 14, 30, 0.94);
       border-bottom: 1px solid var(--border);
-      backdrop-filter: blur(12px);
-      z-index: 20;
-      gap: 12px;
+      backdrop-filter: blur(14px);
+      z-index: 25;
+      gap: 10px;
+      transition: opacity 0.22s ease;
     }
     .brand {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 9px;
       font-weight: 700;
-      font-size: 16px;
+      font-size: 15.5px;
       letter-spacing: 0.3px;
       white-space: nowrap;
     }
     .brand-badge {
       font-size: 11px;
-      font-weight: 600;
+      font-weight: 700;
       padding: 2px 8px;
       border-radius: 999px;
-      background: rgba(56, 189, 248, 0.16);
-      color: var(--accent);
-      border: 1px solid rgba(56, 189, 248, 0.35);
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.22), rgba(167, 139, 250, 0.22));
+      color: #7dd3fc;
+      border: 1px solid rgba(56, 189, 248, 0.4);
     }
 
     .scene-tabs {
       display: flex;
-      gap: 8px;
-      background: rgba(15, 23, 42, 0.8);
+      gap: 6px;
+      background: rgba(15, 23, 42, 0.85);
       padding: 4px;
       border-radius: 12px;
       border: 1px solid var(--border);
@@ -79,15 +105,16 @@
       border: none;
       background: transparent;
       color: var(--muted);
-      padding: 7px 16px;
+      padding: 7px 15px;
       border-radius: 9px;
-      font-size: 14px;
+      font-size: 13.5px;
       font-weight: 600;
       cursor: pointer;
       transition: all 0.2s ease;
       display: flex;
       align-items: center;
       gap: 6px;
+      white-space: nowrap;
     }
     .scene-tab:hover { color: var(--text); background: rgba(255, 255, 255, 0.06); }
     .scene-tab.active {
@@ -99,23 +126,48 @@
     .status-group {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 8px;
     }
+    .tool-btn {
+      border: 1px solid var(--border);
+      background: rgba(30, 41, 59, 0.72);
+      color: var(--text);
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 11px;
+      border-radius: 9px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: all 0.18s;
+      white-space: nowrap;
+    }
+    .tool-btn:hover {
+      background: rgba(56, 189, 248, 0.16);
+      border-color: rgba(56, 189, 248, 0.45);
+    }
+    .tool-btn.active {
+      background: rgba(52, 211, 153, 0.2);
+      border-color: rgba(52, 211, 153, 0.55);
+      color: #6ee7b7;
+    }
+
     .conn-pill {
       display: flex;
       align-items: center;
-      gap: 8px;
-      padding: 6px 12px;
+      gap: 7px;
+      padding: 6px 11px;
       border-radius: 999px;
-      font-size: 12.5px;
+      font-size: 12px;
       font-weight: 600;
       background: rgba(30, 41, 59, 0.85);
       border: 1px solid var(--border);
       white-space: nowrap;
     }
     .conn-dot {
-      width: 9px;
-      height: 9px;
+      width: 8px;
+      height: 8px;
       border-radius: 50%;
       background: var(--warm);
       box-shadow: 0 0 8px var(--warm);
@@ -133,9 +185,9 @@
     .studio-link:visited {
       text-decoration: none;
       color: var(--text);
-      font-size: 12.5px;
+      font-size: 12px;
       font-weight: 600;
-      padding: 6px 12px;
+      padding: 6px 11px;
       border-radius: 9px;
       border: 1px solid var(--border);
       background: rgba(255, 255, 255, 0.06);
@@ -153,20 +205,59 @@
       width: 100%;
       height: 100%;
       overflow: hidden;
+      background: #040712;
     }
-    #sceneCanvas {
+    .stage-layer {
+      position: absolute;
+      inset: 0;
       width: 100%;
       height: 100%;
-      display: block;
+    }
+    #solar3dContainer {
+      z-index: 1;
       cursor: grab;
     }
-    #sceneCanvas:active { cursor: grabbing; }
+    #solar3dContainer:active { cursor: grabbing; }
+    #solarHudCanvas {
+      z-index: 2;
+      pointer-events: none;
+    }
+    #waterCanvas {
+      z-index: 3;
+      cursor: default;
+    }
+    .hidden-layer {
+      display: none !important;
+    }
+
+    /* Exit Projection Floating Pill */
+    .exit-proj-btn {
+      position: absolute;
+      bottom: 18px;
+      right: 18px;
+      z-index: 30;
+      display: none;
+      padding: 8px 14px;
+      border-radius: 999px;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      color: #e2e8f0;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      backdrop-filter: blur(10px);
+    }
+    body.projection-mode .exit-proj-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
 
     /* Top-left HUD badge */
     .hud-left {
       position: absolute;
-      top: 16px;
-      left: 18px;
+      top: 14px;
+      left: 16px;
       display: flex;
       flex-direction: column;
       gap: 8px;
@@ -182,14 +273,15 @@
       border-radius: 12px;
       background: var(--bg-panel);
       border: 1px solid var(--border);
-      backdrop-filter: blur(10px);
+      backdrop-filter: blur(12px);
       font-size: 13px;
       width: fit-content;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.32);
     }
     .hud-chip strong { color: var(--accent); font-size: 15px; }
     .hud-sub { color: var(--muted); font-size: 12px; }
 
-    /* Preset quick pills (clickable + synced with navigate) */
+    /* Preset quick pills */
     .preset-strip {
       pointer-events: auto;
       display: flex;
@@ -212,18 +304,69 @@
     .preset-btn:hover { color: var(--text); border-color: rgba(56, 189, 248, 0.5); }
     .preset-btn.active {
       color: #0b1120;
-      background: #38bdf8;
+      background: linear-gradient(135deg, #38bdf8, #60a5fa);
       border-color: #38bdf8;
-      box-shadow: 0 2px 10px rgba(56, 189, 248, 0.35);
+      box-shadow: 0 2px 12px rgba(56, 189, 248, 0.4);
     }
 
-    /* Right Science Knowledge Card (toggled by toggle_info / Peace gesture) */
+    /* Classroom Challenge Banner (stacked cleanly inside hud-left, never overlaps!) */
+    .challenge-bar {
+      pointer-events: auto;
+      display: none;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 14px;
+      border-radius: 13px;
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid rgba(167, 139, 250, 0.55);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
+      backdrop-filter: blur(12px);
+      max-width: min(460px, calc(100vw - 400px));
+    }
+    .challenge-bar.visible { display: flex; }
+    .challenge-bar.completed {
+      border-color: rgba(52, 211, 153, 0.8);
+      background: rgba(6, 78, 59, 0.9);
+    }
+    .challenge-badge {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(167, 139, 250, 0.22);
+      color: #ddd6fe;
+      white-space: nowrap;
+    }
+    .challenge-bar.completed .challenge-badge {
+      background: rgba(52, 211, 153, 0.25);
+      color: #a7f3d0;
+    }
+    .challenge-text {
+      font-size: 13px;
+      line-height: 1.4;
+      color: #f1f5f9;
+      font-weight: 500;
+    }
+    .challenge-next {
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: rgba(255, 255, 255, 0.08);
+      color: #f8fafc;
+      font-size: 11.5px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 8px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .challenge-next:hover { background: rgba(255, 255, 255, 0.16); }
+
+    /* Right Science Knowledge Card */
     .info-card {
       position: absolute;
-      top: 16px;
-      right: 18px;
-      width: 318px;
-      max-height: calc(100% - 32px);
+      top: 14px;
+      right: 16px;
+      width: 316px;
+      max-height: calc(100% - 28px);
       overflow-y: auto;
       background: var(--bg-panel);
       border: 1px solid rgba(56, 189, 248, 0.32);
@@ -235,7 +378,7 @@
       z-index: 12;
     }
     .info-card.hidden {
-      transform: translateX(350px);
+      transform: translateX(360px);
       opacity: 0;
       pointer-events: none;
     }
@@ -276,7 +419,7 @@
       padding: 8px 10px;
     }
     .metric-label { font-size: 11px; color: var(--muted); }
-    .metric-val { font-size: 13.5px; font-weight: 700; color: var(--text); margin-top: 2px; }
+    .metric-val { font-size: 13px; font-weight: 700; color: var(--text); margin-top: 2px; }
     .quiz-box {
       background: rgba(129, 140, 248, 0.12);
       border: 1px solid rgba(129, 140, 248, 0.3);
@@ -291,23 +434,23 @@
     /* Action Toast */
     .action-toast {
       position: absolute;
-      top: 18px;
+      top: 72px;
       left: 50%;
       transform: translateX(-50%) translateY(-16px);
       opacity: 0;
       pointer-events: none;
-      padding: 9px 18px;
+      padding: 8px 16px;
       border-radius: 999px;
-      background: rgba(15, 23, 42, 0.92);
+      background: rgba(15, 23, 42, 0.94);
       border: 1px solid rgba(56, 189, 248, 0.55);
       box-shadow: 0 8px 28px rgba(56, 189, 248, 0.25);
-      font-size: 14px;
+      font-size: 13.5px;
       font-weight: 600;
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 9px;
       transition: all 0.24s cubic-bezier(0.22, 1, 0.36, 1);
-      z-index: 15;
+      z-index: 16;
       white-space: nowrap;
     }
     .action-toast.show {
@@ -315,7 +458,7 @@
       transform: translateX(-50%) translateY(0);
     }
     .toast-pill {
-      font-size: 11.5px;
+      font-size: 11px;
       padding: 2px 8px;
       border-radius: 999px;
       background: rgba(56, 189, 248, 0.2);
@@ -327,25 +470,26 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: 10px;
+      gap: 9px;
       padding: 10px 16px;
-      background: rgba(10, 17, 34, 0.94);
+      background: rgba(8, 14, 30, 0.95);
       border-top: 1px solid var(--border);
       overflow-x: auto;
-      z-index: 20;
+      z-index: 25;
+      transition: opacity 0.22s ease;
     }
     .gesture-key {
       display: flex;
       align-items: center;
       gap: 9px;
-      padding: 8px 13px;
+      padding: 8px 12px;
       border-radius: 12px;
       background: rgba(30, 41, 59, 0.65);
       border: 1px solid var(--border);
       color: var(--text);
       cursor: pointer;
       transition: all 0.16s ease;
-      min-width: 142px;
+      min-width: 138px;
       text-align: left;
     }
     .gesture-key:hover {
@@ -355,11 +499,11 @@
     }
     .gesture-key.pulse {
       border-color: #38bdf8;
-      background: rgba(56, 189, 248, 0.22);
+      background: rgba(56, 189, 248, 0.24);
       box-shadow: 0 0 18px rgba(56, 189, 248, 0.45);
       transform: translateY(-2px);
     }
-    .g-icon { font-size: 20px; line-height: 1; }
+    .g-icon { font-size: 19px; line-height: 1; }
     .g-meta { display: flex; flex-direction: column; gap: 2px; }
     .g-title { font-size: 12.5px; font-weight: 700; color: var(--text); }
     .g-hint { font-size: 11px; color: var(--muted); }
@@ -371,12 +515,12 @@
     <header class="topbar">
       <div class="brand">
         <span>🔬 小学科学手势互动实验室</span>
-        <span class="brand-badge">Gesture API v1.0</span>
+        <span class="brand-badge">3D 精修版</span>
       </div>
 
       <div class="scene-tabs" role="tablist">
         <button class="scene-tab active" id="tabSolar" data-scene="solar">
-          <span>🌌</span><span>太阳系与四季昼夜</span>
+          <span>🌌</span><span>3D 太阳系与四季昼夜</span>
         </button>
         <button class="scene-tab" id="tabWater" data-scene="water">
           <span>💧</span><span>水的三态与水分子</span>
@@ -384,17 +528,29 @@
       </div>
 
       <div class="status-group">
+        <button class="tool-btn" id="btnChallenge" title="开启课堂手势互动闯关任务">🎯 课堂闯关</button>
+        <button class="tool-btn active" id="btnSound" title="开关拟真教学音效">🔊 音效</button>
+        <button class="tool-btn" id="btnProjection" title="大屏投影纯净模式 (快捷键 F)">📺 投影</button>
         <div class="conn-pill" id="connPill" title="通过 /ws/actions 语义手势 API 连接识别引擎">
           <span class="conn-dot"></span>
-          <span id="connText">等待手势引擎（支持键盘/点击演示）</span>
+          <span id="connText">等待手势引擎</span>
         </div>
-        <a class="studio-link" href="/" target="_blank" rel="noopener">🎥 打开摄像头识别台</a>
+        <a class="studio-link" href="/cases">🎓 案例平台</a>
+        <a class="studio-link" href="/" target="_blank" rel="noopener">🎥 识别台</a>
       </div>
     </header>
 
-    <!-- Main Interactive Canvas Stage -->
-    <main class="stage-wrap">
-      <canvas id="sceneCanvas"></canvas>
+    <!-- Main Interactive Stage -->
+    <main class="stage-wrap" id="stageWrap">
+      <!-- Scene A: 3D Three.js Solar System + 2D Crisp HUD Overlay -->
+      <div id="solar3dContainer" class="stage-layer"></div>
+      <canvas id="solarHudCanvas" class="stage-layer"></canvas>
+
+      <!-- Scene B: High-Fidelity Water States & H2O Physics Canvas -->
+      <canvas id="waterCanvas" class="stage-layer hidden-layer"></canvas>
+
+      <!-- Exit Projection Mode Pill -->
+      <button class="exit-proj-btn" id="btnExitProjection">📺 退出投影模式 (F)</button>
 
       <!-- Top-left HUD -->
       <div class="hud-left">
@@ -403,6 +559,12 @@
           <span class="hud-sub" id="hudSub">缩放 1.0x · 流速 1.0x · 运行中</span>
         </div>
         <div class="preset-strip" id="presetStrip"></div>
+        <!-- Classroom Challenge Banner (cleanly stacked below presets) -->
+        <div class="challenge-bar" id="challengeBar">
+          <span class="challenge-badge" id="challengeBadge">任务 1/4</span>
+          <span class="challenge-text" id="challengeText"></span>
+          <button class="challenge-next" id="btnNextChallenge">换一题 →</button>
+        </div>
       </div>
 
       <!-- Floating Gesture Action Toast -->
@@ -421,46 +583,178 @@
       </aside>
     </main>
 
-    <!-- Bottom Semantic Gesture Dock (also clickable for mouse/touch demo) -->
+    <!-- Bottom Semantic Gesture Dock -->
     <footer class="dock" id="gestureDock"></footer>
   </div>
 
-  <!-- Decoupled Gesture Interaction Abstraction SDK -->
+  <!-- Local Offline Three.js + Gesture Interaction SDK -->
+  <script src="/static/vendor/three.min.js" onerror="this.onerror=null;this.src='./vendor/three.min.js'"></script>
   <script src="/static/gesture-sdk.js" onerror="this.onerror=null;this.src='./gesture-sdk.js'"></script>
   <script>
     (function () {
       "use strict";
 
       // =========================================================================
-      // 1. Canvas Setup & Global App State
+      // 0. Procedural Web Audio Sound Engine (Zero external audio files)
       // =========================================================================
-      const canvas = document.getElementById("sceneCanvas");
-      const ctx = canvas.getContext("2d");
+      const SoundFX = {
+        enabled: true,
+        ctx: null,
+        ensure() {
+          if (!this.enabled) return null;
+          if (!this.ctx) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (!AC) return null;
+            this.ctx = new AC();
+          }
+          if (this.ctx.state === "suspended") {
+            this.ctx.resume().catch(() => {});
+          }
+          return this.ctx;
+        },
+        tone(freq, dur, type = "sine", vol = 0.08, slideTo = null, delay = 0) {
+          const ac = this.ensure();
+          if (!ac) return;
+          const now = ac.currentTime + delay;
+          const osc = ac.createOscillator();
+          const gain = ac.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, now);
+          if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + dur);
+          gain.gain.setValueAtTime(0.0001, now);
+          gain.gain.exponentialRampToValueAtTime(vol, now + 0.018);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+          osc.connect(gain);
+          gain.connect(ac.destination);
+          osc.start(now);
+          osc.stop(now + dur + 0.02);
+        },
+        playSwitch() {
+          this.tone(520, 0.11, "sine", 0.06, 680);
+          this.tone(780, 0.14, "triangle", 0.035, 920, 0.04);
+        },
+        playZoom(delta) {
+          if (delta > 0) this.tone(320, 0.13, "sine", 0.05, 560);
+          else this.tone(520, 0.13, "sine", 0.05, 290);
+        },
+        playHeat() {
+          this.tone(220, 0.18, "triangle", 0.06, 360);
+          this.tone(440, 0.14, "sine", 0.03, 620, 0.03);
+        },
+        playCool() {
+          this.tone(880, 0.12, "sine", 0.045, 1320);
+          this.tone(1180, 0.16, "triangle", 0.035, 1560, 0.04);
+        },
+        playToggle(paused) {
+          if (paused) this.tone(440, 0.12, "sine", 0.06, 300);
+          else this.tone(340, 0.12, "sine", 0.06, 520);
+        },
+        playSuccess() {
+          [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+            this.tone(f, 0.22, "triangle", 0.07, null, i * 0.075);
+          });
+        },
+      };
+
+      // =========================================================================
+      // 1. Global App State & Shared Celebration Particles
+      // =========================================================================
+      const stageWrap = document.getElementById("stageWrap");
+      const solar3dContainer = document.getElementById("solar3dContainer");
+      const solarHudCanvas = document.getElementById("solarHudCanvas");
+      const solarHudCtx = solarHudCanvas.getContext("2d");
+      const waterCanvas = document.getElementById("waterCanvas");
+      const wCtx = waterCanvas.getContext("2d");
 
       const state = {
         activeScene: "solar", // "solar" | "water"
         showInfo: true,
         paused: false,
+        projectionMode: false,
+        challengeMode: false,
         width: 1280,
         height: 720,
         dpr: Math.min(window.devicePixelRatio || 1, 2),
         time: 0,
+        confetti: [],
+        fxRings: [],
       };
 
-      function resizeCanvas() {
-        const rect = canvas.parentElement.getBoundingClientRect();
-        state.width = Math.max(320, rect.width);
-        state.height = Math.max(240, rect.height);
-        state.dpr = Math.min(window.devicePixelRatio || 1, 2);
-        canvas.width = Math.round(state.width * state.dpr);
-        canvas.height = Math.round(state.height * state.dpr);
-        ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+      function spawnConfetti(cx, cy, count = 42) {
+        const colors = ["#38bdf8", "#34d399", "#fbbf24", "#f472b6", "#a78bfa", "#f8fafc"];
+        for (let i = 0; i < count; i++) {
+          const ang = Math.random() * Math.PI * 2;
+          const spd = 120 + Math.random() * 260;
+          state.confetti.push({
+            x: cx,
+            y: cy,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd - 110,
+            r: 3 + Math.random() * 4,
+            color: colors[i % colors.length],
+            life: 1.0,
+            rot: Math.random() * Math.PI * 2,
+            vrot: (Math.random() - 0.5) * 10,
+          });
+        }
       }
-      window.addEventListener("resize", resizeCanvas);
-      resizeCanvas();
+
+      function spawnFxRing(x, y, color = "#38bdf8") {
+        state.fxRings.push({ x, y, r: 16, maxR: 130, alpha: 0.7, color });
+      }
+
+      function updateAndDrawSharedFx(ctx, dt) {
+        for (let i = state.fxRings.length - 1; i >= 0; i--) {
+          const rg = state.fxRings[i];
+          rg.r += dt * 260;
+          rg.alpha -= dt * 1.45;
+          if (rg.alpha <= 0) {
+            state.fxRings.splice(i, 1);
+            continue;
+          }
+          ctx.save();
+          ctx.strokeStyle = rg.color;
+          ctx.globalAlpha = Math.max(0, rg.alpha);
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(rg.x, rg.y, rg.r, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        for (let i = state.confetti.length - 1; i >= 0; i--) {
+          const c = state.confetti[i];
+          c.vy += 420 * dt;
+          c.x += c.vx * dt;
+          c.y += c.vy * dt;
+          c.rot += c.vrot * dt;
+          c.life -= dt * 0.72;
+          if (c.life <= 0) {
+            state.confetti.splice(i, 1);
+            continue;
+          }
+          ctx.save();
+          ctx.globalAlpha = Math.min(1, c.life * 1.3);
+          ctx.translate(c.x, c.y);
+          ctx.rotate(c.rot);
+          ctx.fillStyle = c.color;
+          ctx.fillRect(-c.r, -c.r * 0.55, c.r * 2, c.r * 1.1);
+          ctx.restore();
+        }
+      }
+
+      function roundRect(c, x, y, w, h, r) {
+        c.beginPath();
+        c.moveTo(x + r, y);
+        c.arcTo(x + w, y, x + w, y + h, r);
+        c.arcTo(x + w, y + h, x, y + h, r);
+        c.arcTo(x, y + h, x, y, r);
+        c.arcTo(x, y, x + w, y, r);
+        c.closePath();
+      }
 
       // =========================================================================
-      // 2. Scene A: 🌌 Solar System & Earth Seasons / Day-Night
+      // 2. Scene A: 🌌 3D Solar System & Earth Seasons / Moon Phase (Three.js)
       // =========================================================================
       const PLANETS = [
         {
@@ -471,13 +765,15 @@
           orbit: 0,
           radius: 0,
           speed: 0,
+          tiltDeg: 0,
+          spinSpeed: 0,
           color: "#fbbf24",
-          desc: "太阳是太阳系的中心恒星，它用强大的引力吸引着八大行星绕自己公转。由近及远依次是：水、金、地、火、木、土、天、海。",
+          desc: "太阳是太阳系的中心恒星，它用强大的引力吸引着八大行星绕自己公转。由近及远依次是：水、金、地、火、木、土、天、海。鼠标拖拽可自由旋转 3D 视角！",
           metrics: [
             ["恒星中心", "太阳（占总质量 99.86%）"],
-            ["行星数量", "8 颗大行星"],
-            ["公转方向", "自西向东（逆时针）"],
-            ["课堂互动", "双手拉开放大 / 左右划选星"],
+            ["行星数量", "8 颗大行星 + 小行星带"],
+            ["公转方向", "自西向东（俯视逆时针）"],
+            ["3D 互动", "双手缩放 / 拖拽旋转视角"],
           ],
           quiz: "思考小问题：为什么离太阳越远的行星，绕太阳转一圈需要的时间越长？",
         },
@@ -486,12 +782,13 @@
           name: "水星",
           emoji: "🪨",
           tag: "类地行星 · 离太阳最近",
-          orbit: 66,
-          radius: 5.5,
-          speed: 1.9,
+          orbit: 14,
+          radius: 1.05,
+          speed: 1.85,
+          tiltDeg: 0.03,
+          spinSpeed: 0.35,
           color: "#a8a29e",
-          accent: "#d6d3d1",
-          desc: "水星是离太阳最近、体积最小的行星。因为几乎没有大气层保温，它白天热到 430℃，夜晚却冷到 -180℃！",
+          desc: "水星是离太阳最近、体积最小的行星。因为几乎没有大气层保温，它白天热到 430℃，夜晚却冷到 -180℃，表面布满大大小小的陨石坑。",
           metrics: [
             ["公转周期", "约 88 地球日"],
             ["表面特点", "布满陨石坑"],
@@ -505,12 +802,13 @@
           name: "金星",
           emoji: "🌕",
           tag: "类地行星 · 夜空最亮",
-          orbit: 98,
-          radius: 9,
-          speed: 1.35,
+          orbit: 20,
+          radius: 1.65,
+          speed: 1.32,
+          tiltDeg: 177.4,
+          spinSpeed: -0.25,
           color: "#eab308",
-          accent: "#fef08a",
-          desc: "金星是夜空中除月亮外最亮的天体（启明星）。它包裹着厚厚的二氧化碳云层，温室效应极强，是太阳系最热的行星。",
+          desc: "金星是夜空中除月亮外最亮的天体（启明星）。它包裹着厚厚的二氧化碳云层，温室效应极强，是太阳系表面最热的行星。",
           metrics: [
             ["公转周期", "约 225 地球日"],
             ["表面温度", "约 465℃（最热）"],
@@ -524,32 +822,34 @@
           name: "地球（四季与昼夜）",
           emoji: "🌍",
           tag: "小学科学 · 地球的运动",
-          orbit: 138,
-          radius: 10.5,
-          speed: 1.0,
+          orbit: 28,
+          radius: 1.95,
+          speed: 0.92,
+          tiltDeg: 23.5,
+          spinSpeed: 1.85,
           color: "#2563eb",
-          accent: "#22c55e",
           hasMoon: true,
-          desc: "地球一边自转一边斜着身子（地轴倾斜 23.5°）绕太阳公转。自转产生昼夜交替，倾斜公转使太阳直射点南北移动，从而产生春夏秋冬四季！",
+          desc: "地球一边自转一边斜着身子（地轴倾斜 23.5° 始终指向北极星）绕太阳公转。自转产生昼夜交替，倾斜公转使太阳直射点在南北回归线间移动，产生四季与正午影长变化！",
           metrics: [
             ["自转周期", "约 24 小时（昼夜）"],
             ["公转周期", "约 365 天（四季）"],
             ["地轴倾角", "23.5° 指向北极星"],
-            ["天然卫星", "1 颗（月球）"],
+            ["天然卫星", "1 颗（月球 · 月相变化）"],
           ],
-          quiz: "放大观察地球：仔细看被太阳照亮的“昼半球”与背光的“夜半球”，以及公转位置对应的四季！",
+          quiz: "观察左下角小窗：看地球公转到夏至和冬至时，操场旗杆影子和月相分别怎么变化！",
         },
         {
           id: "mars",
           name: "火星",
           emoji: "🔴",
           tag: "类地行星 · 红色星球",
-          orbit: 178,
-          radius: 7.5,
-          speed: 0.76,
+          orbit: 36,
+          radius: 1.38,
+          speed: 0.72,
+          tiltDeg: 25.2,
+          spinSpeed: 1.6,
           color: "#ea580c",
-          accent: "#fdba74",
-          desc: "火星表面覆盖着大量氧化铁（铁锈）尘土，所以看起来红彤彤的。我国的“祝融号”火星车曾成功登陆并探测火星。",
+          desc: "火星表面覆盖着大量氧化铁（铁锈）尘土，所以呈现橘红色，两极还有白色干冰极冠。我国的“祝融号”火星车曾成功登陆并探测火星。",
           metrics: [
             ["公转周期", "约 687 地球日"],
             ["自转周期", "24 小时 37 分"],
@@ -563,13 +863,13 @@
           name: "木星",
           emoji: "🟠",
           tag: "气态巨行星 · 体积老大",
-          orbit: 230,
-          radius: 20,
-          speed: 0.45,
+          orbit: 50,
+          radius: 3.85,
+          speed: 0.42,
+          tiltDeg: 3.1,
+          spinSpeed: 2.9,
           color: "#d97706",
-          accent: "#fed7aa",
-          bands: true,
-          desc: "木星是太阳系最大的行星，体积可以装下 1300 多个地球！它是一颗巨大的气态星球，表面有刮了数百年的巨型风暴——大红斑。",
+          desc: "木星是太阳系最大的行星，体积可以装下 1300 多个地球！它是一颗巨大的气态星球，表面有色彩斑斓的云带和刮了数百年的巨型风暴——大红斑。",
           metrics: [
             ["公转周期", "约 11.9 地球年"],
             ["行星类型", "气态巨行星"],
@@ -583,13 +883,14 @@
           name: "土星",
           emoji: "🪐",
           tag: "气态巨行星 · 光环之美",
-          orbit: 292,
-          radius: 17,
-          speed: 0.32,
+          orbit: 66,
+          radius: 3.25,
+          speed: 0.30,
+          tiltDeg: 26.7,
+          spinSpeed: 2.4,
           color: "#eab308",
-          accent: "#fde68a",
           rings: true,
-          desc: "土星拥有太阳系最壮观的美丽光环，光环其实是由无数冰块和岩石碎片组成的。土星平均密度比水还小！",
+          desc: "土星拥有太阳系最壮观的美丽光环，光环由无数冰块和岩石碎屑组成，中间还有著名的卡西尼环缝。土星平均密度甚至比水还小！",
           metrics: [
             ["公转周期", "约 29.5 地球年"],
             ["光环成分", "冰块与岩石碎屑"],
@@ -603,12 +904,14 @@
           name: "天王星",
           emoji: "🩵",
           tag: "冰巨星 · 躺着自转",
-          orbit: 348,
-          radius: 13,
-          speed: 0.22,
+          orbit: 80,
+          radius: 2.35,
+          speed: 0.21,
+          tiltDeg: 97.8,
+          spinSpeed: -1.4,
           color: "#38bdf8",
-          accent: "#bae6fd",
-          desc: "天王星是一颗淡蓝色的冰巨星，大气中含有甲烷气体。它最特别的地方是自转轴几乎横躺着（倾角 98°），像在轨道上“滚”着走。",
+          faintRing: true,
+          desc: "天王星是一颗淡青蓝色的冰巨星，大气中含有甲烷气体。它最特别的地方是自转轴几乎横躺着（倾角 98°），像在轨道上“滚”着走。",
           metrics: [
             ["公转周期", "约 84 地球年"],
             ["自转倾角", "约 98°（躺着转）"],
@@ -622,11 +925,12 @@
           name: "海王星",
           emoji: "🔵",
           tag: "冰巨星 · 太阳系边疆",
-          orbit: 398,
-          radius: 12.5,
-          speed: 0.16,
+          orbit: 92,
+          radius: 2.28,
+          speed: 0.15,
+          tiltDeg: 28.3,
+          spinSpeed: 1.5,
           color: "#3b82f6",
-          accent: "#93c5fd",
           desc: "海王星是太阳系最外侧的大行星，通体呈深邃的蔚蓝色，刮着太阳系最猛烈的超音速风暴，是科学家先靠数学算出来再观测到的行星。",
           metrics: [
             ["公转周期", "约 165 地球年"],
@@ -643,301 +947,930 @@
         zoom: 1.0,
         targetZoom: 1.0,
         speedScale: 1.0,
-        camX: 0,
-        camY: 0,
-        angles: PLANETS.map((_, i) => (i === 3 ? 0.55 : i * 1.15 + 0.4)),
-        moonAngle: 0,
-        stars: Array.from({ length: 180 }, () => ({
-          x: Math.random(),
-          y: Math.random(),
-          r: Math.random() * 1.6 + 0.4,
-          phase: Math.random() * Math.PI * 2,
-        })),
+        // Start Earth near Summer Solstice / Spring transition so tilt & seasons are obvious
+        angles: PLANETS.map((_, i) => (i === 3 ? 2.45 : i * 1.18 + 0.35)),
+        moonAngle: 0.8,
+        // Camera spherical offset (supports mouse orbit drag!)
+        camYaw: 0.18,
+        camPitch: 0.56,
+        targetCamYaw: 0.18,
+        targetCamPitch: 0.56,
+        dragging: false,
+        dragStartX: 0,
+        dragStartY: 0,
+        // Three.js objects
+        ready: false,
+        renderer: null,
+        scene: null,
+        camera: null,
+        lookTarget: null,
+        sunMesh: null,
+        sunCorona: null,
+        asteroidBelt: null,
+        planetNodes: [], // { orbitGroup, tiltGroup, mesh, cloudMesh, orbitLine, sunRaysGroup, moonGroup, moonMesh }
       };
 
-      function getEarthSeason(angle) {
-        // Normalize angle to [0, 2pi)
+      // --- Procedural Equirectangular Planet Texture Generators ---
+      function makePlanetTexture(id) {
+        const c = document.createElement("canvas");
+        c.width = 512;
+        c.height = 256;
+        const g = c.getContext("2d");
+
+        // Simple deterministic pseudo-random helper
+        let seed = id.split("").reduce((a, ch) => a * 31 + ch.charCodeAt(0), 7);
+        const rand = () => {
+          seed = (seed * 1664525 + 1013904223) >>> 0;
+          return seed / 4294967296;
+        };
+
+        if (id === "sun") {
+          const grad = g.createLinearGradient(0, 0, 0, 256);
+          grad.addColorStop(0, "#f59e0b");
+          grad.addColorStop(0.5, "#fde047");
+          grad.addColorStop(1, "#ea580c");
+          g.fillStyle = grad;
+          g.fillRect(0, 0, 512, 256);
+          for (let i = 0; i < 420; i++) {
+            const x = rand() * 512;
+            const y = rand() * 256;
+            const r = 3 + rand() * 16;
+            g.fillStyle = rand() > 0.45 ? "rgba(254, 249, 195, 0.34)" : "rgba(234, 88, 12, 0.28)";
+            g.beginPath();
+            g.arc(x, y, r, 0, Math.PI * 2);
+            g.fill();
+          }
+        } else if (id === "mercury" || id === "moon") {
+          g.fillStyle = id === "moon" ? "#cbd5e1" : "#9ca3af";
+          g.fillRect(0, 0, 512, 256);
+          // Maria / dark patches
+          for (let i = 0; i < 28; i++) {
+            g.fillStyle = `rgba(51, 65, 85, ${(0.12 + rand() * 0.2).toFixed(2)})`;
+            g.beginPath();
+            g.ellipse(rand() * 512, rand() * 256, 14 + rand() * 44, 10 + rand() * 26, rand() * 3, 0, Math.PI * 2);
+            g.fill();
+          }
+          // Craters with sunlit rims
+          for (let i = 0; i < 110; i++) {
+            const x = rand() * 512;
+            const y = 16 + rand() * 224;
+            const r = 2 + rand() * 11;
+            g.fillStyle = "rgba(30, 41, 59, 0.32)";
+            g.beginPath();
+            g.arc(x, y, r, 0, Math.PI * 2);
+            g.fill();
+            g.strokeStyle = "rgba(241, 245, 249, 0.42)";
+            g.lineWidth = 1.2;
+            g.beginPath();
+            g.arc(x - 0.8, y - 0.8, r, 0.2, Math.PI * 1.4);
+            g.stroke();
+          }
+        } else if (id === "venus") {
+          const grad = g.createLinearGradient(0, 0, 0, 256);
+          grad.addColorStop(0, "#ca8a04");
+          grad.addColorStop(0.25, "#eab308");
+          grad.addColorStop(0.5, "#fef08a");
+          grad.addColorStop(0.75, "#d97706");
+          grad.addColorStop(1, "#a16207");
+          g.fillStyle = grad;
+          g.fillRect(0, 0, 512, 256);
+          for (let i = 0; i < 40; i++) {
+            g.fillStyle = `rgba(254, 249, 195, ${(0.08 + rand() * 0.18).toFixed(2)})`;
+            g.beginPath();
+            g.ellipse(rand() * 512, rand() * 256, 40 + rand() * 90, 5 + rand() * 12, (rand() - 0.5) * 0.2, 0, Math.PI * 2);
+            g.fill();
+          }
+        } else if (id === "earth") {
+          // Deep to tropical ocean
+          const oGrad = g.createLinearGradient(0, 0, 0, 256);
+          oGrad.addColorStop(0, "#1d4ed8");
+          oGrad.addColorStop(0.2, "#0369a1");
+          oGrad.addColorStop(0.5, "#0284c7");
+          oGrad.addColorStop(0.8, "#0369a1");
+          oGrad.addColorStop(1, "#1e3a8a");
+          g.fillStyle = oGrad;
+          g.fillRect(0, 0, 512, 256);
+
+          // Stylized continents (Eurasia, Africa, N/S America, Australia)
+          const blobs = [
+            // Eurasia
+            { x: 315, y: 78, rx: 78, ry: 34, c: "#16a34a" },
+            { x: 375, y: 92, rx: 46, ry: 26, c: "#22c55e" },
+            { x: 335, y: 86, rx: 32, ry: 15, c: "#ca8a04" },
+            // Africa
+            { x: 282, y: 138, rx: 34, ry: 42, c: "#22c55e" },
+            { x: 278, y: 122, rx: 28, ry: 16, c: "#eab308" },
+            // North America
+            { x: 112, y: 80, rx: 52, ry: 30, c: "#15803d" },
+            { x: 125, y: 96, rx: 28, ry: 18, c: "#4ade80" },
+            // South America
+            { x: 158, y: 162, rx: 24, ry: 42, c: "#16a34a" },
+            // Australia
+            { x: 422, y: 174, rx: 26, ry: 18, c: "#d97706" },
+            // Greenland
+            { x: 190, y: 42, rx: 20, ry: 12, c: "#e2e8f0" },
+          ];
+          for (const b of blobs) {
+            g.fillStyle = b.c;
+            g.beginPath();
+            g.ellipse(b.x, b.y, b.rx, b.ry, (rand() - 0.5) * 0.4, 0, Math.PI * 2);
+            g.fill();
+            // Organic coastal roughness
+            for (let k = 0; k < 8; k++) {
+              g.beginPath();
+              g.arc(
+                b.x + (rand() - 0.5) * b.rx * 1.4,
+                b.y + (rand() - 0.5) * b.ry * 1.4,
+                5 + rand() * 14,
+                0,
+                Math.PI * 2
+              );
+              g.fill();
+            }
+          }
+          // Polar ice caps
+          g.fillStyle = "#f8fafc";
+          g.fillRect(0, 0, 512, 18);
+          g.fillRect(0, 238, 512, 18);
+          for (let i = 0; i < 36; i++) {
+            g.beginPath();
+            g.arc(rand() * 512, 18 + rand() * 6, 6 + rand() * 10, 0, Math.PI * 2);
+            g.arc(rand() * 512, 238 - rand() * 6, 6 + rand() * 10, 0, Math.PI * 2);
+            g.fill();
+          }
+        } else if (id === "earth_clouds") {
+          g.clearRect(0, 0, 512, 256);
+          for (let i = 0; i < 85; i++) {
+            g.fillStyle = `rgba(255, 255, 255, ${(0.18 + rand() * 0.35).toFixed(2)})`;
+            g.beginPath();
+            g.ellipse(rand() * 512, 18 + rand() * 220, 14 + rand() * 44, 4 + rand() * 12, (rand() - 0.5) * 0.3, 0, Math.PI * 2);
+            g.fill();
+          }
+        } else if (id === "mars") {
+          g.fillStyle = "#c2410c";
+          g.fillRect(0, 0, 512, 256);
+          for (let i = 0; i < 55; i++) {
+            g.fillStyle = rand() > 0.5 ? "rgba(251, 146, 60, 0.35)" : "rgba(124, 45, 18, 0.38)";
+            g.beginPath();
+            g.ellipse(rand() * 512, 20 + rand() * 216, 12 + rand() * 46, 6 + rand() * 22, rand() * 2, 0, Math.PI * 2);
+            g.fill();
+          }
+          // Polar dry-ice caps
+          g.fillStyle = "rgba(248, 250, 252, 0.85)";
+          g.fillRect(0, 0, 512, 12);
+          g.fillRect(0, 244, 512, 12);
+        } else if (id === "jupiter") {
+          const bands = [
+            "#9a5b32", "#e7d3b7", "#c97a46", "#f5e6d3", "#b85d34",
+            "#ecd9be", "#d98b54", "#f3e3cc", "#a8562e", "#d6b08c"
+          ];
+          const bh = 256 / bands.length;
+          bands.forEach((col, i) => {
+            g.fillStyle = col;
+            g.fillRect(0, i * bh, 512, bh + 2);
+          });
+          // Swirling turbulent streaks
+          for (let i = 0; i < 70; i++) {
+            g.fillStyle = rand() > 0.5 ? "rgba(255, 247, 237, 0.25)" : "rgba(124, 45, 18, 0.22)";
+            g.beginPath();
+            g.ellipse(rand() * 512, rand() * 256, 20 + rand() * 70, 2 + rand() * 5, 0, 0, Math.PI * 2);
+            g.fill();
+          }
+          // Great Red Spot
+          const grs = g.createRadialGradient(290, 158, 3, 290, 158, 30);
+          grs.addColorStop(0, "#fca5a5");
+          grs.addColorStop(0.5, "#dc2626");
+          grs.addColorStop(1, "rgba(153, 27, 27, 0)");
+          g.fillStyle = grs;
+          g.beginPath();
+          g.ellipse(290, 158, 32, 17, 0.08, 0, Math.PI * 2);
+          g.fill();
+        } else if (id === "saturn") {
+          const bands = ["#b49a6b", "#ead9b0", "#d4b982", "#f6ebd0", "#c9a86c", "#e8d5a8", "#ad8f5c"];
+          const bh = 256 / bands.length;
+          bands.forEach((col, i) => {
+            g.fillStyle = col;
+            g.fillRect(0, i * bh, 512, bh + 2);
+          });
+        } else if (id === "uranus") {
+          const grad = g.createLinearGradient(0, 0, 0, 256);
+          grad.addColorStop(0, "#67e8f9");
+          grad.addColorStop(0.5, "#38bdf8");
+          grad.addColorStop(1, "#0284c7");
+          g.fillStyle = grad;
+          g.fillRect(0, 0, 512, 256);
+        } else if (id === "neptune") {
+          const grad = g.createLinearGradient(0, 0, 0, 256);
+          grad.addColorStop(0, "#1d4ed8");
+          grad.addColorStop(0.5, "#2563eb");
+          grad.addColorStop(1, "#1e3a8a");
+          g.fillStyle = grad;
+          g.fillRect(0, 0, 512, 256);
+          for (let i = 0; i < 24; i++) {
+            g.fillStyle = "rgba(191, 219, 254, 0.25)";
+            g.beginPath();
+            g.ellipse(rand() * 512, 24 + rand() * 208, 20 + rand() * 55, 2 + rand() * 4, 0, 0, Math.PI * 2);
+            g.fill();
+          }
+          // Great Dark Spot
+          g.fillStyle = "rgba(15, 23, 42, 0.55)";
+          g.beginPath();
+          g.ellipse(220, 148, 22, 11, 0, 0, Math.PI * 2);
+          g.fill();
+        }
+
+        const tex = new THREE.CanvasTexture(c);
+        tex.needsUpdate = true;
+        return tex;
+      }
+
+      function makeRingTexture(isSaturn) {
+        const c = document.createElement("canvas");
+        c.width = 512;
+        c.height = 32;
+        const g = c.getContext("2d");
+        for (let x = 0; x < 512; x++) {
+          const u = x / 512; // 0 = inner, 1 = outer
+          let alpha = 0;
+          let col = isSaturn ? "253, 230, 138" : "186, 230, 253";
+          if (isSaturn) {
+            if (u > 0.06 && u < 0.22) alpha = 0.28;
+            else if (u >= 0.22 && u < 0.56) {
+              alpha = 0.78 + 0.14 * Math.sin(u * 90);
+              col = "254, 243, 199";
+            } else if (u >= 0.56 && u < 0.63) {
+              alpha = 0.06; // Cassini Division!
+            } else if (u >= 0.63 && u < 0.92) {
+              alpha = 0.58 + 0.16 * Math.cos(u * 110);
+              col = "234, 205, 145";
+            }
+          } else {
+            if (u > 0.35 && u < 0.75) alpha = 0.22;
+          }
+          g.fillStyle = `rgba(${col}, ${alpha.toFixed(2)})`;
+          g.fillRect(x, 0, 1, 32);
+        }
+        const tex = new THREE.CanvasTexture(c);
+        tex.needsUpdate = true;
+        return tex;
+      }
+
+      function makeSunGlowTexture() {
+        const c = document.createElement("canvas");
+        c.width = 256;
+        c.height = 256;
+        const g = c.getContext("2d");
+        const grad = g.createRadialGradient(128, 128, 12, 128, 128, 128);
+        grad.addColorStop(0, "rgba(255, 251, 214, 1)");
+        grad.addColorStop(0.24, "rgba(253, 224, 71, 0.88)");
+        grad.addColorStop(0.5, "rgba(251, 146, 60, 0.42)");
+        grad.addColorStop(0.78, "rgba(234, 88, 12, 0.12)");
+        grad.addColorStop(1, "rgba(234, 88, 12, 0)");
+        g.fillStyle = grad;
+        g.fillRect(0, 0, 256, 256);
+        const tex = new THREE.CanvasTexture(c);
+        tex.needsUpdate = true;
+        return tex;
+      }
+
+      function initSolar3D() {
+        if (typeof THREE === "undefined") return;
+        try {
+          const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: "high-performance" });
+          renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+          renderer.setSize(state.width, state.height);
+          renderer.setClearColor(0x040814, 1);
+          solar3dContainer.innerHTML = "";
+          solar3dContainer.appendChild(renderer.domElement);
+
+          const scene = new THREE.Scene();
+          const camera = new THREE.PerspectiveCamera(45, state.width / state.height, 0.2, 1200);
+          camera.position.set(0, 72, 122);
+
+          // Lights: Strong warm Sunlight at center + subtle ambient for dark side visibility
+          const sunLight = new THREE.PointLight(0xfff7ed, 2.5, 420, 0.55);
+          sunLight.position.set(0, 0, 0);
+          scene.add(sunLight);
+          scene.add(new THREE.AmbientLight(0x334155, 0.48));
+
+          // 3D Starfield (1800 multi-tint stars)
+          const starCount = 1800;
+          const starPos = new Float32Array(starCount * 3);
+          const starCol = new Float32Array(starCount * 3);
+          const palette = [
+            new THREE.Color(0xf8fafc),
+            new THREE.Color(0xbae6fd),
+            new THREE.Color(0xfef08a),
+            new THREE.Color(0xc4b5fd),
+          ];
+          for (let i = 0; i < starCount; i++) {
+            const r = 240 + Math.random() * 280;
+            const theta = Math.random() * Math.PI * 2;
+            const phi = Math.acos(2 * Math.random() - 1);
+            starPos[i * 3] = r * Math.sin(phi) * Math.cos(theta);
+            starPos[i * 3 + 1] = r * Math.cos(phi);
+            starPos[i * 3 + 2] = r * Math.sin(phi) * Math.sin(theta);
+            const c = palette[i % palette.length];
+            starCol[i * 3] = c.r;
+            starCol[i * 3 + 1] = c.g;
+            starCol[i * 3 + 2] = c.b;
+          }
+          const starGeo = new THREE.BufferGeometry();
+          starGeo.setAttribute("position", new THREE.BufferAttribute(starPos, 3));
+          starGeo.setAttribute("color", new THREE.BufferAttribute(starCol, 3));
+          const starMat = new THREE.PointsMaterial({ size: 1.55, vertexColors: true, transparent: true, opacity: 0.9 });
+          scene.add(new THREE.Points(starGeo, starMat));
+
+          // Asteroid Belt between Mars (36) and Jupiter (50)
+          const astCount = 650;
+          const astPos = new Float32Array(astCount * 3);
+          for (let i = 0; i < astCount; i++) {
+            const ang = Math.random() * Math.PI * 2;
+            const rad = 40.5 + Math.random() * 5.2;
+            astPos[i * 3] = Math.cos(ang) * rad;
+            astPos[i * 3 + 1] = (Math.random() - 0.5) * 1.4;
+            astPos[i * 3 + 2] = Math.sin(ang) * rad;
+          }
+          const astGeo = new THREE.BufferGeometry();
+          astGeo.setAttribute("position", new THREE.BufferAttribute(astPos, 3));
+          const astMat = new THREE.PointsMaterial({ color: 0x94a3b8, size: 0.45, transparent: true, opacity: 0.55 });
+          const asteroidBelt = new THREE.Points(astGeo, astMat);
+          scene.add(asteroidBelt);
+
+          // Sun sphere + glowing corona sprite
+          const sunGeo = new THREE.SphereGeometry(6.2, 48, 36);
+          const sunMat = new THREE.MeshBasicMaterial({ map: makePlanetTexture("sun") });
+          const sunMesh = new THREE.Mesh(sunGeo, sunMat);
+          scene.add(sunMesh);
+
+          const coronaMat = new THREE.SpriteMaterial({
+            map: makeSunGlowTexture(),
+            transparent: true,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false,
+          });
+          const sunCorona = new THREE.Sprite(coronaMat);
+          sunCorona.scale.set(27, 27, 1);
+          scene.add(sunCorona);
+
+          // Build all 8 planets
+          solar.planetNodes = [null]; // index 0 = overview
+          for (let i = 1; i < PLANETS.length; i++) {
+            const p = PLANETS[i];
+
+            // Orbit circle line
+            const pts = [];
+            for (let s = 0; s < 128; s++) {
+              const ang = (s / 128) * Math.PI * 2;
+              pts.push(new THREE.Vector3(Math.cos(ang) * p.orbit, 0, -Math.sin(ang) * p.orbit));
+            }
+            const orbitGeo = new THREE.BufferGeometry().setFromPoints(pts);
+            const orbitMat = new THREE.LineBasicMaterial({ color: 0x64748b, transparent: true, opacity: 0.28 });
+            const orbitLine = new THREE.LineLoop(orbitGeo, orbitMat);
+            scene.add(orbitLine);
+
+            // Orbit translation group
+            const orbitGroup = new THREE.Group();
+            scene.add(orbitGroup);
+
+            // Axial tilt group (world-space fixed orientation! For Earth, -23.5 deg around Z -> N pole tilts toward +X)
+            const tiltGroup = new THREE.Group();
+            tiltGroup.rotation.z = -(p.tiltDeg * Math.PI) / 180;
+            orbitGroup.add(tiltGroup);
+
+            // Planet sphere
+            const sphereGeo = new THREE.SphereGeometry(p.radius, 42, 32);
+            const sphereMat = new THREE.MeshStandardMaterial({
+              map: makePlanetTexture(p.id),
+              roughness: p.id === "earth" ? 0.55 : 0.82,
+              metalness: p.id === "earth" ? 0.08 : 0.02,
+            });
+            const mesh = new THREE.Mesh(sphereGeo, sphereMat);
+            tiltGroup.add(mesh);
+
+            let cloudMesh = null;
+            let sunRaysGroup = null;
+            let moonGroup = null;
+            let moonMesh = null;
+
+            // Earth extras: Cloud layer, Fresnel Atmosphere, 23.5° Axis Rod, Equator, Sunlight Rays, Moon
+            if (p.id === "earth") {
+              cloudMesh = new THREE.Mesh(
+                new THREE.SphereGeometry(p.radius * 1.022, 36, 28),
+                new THREE.MeshStandardMaterial({
+                  map: makePlanetTexture("earth_clouds"),
+                  transparent: true,
+                  opacity: 0.72,
+                  depthWrite: false,
+                })
+              );
+              tiltGroup.add(cloudMesh);
+
+              // Fresnel blue atmosphere glow
+              const atmoMat = new THREE.ShaderMaterial({
+                transparent: true,
+                blending: THREE.AdditiveBlending,
+                side: THREE.BackSide,
+                depthWrite: false,
+                vertexShader: `
+                  varying vec3 vNormal;
+                  varying vec3 vPos;
+                  void main() {
+                    vNormal = normalize(normalMatrix * normal);
+                    vPos = (modelViewMatrix * vec4(position, 1.0)).xyz;
+                    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+                  }
+                `,
+                fragmentShader: `
+                  varying vec3 vNormal;
+                  varying vec3 vPos;
+                  void main() {
+                    float intensity = pow(0.66 - dot(vNormal, normalize(-vPos)), 2.6);
+                    gl_FragColor = vec4(0.22, 0.74, 0.98, 1.0) * intensity * 1.35;
+                  }
+                `,
+              });
+              const atmoMesh = new THREE.Mesh(new THREE.SphereGeometry(p.radius * 1.15, 36, 28), atmoMat);
+              tiltGroup.add(atmoMesh);
+
+              // 23.5° Tilted Axis Rod (North -> South Pole)
+              const axisPts = [
+                new THREE.Vector3(0, -p.radius * 1.68, 0),
+                new THREE.Vector3(0, p.radius * 1.75, 0),
+              ];
+              const axisLine = new THREE.Line(
+                new THREE.BufferGeometry().setFromPoints(axisPts),
+                new THREE.LineBasicMaterial({ color: 0xf8fafc, transparent: true, opacity: 0.9 })
+              );
+              tiltGroup.add(axisLine);
+
+              // Equator ring
+              const eqPts = [];
+              for (let s = 0; s < 64; s++) {
+                const a = (s / 64) * Math.PI * 2;
+                eqPts.push(new THREE.Vector3(Math.cos(a) * p.radius * 1.04, 0, Math.sin(a) * p.radius * 1.04));
+              }
+              const eqLine = new THREE.LineLoop(
+                new THREE.BufferGeometry().setFromPoints(eqPts),
+                new THREE.LineBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.72 })
+              );
+              tiltGroup.add(eqLine);
+
+              // Parallel golden sunlight ray beams pointing from Sun toward Earth
+              sunRaysGroup = new THREE.Group();
+              const rayMat = new THREE.LineBasicMaterial({ color: 0xfde047, transparent: true, opacity: 0.65 });
+              for (const yOff of [-1.25, 0, 1.25]) {
+                const rGeo = new THREE.BufferGeometry().setFromPoints([
+                  new THREE.Vector3(p.radius + 1.1, yOff, 0),
+                  new THREE.Vector3(p.radius + 6.2, yOff, 0),
+                ]);
+                sunRaysGroup.add(new THREE.Line(rGeo, rayMat));
+              }
+              orbitGroup.add(sunRaysGroup);
+
+              // Moon orbit & Moon mesh
+              moonGroup = new THREE.Group();
+              const moonOrbitPts = [];
+              const moonDist = 4.6;
+              for (let s = 0; s < 64; s++) {
+                const a = (s / 64) * Math.PI * 2;
+                moonOrbitPts.push(new THREE.Vector3(Math.cos(a) * moonDist, 0, -Math.sin(a) * moonDist));
+              }
+              moonGroup.add(
+                new THREE.LineLoop(
+                  new THREE.BufferGeometry().setFromPoints(moonOrbitPts),
+                  new THREE.LineBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.35 })
+                )
+              );
+              moonMesh = new THREE.Mesh(
+                new THREE.SphereGeometry(0.52, 24, 20),
+                new THREE.MeshStandardMaterial({ map: makePlanetTexture("moon"), roughness: 0.92 })
+              );
+              moonGroup.add(moonMesh);
+              orbitGroup.add(moonGroup);
+            }
+
+            // Saturn / Uranus rings
+            if (p.rings || p.faintRing) {
+              const innerR = p.radius * (p.rings ? 1.32 : 1.45);
+              const outerR = p.radius * (p.rings ? 2.42 : 1.85);
+              const ringGeo = new THREE.RingGeometry(innerR, outerR, 72);
+              // Remap UVs radially so 1D ring texture maps from inner to outer edge
+              const pos = ringGeo.attributes.position;
+              const uv = ringGeo.attributes.uv;
+              const v3 = new THREE.Vector3();
+              for (let k = 0; k < pos.count; k++) {
+                v3.fromBufferAttribute(pos, k);
+                const u = (v3.length() - innerR) / (outerR - innerR);
+                uv.setXY(k, u, 0.5);
+              }
+              const ringMat = new THREE.MeshBasicMaterial({
+                map: makeRingTexture(Boolean(p.rings)),
+                side: THREE.DoubleSide,
+                transparent: true,
+                opacity: p.rings ? 0.92 : 0.45,
+                depthWrite: false,
+              });
+              const ringMesh = new THREE.Mesh(ringGeo, ringMat);
+              ringMesh.rotation.x = Math.PI / 2;
+              tiltGroup.add(ringMesh);
+            }
+
+            solar.planetNodes.push({
+              orbitGroup,
+              tiltGroup,
+              mesh,
+              cloudMesh,
+              orbitLine,
+              sunRaysGroup,
+              moonGroup,
+              moonMesh,
+            });
+          }
+
+          solar.renderer = renderer;
+          solar.scene = scene;
+          solar.camera = camera;
+          solar.lookTarget = new THREE.Vector3(0, 0, 0);
+          solar.sunMesh = sunMesh;
+          solar.sunCorona = sunCorona;
+          solar.asteroidBelt = asteroidBelt;
+          solar.ready = true;
+        } catch (err) {
+          console.error("Three.js init error:", err);
+        }
+      }
+
+      // Mouse drag to orbit/tilt 3D camera
+      solar3dContainer.addEventListener("pointerdown", (ev) => {
+        solar.dragging = true;
+        solar.dragStartX = ev.clientX;
+        solar.dragStartY = ev.clientY;
+        solar3dContainer.setPointerCapture(ev.pointerId);
+      });
+      solar3dContainer.addEventListener("pointermove", (ev) => {
+        if (!solar.dragging) return;
+        const dx = ev.clientX - solar.dragStartX;
+        const dy = ev.clientY - solar.dragStartY;
+        solar.dragStartX = ev.clientX;
+        solar.dragStartY = ev.clientY;
+        solar.targetCamYaw -= dx * 0.0065;
+        solar.targetCamPitch = Math.max(0.12, Math.min(1.42, solar.targetCamPitch + dy * 0.0055));
+      });
+      solar3dContainer.addEventListener("pointerup", () => { solar.dragging = false; });
+      solar3dContainer.addEventListener("pointercancel", () => { solar.dragging = false; });
+      solar3dContainer.addEventListener("dblclick", () => {
+        solar.targetCamYaw = 0.18;
+        solar.targetCamPitch = 0.56;
+      });
+
+      function getEarthSeasonInfo(angle) {
         const a = ((angle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
-        if (a < Math.PI * 0.25 || a >= Math.PI * 1.75) return { name: "夏至 · 夏季", sub: "太阳直射北回归线 · 昼长夜短" };
-        if (a < Math.PI * 0.75) return { name: "秋分 · 秋季", sub: "太阳直射赤道 · 昼夜等长" };
-        if (a < Math.PI * 1.25) return { name: "冬至 · 冬季", sub: "太阳直射南回归线 · 昼短夜长" };
-        return { name: "春分 · 春季", sub: "太阳直射赤道 · 昼夜等长" };
+        // Declination = -23.5 * cos(a) (a=pi -> +23.5° Summer Solstice; a=0 -> -23.5° Winter Solstice)
+        const decl = -23.5 * Math.cos(a);
+        const noonElev = 90 - (40 - decl); // For ~40°N (Beijing / northern China classroom)
+        let name, sub;
+        if (a >= Math.PI * 0.75 && a < Math.PI * 1.25) {
+          name = "夏至 · 夏季";
+          sub = "太阳直射北回归线 · 昼长夜短 · 影子最短";
+        } else if (a >= Math.PI * 1.25 && a < Math.PI * 1.75) {
+          name = "秋分 · 秋季";
+          sub = "太阳直射赤道 · 昼夜等长";
+        } else if (a < Math.PI * 0.25 || a >= Math.PI * 1.75) {
+          name = "冬至 · 冬季";
+          sub = "太阳直射南回归线 · 昼短夜长 · 影子最长";
+        } else {
+          name = "春分 · 春季";
+          sub = "太阳直射赤道 · 昼夜等长";
+        }
+        return { name, sub, decl, noonElev, angle: a };
+      }
+
+      function getMoonPhaseInfo(earthAngle, moonAngle) {
+        // Sun->Earth direction is (cos(ea), -sin(ea)), so Earth->Sun is (-cos(ea), sin(ea))
+        const sx = -Math.cos(earthAngle);
+        const sz = Math.sin(earthAngle);
+        // Earth->Moon direction is (cos(ma), -sin(ma))
+        const mx = Math.cos(moonAngle);
+        const mz = -Math.sin(moonAngle);
+        const dot = sx * mx + sz * mz;
+        const cross = sx * mz - sz * mx;
+        // Phase angle in [0, 2pi): 0=New, pi/2=First Quarter, pi=Full, 3pi/2=Last Quarter
+        let phi = Math.atan2(-cross, dot);
+        if (phi < 0) phi += Math.PI * 2;
+        const illum = (1 - Math.cos(phi)) * 0.5;
+        let name = "新月（朔）";
+        if (phi < 0.35 || phi >= Math.PI * 2 - 0.35) name = "新月（朔）";
+        else if (phi < Math.PI * 0.5 - 0.25) name = "蛾眉月";
+        else if (phi < Math.PI * 0.5 + 0.25) name = "上弦月";
+        else if (phi < Math.PI - 0.35) name = "盈凸月";
+        else if (phi < Math.PI + 0.35) name = "满月（望）";
+        else if (phi < Math.PI * 1.5 - 0.25) name = "亏凸月";
+        else if (phi < Math.PI * 1.5 + 0.25) name = "下弦月";
+        else name = "残月";
+        return { phi, illum, name };
       }
 
       function updateSolar(dt) {
         if (!state.paused) {
           for (let i = 1; i < PLANETS.length; i++) {
-            solar.angles[i] += dt * 0.36 * PLANETS[i].speed * solar.speedScale;
+            solar.angles[i] += dt * 0.28 * PLANETS[i].speed * solar.speedScale;
           }
-          solar.moonAngle += dt * 2.4 * solar.speedScale;
+          solar.moonAngle += dt * 2.1 * solar.speedScale;
         }
+        if (!solar.ready) return;
 
-        // Smooth camera zoom & tracking
-        solar.zoom += (solar.targetZoom - solar.zoom) * Math.min(1, dt * 6.5);
-        let desiredX = 0;
-        let desiredY = 0;
-        if (solar.selectedIdx > 0) {
-          const p = PLANETS[solar.selectedIdx];
-          const a = solar.angles[solar.selectedIdx];
-          desiredX = Math.cos(a) * p.orbit;
-          desiredY = Math.sin(a) * p.orbit * 0.68;
-        }
-        solar.camX += (desiredX - solar.camX) * Math.min(1, dt * 6.0);
-        solar.camY += (desiredY - solar.camY) * Math.min(1, dt * 6.0);
-      }
+        solar.zoom += (solar.targetZoom - solar.zoom) * Math.min(1, dt * 6.0);
+        solar.camYaw += (solar.targetCamYaw - solar.camYaw) * Math.min(1, dt * 7.5);
+        solar.camPitch += (solar.targetCamPitch - solar.camPitch) * Math.min(1, dt * 7.5);
 
-      function drawSolar() {
-        const w = state.width;
-        const h = state.height;
+        // Animate Sun & Asteroid Belt
+        solar.sunMesh.rotation.y += dt * 0.14;
+        const pulse = 26.5 + Math.sin(state.time * 2.6) * 1.4;
+        solar.sunCorona.scale.set(pulse, pulse, 1);
+        if (!state.paused) solar.asteroidBelt.rotation.y += dt * 0.045 * solar.speedScale;
 
-        // Deep space gradient
-        const bgGrad = ctx.createRadialGradient(w * 0.45, h * 0.5, 40, w * 0.5, h * 0.5, Math.max(w, h) * 0.75);
-        bgGrad.addColorStop(0, "#0f1b38");
-        bgGrad.addColorStop(0.55, "#080f22");
-        bgGrad.addColorStop(1, "#040711");
-        ctx.fillStyle = bgGrad;
-        ctx.fillRect(0, 0, w, h);
-
-        // Twinkling stars
-        for (const s of solar.stars) {
-          const alpha = 0.35 + 0.55 * Math.sin(state.time * 1.6 + s.phase);
-          ctx.fillStyle = `rgba(226, 232, 240, ${alpha.toFixed(2)})`;
-          ctx.beginPath();
-          ctx.arc(s.x * w, s.y * h, s.r, 0, Math.PI * 2);
-          ctx.fill();
-        }
-
-        // Fit scale for viewport
-        const baseScale = Math.min(w * (state.showInfo ? 0.78 : 0.94), h * 0.92) / 860;
-        const totalScale = baseScale * solar.zoom;
-        const centerX = state.showInfo ? w * 0.41 : w * 0.5;
-        const centerY = h * 0.51;
-
-        ctx.save();
-        ctx.translate(centerX, centerY);
-        ctx.scale(totalScale, totalScale);
-        ctx.translate(-solar.camX, -solar.camY);
-
-        // Orbits & Earth four-season markers
+        // Update all planet transforms
         for (let i = 1; i < PLANETS.length; i++) {
           const p = PLANETS[i];
-          const isSelected = solar.selectedIdx === i;
-          ctx.beginPath();
-          ctx.ellipse(0, 0, p.orbit, p.orbit * 0.68, 0, 0, Math.PI * 2);
-          ctx.strokeStyle = isSelected
-            ? "rgba(56, 189, 248, 0.72)"
-            : state.showInfo
-            ? "rgba(148, 163, 184, 0.24)"
-            : "rgba(148, 163, 184, 0.11)";
-          ctx.lineWidth = (isSelected ? 2.2 : 1.1) / Math.max(0.7, solar.zoom);
-          ctx.stroke();
+          const node = solar.planetNodes[i];
+          const a = solar.angles[i];
+          const px = Math.cos(a) * p.orbit;
+          const pz = -Math.sin(a) * p.orbit;
+          node.orbitGroup.position.set(px, 0, pz);
+
+          if (!state.paused) {
+            node.mesh.rotation.y += dt * p.spinSpeed * solar.speedScale;
+            if (node.cloudMesh) node.cloudMesh.rotation.y += dt * p.spinSpeed * 1.18 * solar.speedScale;
+          }
+
+          // Highlight selected orbit
+          const isSel = solar.selectedIdx === i;
+          node.orbitLine.material.color.setHex(isSel ? 0x38bdf8 : 0x64748b);
+          node.orbitLine.material.opacity = isSel ? 0.78 : state.showInfo ? 0.26 : 0.10;
+
+          if (p.id === "earth") {
+            const moonDist = 4.6;
+            node.moonMesh.position.set(
+              Math.cos(solar.moonAngle) * moonDist,
+              0,
+              -Math.sin(solar.moonAngle) * moonDist
+            );
+            node.moonMesh.rotation.y = solar.moonAngle;
+            // Point sunlight rays from Earth toward Sun
+            node.sunRaysGroup.visible = state.showInfo && (isSel || solar.zoom > 1.7);
+            node.sunRaysGroup.rotation.y = Math.atan2(pz, -px);
+          }
         }
 
-        // Season compass markers on Earth's orbit when info enabled
+        // Smooth 3D camera tracking
+        const desiredTarget = new THREE.Vector3(0, 0, 0);
+        let baseDist = 148;
+        if (solar.selectedIdx > 0) {
+          const p = PLANETS[solar.selectedIdx];
+          const node = solar.planetNodes[solar.selectedIdx];
+          desiredTarget.copy(node.orbitGroup.position);
+          baseDist = p.id === "earth" ? 13.5 : Math.max(10.5, p.radius * 5.6);
+        }
+        solar.lookTarget.lerp(desiredTarget, Math.min(1, dt * 5.5));
+
+        const camDist = baseDist / Math.max(0.55, solar.zoom);
+        const cx = solar.lookTarget.x + camDist * Math.cos(solar.camPitch) * Math.sin(solar.camYaw);
+        const cy = solar.lookTarget.y + camDist * Math.sin(solar.camPitch);
+        const cz = solar.lookTarget.z + camDist * Math.cos(solar.camPitch) * Math.cos(solar.camYaw);
+        solar.camera.position.set(cx, cy, cz);
+        solar.camera.lookAt(solar.lookTarget);
+      }
+
+      function project3DToScreen(vec3) {
+        const v = vec3.clone().project(solar.camera);
+        return {
+          x: (v.x * 0.5 + 0.5) * state.width,
+          y: (-v.y * 0.5 + 0.5) * state.height,
+          visible: v.z < 1.0,
+        };
+      }
+
+      function drawSolar(dt) {
+        if (!solar.ready) return;
+        solar.renderer.render(solar.scene, solar.camera);
+
+        const ctx = solarHudCtx;
+        const w = state.width;
+        const h = state.height;
+        ctx.clearRect(0, 0, w, h);
+
+        // Project crisp Chinese labels for planets & Earth's 4 solstices/equinoxes
         if (state.showInfo) {
           const eo = PLANETS[3].orbit;
           const seasonPts = [
-            { label: "夏至", x: eo + 20, y: 0 },
-            { label: "秋分", x: 0, y: eo * 0.68 + 18 },
-            { label: "冬至", x: -eo - 20, y: 0 },
-            { label: "春分", x: 0, y: -eo * 0.68 - 14 },
+            { label: "夏至（6月）", pos: new THREE.Vector3(-eo - 3.6, 0.5, 0) },
+            { label: "秋分（9月）", pos: new THREE.Vector3(0, 0.5, eo + 3.6) },
+            { label: "冬至（12月）", pos: new THREE.Vector3(eo + 3.6, 0.5, 0) },
+            { label: "春分（3月）", pos: new THREE.Vector3(0, 0.5, -eo - 3.6) },
           ];
-          ctx.font = `600 ${Math.max(10, 12 / Math.sqrt(solar.zoom))}px sans-serif`;
+          ctx.font = "600 12px sans-serif";
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
-          ctx.fillStyle = "rgba(52, 211, 153, 0.85)";
+          ctx.fillStyle = "rgba(52, 211, 153, 0.9)";
           for (const sp of seasonPts) {
-            ctx.fillText(sp.label, sp.x, sp.y);
+            const sc = project3DToScreen(sp.pos);
+            if (sc.visible && sc.x > 20 && sc.x < w - 20 && sc.y > 20 && sc.y < h - 20) {
+              ctx.fillText(sp.label, sc.x, sc.y);
+            }
           }
         }
 
-        // Sun glow & body
-        const sunPulse = 1 + 0.03 * Math.sin(state.time * 3.0);
-        const sunGlow = ctx.createRadialGradient(0, 0, 10, 0, 0, 74 * sunPulse);
-        sunGlow.addColorStop(0, "rgba(254, 240, 138, 1)");
-        sunGlow.addColorStop(0.32, "rgba(251, 146, 60, 0.9)");
-        sunGlow.addColorStop(0.62, "rgba(234, 88, 12, 0.35)");
-        sunGlow.addColorStop(1, "rgba(234, 88, 12, 0)");
-        ctx.fillStyle = sunGlow;
-        ctx.beginPath();
-        ctx.arc(0, 0, 74 * sunPulse, 0, Math.PI * 2);
-        ctx.fill();
-
-        ctx.fillStyle = "#fde047";
-        ctx.beginPath();
-        ctx.arc(0, 0, 30, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Draw planets
         for (let i = 1; i < PLANETS.length; i++) {
           const p = PLANETS[i];
-          const a = solar.angles[i];
-          const px = Math.cos(a) * p.orbit;
-          const py = Math.sin(a) * p.orbit * 0.68;
-          const isSelected = solar.selectedIdx === i;
+          const node = solar.planetNodes[i];
+          const isSel = solar.selectedIdx === i;
+          if (!state.showInfo && !isSel) continue;
 
-          // Sunlight rays toward Earth when focused or zoomed in
-          if (p.id === "earth" && (isSelected || solar.zoom > 1.7) && state.showInfo) {
-            const angToSun = Math.atan2(-py, -px);
-            ctx.save();
-            ctx.translate(px, py);
-            ctx.rotate(angToSun);
-            ctx.strokeStyle = "rgba(253, 224, 71, 0.55)";
-            ctx.lineWidth = 1.3 / Math.sqrt(solar.zoom);
-            ctx.setLineDash([5, 4]);
-            for (const offset of [-p.radius * 0.7, 0, p.radius * 0.7]) {
-              ctx.beginPath();
-              ctx.moveTo(p.radius + 5, offset);
-              ctx.lineTo(p.radius + 36, offset);
-              ctx.stroke();
+          const labelPos = node.orbitGroup.position.clone().add(new THREE.Vector3(0, -p.radius - 1.1, 0));
+          const sc = project3DToScreen(labelPos);
+          if (!sc.visible || sc.x < -30 || sc.x > w + 30 || sc.y < -20 || sc.y > h + 20) continue;
+
+          ctx.font = isSel ? "700 13.5px sans-serif" : "600 12px sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillStyle = isSel ? "#38bdf8" : "rgba(226, 232, 240, 0.88)";
+          ctx.fillText(p.id === "earth" ? "地球" : p.name, sc.x, sc.y + 8);
+
+          // North Pole label when Earth is focused
+          if (p.id === "earth" && (isSel || solar.zoom > 1.7) && state.showInfo) {
+            const poleWorld = new THREE.Vector3(0, p.radius * 2.0, 0);
+            node.tiltGroup.localToWorld(poleWorld);
+            const pSc = project3DToScreen(poleWorld);
+            if (pSc.visible) {
+              ctx.font = "600 11.5px sans-serif";
+              ctx.fillStyle = "#fef08a";
+              ctx.fillText("★ 地轴 23.5° → 北极星", pSc.x, pSc.y - 6);
             }
-            ctx.restore();
           }
-
-          ctx.save();
-          ctx.translate(px, py);
-
-          // Selection halo
-          if (isSelected) {
-            ctx.beginPath();
-            ctx.arc(0, 0, p.radius + 7, 0, Math.PI * 2);
-            ctx.strokeStyle = "rgba(56, 189, 248, 0.85)";
-            ctx.lineWidth = 1.8 / Math.sqrt(solar.zoom);
-            ctx.setLineDash([4, 3]);
-            ctx.stroke();
-            ctx.setLineDash([]);
-          }
-
-          // Saturn back ring
-          if (p.rings) {
-            ctx.save();
-            ctx.rotate(-0.32);
-            ctx.beginPath();
-            ctx.ellipse(0, 0, p.radius * 2.15, p.radius * 0.62, 0, Math.PI, Math.PI * 2);
-            ctx.strokeStyle = "rgba(253, 230, 138, 0.75)";
-            ctx.lineWidth = 4.2;
-            ctx.stroke();
-            ctx.restore();
-          }
-
-          // Planet sphere with lit/dark hemisphere relative to Sun
-          const lightAngle = Math.atan2(-py, -px);
-          const lx = Math.cos(lightAngle) * p.radius * 0.42;
-          const ly = Math.sin(lightAngle) * p.radius * 0.42;
-          const pGrad = ctx.createRadialGradient(lx, ly, p.radius * 0.12, 0, 0, p.radius);
-          pGrad.addColorStop(0, p.accent || "#ffffff");
-          pGrad.addColorStop(0.65, p.color);
-          pGrad.addColorStop(1, "#0b1120");
-          ctx.fillStyle = pGrad;
-          ctx.beginPath();
-          ctx.arc(0, 0, p.radius, 0, Math.PI * 2);
-          ctx.fill();
-
-          // Earth continents + 23.5 deg axis + day/night terminator
-          if (p.id === "earth") {
-            ctx.save();
-            ctx.beginPath();
-            ctx.arc(0, 0, p.radius, 0, Math.PI * 2);
-            ctx.clip();
-            const spinShift = ((state.time * 0.7 * solar.speedScale) % 1) * p.radius * 2 - p.radius;
-            ctx.fillStyle = "rgba(52, 211, 153, 0.72)";
-            ctx.beginPath();
-            ctx.ellipse(spinShift * 0.45, -2.5, 4.5, 2.8, 0.3, 0, Math.PI * 2);
-            ctx.ellipse(spinShift * 0.45 - 6, 3.2, 3.6, 2.4, -0.2, 0, Math.PI * 2);
-            ctx.fill();
-
-            // Night shadow overlay (opposite to Sun)
-            ctx.rotate(lightAngle + Math.PI);
-            ctx.fillStyle = "rgba(2, 6, 23, 0.62)";
-            ctx.fillRect(0, -p.radius - 2, p.radius + 2, p.radius * 2 + 4);
-            ctx.restore();
-
-            // 23.5° tilted Earth axis
-            if (isSelected || solar.zoom > 1.5) {
-              ctx.save();
-              ctx.rotate(0.41); // ~23.5 degrees
-              ctx.strokeStyle = "rgba(248, 250, 252, 0.85)";
-              ctx.lineWidth = 1.2 / Math.sqrt(solar.zoom);
-              ctx.beginPath();
-              ctx.moveTo(0, -p.radius - 7);
-              ctx.lineTo(0, p.radius + 7);
-              ctx.stroke();
-              ctx.restore();
-            }
-
-            // Moon orbiting Earth
-            const mx = Math.cos(solar.moonAngle) * (p.radius + 13);
-            const my = Math.sin(solar.moonAngle) * (p.radius + 13);
-            ctx.fillStyle = "#e2e8f0";
-            ctx.beginPath();
-            ctx.arc(mx, my, 2.8, 0, Math.PI * 2);
-            ctx.fill();
-          }
-
-          // Jupiter stripes
-          if (p.bands) {
-            ctx.save();
-            ctx.beginPath();
-            ctx.arc(0, 0, p.radius, 0, Math.PI * 2);
-            ctx.clip();
-            ctx.fillStyle = "rgba(255, 237, 213, 0.32)";
-            ctx.fillRect(-p.radius, -7, p.radius * 2, 3.2);
-            ctx.fillRect(-p.radius, 2, p.radius * 2, 3.6);
-            ctx.fillStyle = "rgba(220, 38, 38, 0.65)";
-            ctx.beginPath();
-            ctx.ellipse(5, 5, 4.2, 2.4, 0, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.restore();
-          }
-
-          // Saturn front ring
-          if (p.rings) {
-            ctx.save();
-            ctx.rotate(-0.32);
-            ctx.beginPath();
-            ctx.ellipse(0, 0, p.radius * 2.15, p.radius * 0.62, 0, 0, Math.PI);
-            ctx.strokeStyle = "rgba(254, 240, 138, 0.88)";
-            ctx.lineWidth = 4.2;
-            ctx.stroke();
-            ctx.restore();
-          }
-
-          // Planet label
-          if (state.showInfo || isSelected) {
-            ctx.font = `600 ${Math.max(10, 12.5 / Math.sqrt(solar.zoom))}px sans-serif`;
-            ctx.textAlign = "center";
-            ctx.fillStyle = isSelected ? "#38bdf8" : "#e2e8f0";
-            ctx.fillText(p.id === "earth" ? "地球" : p.name, 0, p.radius + 15 / Math.sqrt(solar.zoom));
-          }
-
-          ctx.restore();
         }
 
+        // Earth Live Inset Widgets: ☀️ 操场立竿见影 + 🌙 实时月相
+        if (solar.selectedIdx === 3) {
+          drawEarthInsets(ctx, w, h);
+        }
+
+        updateAndDrawSharedFx(ctx, dt);
+      }
+
+      function drawEarthInsets(ctx, w, h) {
+        const season = getEarthSeasonInfo(solar.angles[3]);
+        const moon = getMoonPhaseInfo(solar.angles[3], solar.moonAngle);
+
+        // --- Widget 1: Playground Sun Altitude & Shadow Length (bottom-left) ---
+        const boxW = 248;
+        const boxH = 128;
+        const bx = 18;
+        const by = h - boxH - 16;
+
+        ctx.save();
+        ctx.fillStyle = "rgba(11, 19, 38, 0.88)";
+        ctx.strokeStyle = "rgba(52, 211, 153, 0.5)";
+        ctx.lineWidth = 1.4;
+        roundRect(ctx, bx, by, boxW, boxH, 14);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.font = "700 12.5px sans-serif";
+        ctx.fillStyle = "#34d399";
+        ctx.textAlign = "left";
+        ctx.fillText(`☀️ 操场立竿见影 · ${season.name}`, bx + 12, by + 20);
+
+        ctx.font = "500 11px sans-serif";
+        ctx.fillStyle = "#cbd5e1";
+        ctx.fillText(`北纬 40° 正午太阳高度角：${season.noonElev.toFixed(1)}°`, bx + 12, by + 37);
+
+        // Ground & Flagpole
+        const groundY = by + boxH - 22;
+        const poleX = bx + 54;
+        const poleH = 38;
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.55)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(bx + 14, groundY);
+        ctx.lineTo(bx + boxW - 14, groundY);
+        ctx.stroke();
+
+        // Shadow length = poleH / tan(elevation)
+        const elevRad = (season.noonElev * Math.PI) / 180;
+        const shadowLen = Math.min(138, Math.max(12, poleH / Math.tan(elevRad)));
+
+        // Shadow bar
+        ctx.fillStyle = "rgba(15, 23, 42, 0.9)";
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.7)";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(poleX, groundY);
+        ctx.lineTo(poleX + shadowLen, groundY);
+        ctx.stroke();
+
+        // Flagpole + tiny red flag
+        ctx.strokeStyle = "#f8fafc";
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(poleX, groundY);
+        ctx.lineTo(poleX, groundY - poleH);
+        ctx.stroke();
+        ctx.fillStyle = "#ef4444";
+        ctx.beginPath();
+        ctx.moveTo(poleX, groundY - poleH);
+        ctx.lineTo(poleX + 12, groundY - poleH + 5);
+        ctx.lineTo(poleX, groundY - poleH + 10);
+        ctx.closePath();
+        ctx.fill();
+
+        // Sun position & light ray hitting shadow tip
+        const sunDist = 56;
+        const sx = poleX - Math.cos(elevRad) * sunDist * 0.55;
+        const sy = groundY - poleH - Math.sin(elevRad) * 26;
+        ctx.strokeStyle = "rgba(253, 224, 71, 0.45)";
+        ctx.setLineDash([4, 3]);
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(poleX + shadowLen, groundY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        const sGrad = ctx.createRadialGradient(sx, sy, 2, sx, sy, 12);
+        sGrad.addColorStop(0, "#fef08a");
+        sGrad.addColorStop(0.5, "#fb923c");
+        sGrad.addColorStop(1, "rgba(251, 146, 60, 0)");
+        ctx.fillStyle = sGrad;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 12, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.font = "600 10.5px sans-serif";
+        ctx.fillStyle = "#7dd3fc";
+        ctx.textAlign = "center";
+        ctx.fillText(shadowLen < 24 ? "影长：最短" : shadowLen > 64 ? "影长：最长" : "影长：适中", poleX + shadowLen * 0.5, groundY + 13);
+
+        // --- Widget 2: Live Moon Phase Inset (next to shadow widget) ---
+        const mBoxW = 148;
+        const mBoxH = 128;
+        const mx = bx + boxW + 12;
+        const my = by;
+        ctx.fillStyle = "rgba(11, 19, 38, 0.88)";
+        ctx.strokeStyle = "rgba(167, 139, 250, 0.5)";
+        ctx.lineWidth = 1.4;
+        roundRect(ctx, mx, my, mBoxW, mBoxH, 14);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.font = "700 12.5px sans-serif";
+        ctx.fillStyle = "#c4b5fd";
+        ctx.textAlign = "center";
+        ctx.fillText("🌙 实时月相", mx + mBoxW / 2, my + 20);
+
+        // Accurate 2D Moon Phase Disc
+        const discX = mx + mBoxW / 2;
+        const discY = my + 66;
+        const discR = 26;
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(discX, discY, discR, 0, Math.PI * 2);
+        ctx.fillStyle = "#1e293b";
+        ctx.fill();
+        ctx.clip();
+
+        // Illuminated portion based on phase angle phi in [0, 2pi)
+        const phi = moon.phi;
+        const waxing = phi < Math.PI;
+        const k = Math.cos(phi); // 1=New, 0=Quarter, -1=Full
+        ctx.fillStyle = "#fef9c3";
+        ctx.beginPath();
+        // Right semicircle for waxing, left for waning
+        if (waxing) {
+          ctx.arc(discX, discY, discR, -Math.PI / 2, Math.PI / 2, false);
+          ctx.ellipse(discX, discY, Math.abs(k) * discR, discR, 0, Math.PI / 2, -Math.PI / 2, k > 0);
+        } else {
+          ctx.arc(discX, discY, discR, Math.PI / 2, -Math.PI / 2, false);
+          ctx.ellipse(discX, discY, Math.abs(k) * discR, discR, 0, -Math.PI / 2, Math.PI / 2, k > 0);
+        }
+        ctx.closePath();
+        ctx.fill();
         ctx.restore();
 
-        // Earth live season banner when Earth is selected
-        if (solar.selectedIdx === 3) {
-          const season = getEarthSeason(solar.angles[3]);
-          ctx.save();
-          const bx = state.showInfo ? w * 0.41 : w * 0.5;
-          const by = h - 34;
-          ctx.fillStyle = "rgba(15, 23, 42, 0.86)";
-          ctx.strokeStyle = "rgba(52, 211, 153, 0.55)";
-          ctx.lineWidth = 1.2;
-          roundRect(ctx, bx - 175, by - 19, 350, 36, 18);
-          ctx.fill();
-          ctx.stroke();
-          ctx.font = "600 13px sans-serif";
-          ctx.fillStyle = "#34d399";
-          ctx.textAlign = "center";
-          ctx.textBaseline = "middle";
-          ctx.fillText(`🌍 北半球当前：${season.name}（${season.sub}）`, bx, by);
-          ctx.restore();
-        }
+        ctx.strokeStyle = "rgba(226, 232, 240, 0.35)";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.arc(discX, discY, discR, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.font = "700 12px sans-serif";
+        ctx.fillStyle = "#f8fafc";
+        ctx.textAlign = "center";
+        ctx.fillText(moon.name, mx + mBoxW / 2, my + mBoxH - 16);
+        ctx.restore();
       }
 
       // =========================================================================
-      // 3. Scene B: 💧 Water Three States & Microscopic H2O Molecules
+      // 3. Scene B: 💧 Water Three States & Real H2O Physics + Temp-Time Curve
       // =========================================================================
       const WATER_PRESETS = [
         { name: "❄️ 固态冰块 (-15℃)", temp: -15 },
@@ -950,48 +1883,72 @@
       const water = {
         temp: 25,
         targetTemp: 25,
-        zoom: 1.0, // 1.0 = macro beaker focus; up to 2.6 = microscope H2O full focus
+        zoom: 1.0,
         targetZoom: 1.0,
-        lastDirection: 0, // +1 heating, -1 cooling
+        lastDirection: 0,
         heatFlash: 0,
+        coolFlash: 0,
+        history: Array.from({ length: 120 }, () => 25),
+        historyTimer: 0,
         molecules: [],
-        bubbles: Array.from({ length: 28 }, () => ({
+        bubbles: Array.from({ length: 34 }, () => ({
           x: Math.random(),
           y: Math.random(),
-          r: 2 + Math.random() * 4.5,
+          r: 2.2 + Math.random() * 4.2,
           speed: 0.25 + Math.random() * 0.55,
         })),
-        vapors: Array.from({ length: 24 }, () => ({
+        ripples: [],
+        vapors: Array.from({ length: 26 }, () => ({
           x: Math.random(),
           y: Math.random(),
           r: 10 + Math.random() * 18,
-          speed: 0.16 + Math.random() * 0.26,
-          drift: (Math.random() - 0.5) * 0.4,
+          speed: 0.16 + Math.random() * 0.28,
+          drift: (Math.random() - 0.5) * 0.45,
+        })),
+        embers: Array.from({ length: 20 }, () => ({
+          x: (Math.random() - 0.5) * 140,
+          y: Math.random() * 90,
+          vy: 45 + Math.random() * 75,
+          r: 1.8 + Math.random() * 2.6,
         })),
       };
 
-      // Initialize hexagonal lattice anchor + free kinematics for H2O molecules
-      (function initMolecules() {
-        const cols = 6;
-        const rows = 6;
-        for (let r = 0; r < rows; r++) {
-          for (let c = 0; c < cols; c++) {
-            const idx = r * cols + c;
-            const lx = (c - (cols - 1) / 2) * 0.24 + (r % 2 === 0 ? -0.05 : 0.05);
-            const ly = (r - (rows - 1) / 2) * 0.23;
-            water.molecules.push({
-              lx,
-              ly,
-              x: lx,
-              y: ly,
-              vx: (Math.random() - 0.5) * 0.5,
-              vy: (Math.random() - 0.5) * 0.5,
-              rot: Math.random() * Math.PI * 2,
-              vrot: (Math.random() - 0.5) * 2.5,
-              phase: idx * 0.7,
-            });
+      // Generate true 2D hexagonal hollow honeycomb crystal lattice (36 vertices!)
+      (function initHexagonalMolecules() {
+        const s = 0.215; // hexagon bond length
+        const pts = [];
+        for (let q = -4; q <= 4; q++) {
+          for (let r = -4; r <= 4; r++) {
+            const bx = s * Math.sqrt(3) * (q + r * 0.5);
+            const by = s * 1.5 * r;
+            pts.push({ x: bx, y: by });
+            pts.push({ x: bx, y: by + s });
           }
         }
+        // Sort by distance to center and keep closest 36 points -> crisp hollow hexagons!
+        pts.sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y));
+        const chosen = pts.slice(0, MOLECULE_COUNT);
+
+        // Normalize slightly so they sit nicely inside radius 0.78
+        const maxD = Math.max(...chosen.map((p) => Math.hypot(p.x, p.y))) || 1;
+        const scale = 0.76 / maxD;
+
+        chosen.forEach((p, idx) => {
+          const lx = p.x * scale;
+          const ly = p.y * scale;
+          water.molecules.push({
+            lx,
+            ly,
+            x: lx,
+            y: ly,
+            vx: (Math.random() - 0.5) * 0.4,
+            vy: (Math.random() - 0.5) * 0.4,
+            rot: Math.random() * Math.PI * 2,
+            vrot: (Math.random() - 0.5) * 2.5,
+            phase: idx * 0.65,
+            trail: [],
+          });
+        });
       })();
 
       function getWaterPhaseInfo(t) {
@@ -1001,28 +1958,28 @@
             title: "❄️ 固态：冰",
             tag: "温度 ≤ 0℃ · 固态",
             color: "#7dd3fc",
-            desc: "温度降到 0℃ 以下时，水会结成固态的冰。冰有固定的形状和体积。在微观世界里，水分子紧紧手拉手排成整齐的六角晶格，只能在原地微微抖动。",
+            desc: "温度降到 0℃ 以下时，水会结成固态的冰。在微观视野里，水分子通过氢键排成整齐的【六边形中空晶格】，中间留出空隙——这就是结冰后体积膨胀约 9%、冰能浮在水上的奥秘！",
             metrics: [
               ["当前温度", `${Math.round(t)}℃`],
-              ["物质形态", "固态（冰）"],
-              ["分子排布", "整齐规则 · 原地振动"],
+              ["物质形态", "固态（冰 · 体积膨胀）"],
+              ["分子排布", "六边形中空晶格"],
               ["变化提示", "向上划加热至 0℃ 开始熔化"],
             ],
-            quiz: "生活观察：为什么冬天装满水的玻璃瓶放室外容易冻裂？因为水结冰后体积会变大哦！",
+            quiz: "微观奥秘：双手拉开放大，观察六边形晶格中间的空隙，想想为什么装满水的玻璃瓶放室外会冻裂？",
           };
         }
         if (t < 4) {
           return {
             phase: "melting",
             title: "🧊 固液共存：冰水混合物",
-            tag: "0℃ 临界点 · 熔化 / 凝固",
+            tag: "0℃ 临界点 · 熔化 / 凝固平台",
             color: "#38bdf8",
-            desc: "0℃ 是冰的熔点，也是水的凝固点！继续吸热时，整齐排列的冰晶分子开始挣脱束缚变成流动的液态水（熔化）；放热时则重新凝结成冰（凝固）。",
+            desc: "0℃ 是冰的熔点，也是水的凝固点！观察左下角温度曲线：冰在熔化过程中不断吸热，但温度会短暂保持在 0℃ 平台期，直到六角晶格瓦解变成液态水。",
             metrics: [
               ["当前温度", `${Math.round(t)}℃`],
               ["物质形态", "固液共存"],
               ["相变过程", water.lastDirection >= 0 ? "熔化（吸热）" : "凝固（放热）"],
-              ["微观特点", "晶格瓦解 · 开始滑动"],
+              ["微观特点", "氢键断裂 · 晶格瓦解"],
             ],
             quiz: "科学重点：在标准大气压下，冰块正在融化时，冰水混合物的温度会一直保持在 0℃ 左右！",
           };
@@ -1033,102 +1990,162 @@
             title: "💧 液态：流动的水",
             tag: "0℃ ~ 100℃ · 液态",
             color: "#0ea5e9",
-            desc: "常温下的水是无色、无味、透明的液体，没有固定形状但有固定体积。微观上水分子依然靠得较近，但可以自由滑行碰撞；温度越高，它们游动得越欢快！",
+            desc: "液态水没有固定形状但有固定体积。微观上水分子彼此靠紧但可以自由滑行碰撞；加热到 60℃ 以上时，烧杯底部会出现气泡，上升遇到上方冷水会变小（沸腾前特征）。",
             metrics: [
               ["当前温度", `${Math.round(t)}℃`],
               ["物质形态", "液态（水）"],
-              ["分子运动", t > 60 ? "剧烈游动 · 蒸发加快" : "自由流动 · 彼此紧靠"],
-              ["变化提示", "向上划到 100℃ 看沸腾汽化"],
+              ["分子运动", t > 60 ? "剧烈碰撞 · 蒸发加快" : "自由滑动 · 彼此紧靠"],
+              ["气泡观察", t > 50 ? "沸腾前：上升变小" : "尚未产生气泡"],
             ],
-            quiz: "试试双手拉开放大：仔细对比 20℃ 和 80℃ 时微观水分子的运动速度有什么不同？",
+            quiz: "试试双手拉开放大：仔细对比 20℃ 和 80℃ 时水分子的碰撞速度和尾迹变化！",
           };
         }
         return {
           phase: "gas",
           title: "♨️ 气态：水蒸气（沸腾）",
-          tag: "温度 ≥ 100℃ · 沸腾汽化",
+          tag: "温度 ≥ 100℃ · 沸腾汽化平台",
           color: "#fb923c",
-          desc: "水加热到 100℃ 会剧烈沸腾，大量液态水吸热汽化成看不见的水蒸气！微观水分子获得巨大能量彻底挣脱束缚，高速四处飞散，间距瞬间拉大。遇冷玻璃片又会液化成小水珠。",
+          desc: "水加热到 100℃ 会剧烈沸腾！烧杯底部的气泡在上升过程中不断【由小变大】冲破水面；微观水分子彻底挣脱氢键束缚高速飞散。上方冷玻璃片上水蒸气遇冷液化成小水珠滴落。",
           metrics: [
             ["当前温度", `${Math.round(t)}℃`],
             ["物质形态", "气态（水蒸气）"],
-            ["相变过程", "沸腾汽化（剧烈吸热）"],
-            ["分子特征", "间距极大 · 高速乱撞"],
+            ["气泡规律", "沸腾时：上升由小变大"],
+            ["分子特征", "间距极大 · 高速碰撞"],
           ],
-          quiz: "易错考点：烧水时壶口看到的“白气”其实不是水蒸气（水蒸气无色看不见），而是水蒸气遇冷液化成的小水滴！",
+          quiz: "易错考点：烧水时看到的“白气”不是水蒸气（无色看不见），而是水蒸气遇冷液化成的小水滴！",
         };
       }
 
       function updateWater(dt) {
-        water.temp += (water.targetTemp - water.temp) * Math.min(1, dt * 5.2);
+        // Latent heat thermal inertia: slow down slightly when crossing 0°C or 100°C for realistic plateau curve
+        const nearPhase = Math.abs(water.temp - 0) < 2.5 || Math.abs(water.temp - 100) < 2.5;
+        const rate = nearPhase ? 1.85 : 4.8;
+        water.temp += (water.targetTemp - water.temp) * Math.min(1, dt * rate);
         water.zoom += (water.targetZoom - water.zoom) * Math.min(1, dt * 6.0);
-        water.heatFlash = Math.max(0, water.heatFlash - dt * 1.4);
+        water.heatFlash = Math.max(0, water.heatFlash - dt * 1.25);
+        water.coolFlash = Math.max(0, water.coolFlash - dt * 1.25);
 
         if (state.paused) return;
 
+        // Record Temperature-Time Curve history (~8 samples/sec)
+        water.historyTimer += dt;
+        if (water.historyTimer >= 0.12) {
+          water.historyTimer = 0;
+          water.history.push(water.temp);
+          if (water.history.length > 140) water.history.shift();
+        }
+
         const t = water.temp;
-        // Update bubbles
-        const bubbleSpeed = t >= 95 ? 1.7 : t > 55 ? 0.8 : 0.2;
+        // Bubbles & surface burst ripples
+        const bubbleSpeed = t >= 95 ? 1.85 : t > 50 ? 0.75 : 0.2;
         for (const b of water.bubbles) {
           b.y -= dt * b.speed * bubbleSpeed;
           if (b.y < 0) {
+            if (t >= 95 && Math.random() < 0.55) {
+              water.ripples.push({ x: b.x, r: 2, alpha: 0.85 });
+            }
             b.y = 1;
             b.x = 0.08 + Math.random() * 0.84;
           }
         }
+        for (let i = water.ripples.length - 1; i >= 0; i--) {
+          const rp = water.ripples[i];
+          rp.r += dt * 36;
+          rp.alpha -= dt * 1.9;
+          if (rp.alpha <= 0) water.ripples.splice(i, 1);
+        }
 
-        // Update steam clouds
-        const steamSpeed = t >= 95 ? 1.35 : 0.5;
+        // Steam & heating embers
+        const steamSpeed = t >= 95 ? 1.45 : 0.55;
         for (const v of water.vapors) {
           v.y -= dt * v.speed * steamSpeed;
           v.x += dt * v.drift * 0.3;
           if (v.y < 0) {
             v.y = 1;
-            v.x = 0.15 + Math.random() * 0.7;
+            v.x = 0.14 + Math.random() * 0.72;
+          }
+        }
+        for (const em of water.embers) {
+          em.y += dt * em.vy;
+          if (em.y > 110) {
+            em.y = 0;
+            em.x = (Math.random() - 0.5) * 140;
           }
         }
 
-        // Update H2O molecules physics
+        // Real 2D H2O Molecule Physics (Hexagonal solid -> Colliding liquid -> Ballistic gas)
         const isSolid = t <= 0;
         const isGas = t >= 98;
-        const energy = Math.max(0.08, (t + 25) / 145); // 0.08 .. 1.0
+        const energy = Math.max(0.08, (t + 25) / 145);
+        const mols = water.molecules;
 
-        for (const m of water.molecules) {
+        for (const m of mols) {
           if (isSolid) {
-            // Pull back strongly to hexagonal crystal lattice + small thermal vibration
-            const jitter = 0.015 + Math.max(0, (t + 20) / 20) * 0.02;
-            const targetX = m.lx + Math.sin(state.time * 14 + m.phase) * jitter;
-            const targetY = m.ly + Math.cos(state.time * 13 + m.phase) * jitter;
-            m.x += (targetX - m.x) * Math.min(1, dt * 8);
-            m.y += (targetY - m.y) * Math.min(1, dt * 8);
-            m.rot += Math.sin(state.time * 8 + m.phase) * dt * 0.8;
+            const jitter = 0.012 + Math.max(0, (t + 20) / 20) * 0.018;
+            const tx = m.lx + Math.sin(state.time * 15 + m.phase) * jitter;
+            const ty = m.ly + Math.cos(state.time * 14 + m.phase) * jitter;
+            m.x += (tx - m.x) * Math.min(1, dt * 8.5);
+            m.y += (ty - m.y) * Math.min(1, dt * 8.5);
+            m.vx *= 0.8;
+            m.vy *= 0.8;
+            m.rot += Math.sin(state.time * 8 + m.phase) * dt * 0.7;
+            m.trail.length = 0;
           } else if (!isGas) {
-            // Liquid: gravity settles toward bottom half, moderate roaming + soft boundary
-            const speedMul = 0.45 + energy * 1.65;
-            m.vx += (Math.random() - 0.5) * dt * 3.8 * speedMul;
-            m.vy += ((Math.random() - 0.5) * 3.8 * speedMul + 0.55) * dt; // gentle gravity
-            m.vx *= 0.96;
-            m.vy *= 0.96;
+            // Liquid (0°C .. 98°C): thermostat-driven thermal motion + rising convection + gradual evaporation
+            const heatNorm = Math.max(0, Math.min(1, t / 98)); // 0 at 0°C -> 1 at 98°C
+            const targetSpd = 0.28 + Math.pow(heatNorm, 1.25) * 1.48; // 0.28 (cold) -> 1.76 (near boiling)
+            const speedMul = 0.55 + heatNorm * 2.1;
+
+            // Thermal agitation + gentle thermal convection (hot bottom rises in center, cooler edges sink)
+            const convectY = t > 35 ? (Math.abs(m.x) < 0.42 ? -0.85 : 0.55) * heatNorm : 0;
+            const grav = 0.45 * (1 - heatNorm * 0.82);
+            m.vx += (Math.random() - 0.5) * dt * 4.2 * speedMul;
+            m.vy += ((Math.random() - 0.5) * 4.2 * speedMul + grav + convectY) * dt;
+
+            // Berendsen-style thermostat: smoothly regulate speed to match temperature so molecules never jam/freeze
+            const curSpd = Math.hypot(m.vx, m.vy);
+            if (curSpd < 0.05) {
+              const ang = Math.random() * Math.PI * 2;
+              m.vx = Math.cos(ang) * targetSpd;
+              m.vy = Math.sin(ang) * targetSpd;
+            } else {
+              const scale = 1 + (targetSpd / curSpd - 1) * Math.min(1, dt * 4.5);
+              m.vx *= scale;
+              m.vy *= scale;
+            }
+
             m.x += m.vx * dt;
             m.y += m.vy * dt;
             m.rot += m.vrot * dt * speedMul;
 
-            // Keep inside circle radius 0.82, preferring lower 70%
-            if (m.y < -0.15) { m.y = -0.15; m.vy = Math.abs(m.vy) * 0.6; }
+            // Surface ceiling rises gradually with temperature (evaporation into upper headspace as water heats!)
+            const surfaceY = -0.12 - Math.pow(heatNorm, 1.6) * 0.70;
+            if (m.y < surfaceY) {
+              m.y = surfaceY;
+              m.vy = Math.abs(m.vy) * 0.85;
+            }
             const dist = Math.hypot(m.x, m.y);
-            if (dist > 0.8) {
+            if (dist > 0.84) {
               const nx = m.x / dist;
               const ny = m.y / dist;
-              m.x = nx * 0.8;
-              m.y = ny * 0.8;
-              m.vx -= nx * 0.45;
-              m.vy -= ny * 0.45;
+              m.x = nx * 0.84;
+              m.y = ny * 0.84;
+              const dot = m.vx * nx + m.vy * ny;
+              if (dot > 0) {
+                m.vx -= 1.85 * dot * nx;
+                m.vy -= 1.85 * dot * ny;
+              }
+            }
+            if (t > 45) {
+              m.trail.push({ x: m.x, y: m.y });
+              if (m.trail.length > 6) m.trail.shift();
+            } else {
+              m.trail.length = 0;
             }
           } else {
-            // Gas: high-energy ballistic flight filling entire circle
-            const gasSpeed = 1.65 + (t - 98) * 0.03;
+            const gasSpeed = 1.6 + (t - 98) * 0.032;
             const curSpd = Math.hypot(m.vx, m.vy);
-            if (curSpd < gasSpeed * 0.6) {
+            if (curSpd < gasSpeed * 0.65) {
               const ang = Math.random() * Math.PI * 2;
               m.vx = Math.cos(ang) * gasSpeed;
               m.vy = Math.sin(ang) * gasSpeed;
@@ -1147,45 +2164,92 @@
               m.vx -= 2 * dot * nx;
               m.vy -= 2 * dot * ny;
             }
+            m.trail.push({ x: m.x, y: m.y });
+            if (m.trail.length > 8) m.trail.shift();
+          }
+        }
+
+        // Pairwise Elastic Collision & Soft Repulsion (prevents overlap without jamming!)
+        if (!isSolid) {
+          const minDist = isGas ? 0.145 : 0.148;
+          for (let i = 0; i < mols.length; i++) {
+            const a = mols[i];
+            for (let j = i + 1; j < mols.length; j++) {
+              const b = mols[j];
+              const dx = b.x - a.x;
+              const dy = b.y - a.y;
+              const d = Math.hypot(dx, dy);
+              if (d > 0.0001 && d < minDist) {
+                const nx = dx / d;
+                const ny = dy / d;
+                const overlap = (minDist - d) * 0.5;
+                a.x -= nx * overlap;
+                a.y -= ny * overlap;
+                b.x += nx * overlap;
+                b.y += ny * overlap;
+
+                const rvx = b.vx - a.vx;
+                const rvy = b.vy - a.vy;
+                const velAlongNormal = rvx * nx + rvy * ny;
+                if (velAlongNormal < 0) {
+                  const impulse = -(1 + (isGas ? 0.98 : 0.92)) * velAlongNormal * 0.5;
+                  a.vx -= impulse * nx;
+                  a.vy -= impulse * ny;
+                  b.vx += impulse * nx;
+                  b.vy += impulse * ny;
+                }
+              }
+            }
           }
         }
       }
 
-      function drawH2OMolecule(x, y, rot, scale) {
+      function drawH2OMolecule(ctx, x, y, rot, scale, speedGlow = 0) {
         ctx.save();
         ctx.translate(x, y);
+        if (speedGlow > 0.15) {
+          const g = ctx.createRadialGradient(0, 0, 2, 0, 0, 18 * scale);
+          g.addColorStop(0, `rgba(251, 146, 60, ${(speedGlow * 0.35).toFixed(2)})`);
+          g.addColorStop(1, "rgba(251, 146, 60, 0)");
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(0, 0, 18 * scale, 0, Math.PI * 2);
+          ctx.fill();
+        }
         ctx.rotate(rot);
-        const oR = 7.5 * scale;
-        const hR = 4.6 * scale;
-        const bond = 9.5 * scale;
+        const oR = 7.4 * scale;
+        const hR = 4.5 * scale;
+        const bond = 9.4 * scale;
         const halfAngle = 0.91; // ~104.5° / 2
-
         const h1x = Math.cos(-halfAngle) * bond;
         const h1y = Math.sin(-halfAngle) * bond;
         const h2x = Math.cos(halfAngle) * bond;
         const h2y = Math.sin(halfAngle) * bond;
 
-        // Bonds
-        ctx.strokeStyle = "rgba(226, 232, 240, 0.7)";
-        ctx.lineWidth = 2 * scale;
+        ctx.strokeStyle = "rgba(226, 232, 240, 0.75)";
+        ctx.lineWidth = 2.1 * scale;
         ctx.beginPath();
         ctx.moveTo(0, 0); ctx.lineTo(h1x, h1y);
         ctx.moveTo(0, 0); ctx.lineTo(h2x, h2y);
         ctx.stroke();
 
-        // Oxygen (Red)
-        const oGrad = ctx.createRadialGradient(-oR * 0.3, -oR * 0.3, 1, 0, 0, oR);
-        oGrad.addColorStop(0, "#fca5a5");
-        oGrad.addColorStop(0.6, "#ef4444");
-        oGrad.addColorStop(1, "#991b1b");
+        // Oxygen (Glossy Red)
+        const oGrad = ctx.createRadialGradient(-oR * 0.32, -oR * 0.32, 1, 0, 0, oR);
+        oGrad.addColorStop(0, "#fecaca");
+        oGrad.addColorStop(0.55, "#ef4444");
+        oGrad.addColorStop(1, "#7f1d1d");
         ctx.fillStyle = oGrad;
         ctx.beginPath();
         ctx.arc(0, 0, oR, 0, Math.PI * 2);
         ctx.fill();
 
-        // Hydrogens (White/Ice Blue)
+        // Hydrogens (Glossy Ice-White)
         for (const [hx, hy] of [[h1x, h1y], [h2x, h2y]]) {
-          ctx.fillStyle = "#f8fafc";
+          const hGrad = ctx.createRadialGradient(hx - hR * 0.3, hy - hR * 0.3, 0.6, hx, hy, hR);
+          hGrad.addColorStop(0, "#ffffff");
+          hGrad.addColorStop(0.7, "#e0f2fe");
+          hGrad.addColorStop(1, "#94a3b8");
+          ctx.fillStyle = hGrad;
           ctx.beginPath();
           ctx.arc(hx, hy, hR, 0, Math.PI * 2);
           ctx.fill();
@@ -1193,90 +2257,130 @@
         ctx.restore();
       }
 
-      function drawWater() {
+      function drawWater(dt) {
+        const ctx = wCtx;
         const w = state.width;
         const h = state.height;
         const t = water.temp;
 
-        // Ambient background responds subtly to temperature
+        // Ambient temperature-responsive backdrop
         const bgGrad = ctx.createLinearGradient(0, 0, 0, h);
         if (t <= 0) {
-          bgGrad.addColorStop(0, "#08172e");
+          bgGrad.addColorStop(0, "#06142a");
           bgGrad.addColorStop(1, "#0b2447");
         } else if (t >= 98) {
-          bgGrad.addColorStop(0, "#1c1224");
-          bgGrad.addColorStop(1, "#2a1215");
+          bgGrad.addColorStop(0, "#190f22");
+          bgGrad.addColorStop(1, "#2b1116");
         } else {
-          bgGrad.addColorStop(0, "#09152b");
+          bgGrad.addColorStop(0, "#071226");
           bgGrad.addColorStop(1, "#0d1f3c");
         }
         ctx.fillStyle = bgGrad;
         ctx.fillRect(0, 0, w, h);
 
-        // Layout transition based on zoom (1.0 -> side-by-side macro + micro; 2.6 -> huge microscope)
-        const zoomNorm = Math.max(0, Math.min(1, (water.zoom - 1.0) / 1.5));
-        const availW = state.showInfo ? w - 340 : w;
-        const centerX = availW * 0.5;
-        const centerY = h * 0.53;
+        // Subtle gesture frost / heat vignette flash
+        if (water.coolFlash > 0.01) {
+          const fg = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.25, w / 2, h / 2, Math.max(w, h) * 0.65);
+          fg.addColorStop(0, "rgba(125, 211, 252, 0)");
+          fg.addColorStop(1, `rgba(125, 211, 252, ${(water.coolFlash * 0.28).toFixed(2)})`);
+          ctx.fillStyle = fg;
+          ctx.fillRect(0, 0, w, h);
+        }
+        if (water.heatFlash > 0.01) {
+          const hg = ctx.createLinearGradient(0, h, 0, h * 0.55);
+          hg.addColorStop(0, `rgba(251, 146, 60, ${(water.heatFlash * 0.28).toFixed(2)})`);
+          hg.addColorStop(1, "rgba(251, 146, 60, 0)");
+          ctx.fillStyle = hg;
+          ctx.fillRect(0, h * 0.55, w, h * 0.45);
+        }
 
-        // ---- 1. Macro Beaker Experiment (fades & shrinks slightly when zooming deep into molecules) ----
-        const beakerAlpha = 1 - zoomNorm * 0.65;
-        const beakerX = centerX - availW * 0.21 - zoomNorm * 70;
-        const beakerY = centerY + 25;
-        const bw = 210;
-        const bh = 235;
+        const zoomNorm = Math.max(0, Math.min(1, (water.zoom - 1.0) / 1.5));
+        const availW = state.showInfo ? w - 336 : w;
+        const centerX = availW * 0.5;
+        const centerY = state.challengeMode ? h * 0.56 : h * 0.51;
+
+        // ---- 1. Macro Borosilicate Beaker Experiment ----
+        const beakerAlpha = 1 - zoomNorm * 0.7;
+        const beakerX = centerX - availW * 0.21 - zoomNorm * 65;
+        const beakerY = centerY + 12;
+        const bw = 206;
+        const bh = 232;
 
         ctx.save();
         ctx.globalAlpha = beakerAlpha;
 
-        // Lab desk surface
-        ctx.fillStyle = "rgba(30, 41, 59, 0.85)";
-        ctx.fillRect(beakerX - 165, beakerY + bh * 0.5 + 54, 330, 14);
-
-        // Heater / Cooler base
-        ctx.fillStyle = "#334155";
-        roundRect(ctx, beakerX - 96, beakerY + bh * 0.5 + 16, 192, 38, 10);
+        // Lab bench surface
+        ctx.fillStyle = "rgba(30, 41, 59, 0.88)";
+        roundRect(ctx, beakerX - 155, beakerY + bh * 0.5 + 52, 310, 12, 6);
         ctx.fill();
 
-        // Flame when hot or heating, frost glow when cold
+        // Heater / Cooler apparatus base
+        const baseGrad = ctx.createLinearGradient(beakerX - 96, 0, beakerX + 96, 0);
+        baseGrad.addColorStop(0, "#1e293b");
+        baseGrad.addColorStop(0.5, "#475569");
+        baseGrad.addColorStop(1, "#1e293b");
+        ctx.fillStyle = baseGrad;
+        roundRect(ctx, beakerX - 96, beakerY + bh * 0.5 + 16, 192, 36, 10);
+        ctx.fill();
+
+        // Multi-layer Flame or Cryo Frost Plate
         if (t > 32 || (water.lastDirection > 0 && water.heatFlash > 0)) {
           const intensity = t >= 98 ? 1.0 : Math.min(1, Math.max(0.45, (t - 25) / 75));
-          const flicker = Math.sin(state.time * 22) * 4;
-          const flameH = (26 + intensity * 24) + flicker;
-          const fGrad = ctx.createRadialGradient(beakerX, beakerY + bh * 0.5 + 14, 3, beakerX, beakerY + bh * 0.5, flameH);
+          const flicker = Math.sin(state.time * 24) * 3.5;
+          const flameH = 26 + intensity * 24 + flicker;
+          // Outer orange flame
+          const fGrad = ctx.createRadialGradient(beakerX, beakerY + bh * 0.5 + 14, 3, beakerX, beakerY + bh * 0.5 + 2, flameH);
           fGrad.addColorStop(0, "#fef08a");
-          fGrad.addColorStop(0.5, "#fb923c");
+          fGrad.addColorStop(0.45, "#fb923c");
           fGrad.addColorStop(1, "rgba(239, 68, 68, 0)");
           ctx.fillStyle = fGrad;
           ctx.beginPath();
-          ctx.ellipse(beakerX, beakerY + bh * 0.5 + 8, 52 * intensity, flameH * 0.55, 0, 0, Math.PI * 2);
+          ctx.ellipse(beakerX, beakerY + bh * 0.5 + 8, 54 * intensity, flameH * 0.56, 0, 0, Math.PI * 2);
           ctx.fill();
+          // Inner blue combustion core
+          ctx.fillStyle = "rgba(56, 189, 248, 0.72)";
+          ctx.beginPath();
+          ctx.ellipse(beakerX, beakerY + bh * 0.5 + 13, 24 * intensity, 10, 0, 0, Math.PI * 2);
+          ctx.fill();
+          // Rising heat embers
+          ctx.fillStyle = "rgba(253, 224, 71, 0.7)";
+          for (const em of water.embers) {
+            const a = Math.max(0, 1 - em.y / 110) * intensity;
+            ctx.globalAlpha = beakerAlpha * a;
+            ctx.beginPath();
+            ctx.arc(beakerX + em.x * 0.55, beakerY + bh * 0.5 + 10 - em.y, em.r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.globalAlpha = beakerAlpha;
         } else if (t <= 4) {
-          const cGrad = ctx.createRadialGradient(beakerX, beakerY + bh * 0.5 + 12, 4, beakerX, beakerY + bh * 0.5 + 10, 70);
-          cGrad.addColorStop(0, "rgba(125, 211, 252, 0.8)");
+          const cGrad = ctx.createRadialGradient(beakerX, beakerY + bh * 0.5 + 12, 4, beakerX, beakerY + bh * 0.5 + 10, 74);
+          cGrad.addColorStop(0, "rgba(186, 230, 253, 0.9)");
+          cGrad.addColorStop(0.5, "rgba(56, 189, 248, 0.45)");
           cGrad.addColorStop(1, "rgba(56, 189, 248, 0)");
           ctx.fillStyle = cGrad;
           ctx.beginPath();
-          ctx.ellipse(beakerX, beakerY + bh * 0.5 + 10, 74, 24, 0, 0, Math.PI * 2);
+          ctx.ellipse(beakerX, beakerY + bh * 0.5 + 10, 80, 24, 0, 0, Math.PI * 2);
           ctx.fill();
         }
 
-        // Condensation cold glass plate above beaker when steaming
-        if (t >= 80) {
-          const plateY = beakerY - bh * 0.5 - 56;
-          ctx.fillStyle = "rgba(186, 230, 253, 0.25)";
-          ctx.strokeStyle = "rgba(186, 230, 253, 0.65)";
+        // Condensation Cold Glass Plate (>= 75°C)
+        if (t >= 75) {
+          const plateY = beakerY - bh * 0.5 - 54;
+          ctx.fillStyle = "rgba(186, 230, 253, 0.24)";
+          ctx.strokeStyle = "rgba(186, 230, 253, 0.72)";
           ctx.lineWidth = 2;
-          roundRect(ctx, beakerX - 95, plateY, 190, 12, 5);
+          roundRect(ctx, beakerX - 96, plateY, 192, 12, 5);
           ctx.fill();
           ctx.stroke();
 
-          // Condensed water droplets on underside
+          // Forming & dripping condensed water droplets
           ctx.fillStyle = "#7dd3fc";
           for (let i = -3; i <= 3; i++) {
-            const dropY = plateY + 14 + ((state.time * 18 + Math.abs(i) * 9) % 10);
+            const phase = (state.time * 0.9 + Math.abs(i) * 0.37) % 1;
+            const dropY = plateY + 12 + (phase > 0.72 ? (phase - 0.72) * 145 : phase * 5);
+            const dropR = phase > 0.72 ? 2.4 : 1.5 + phase * 2.2;
             ctx.beginPath();
-            ctx.arc(beakerX + i * 22, dropY, 2.6, 0, Math.PI * 2);
+            ctx.arc(beakerX + i * 24, dropY, dropR, 0, Math.PI * 2);
             ctx.fill();
           }
           if (state.showInfo) {
@@ -1288,15 +2392,15 @@
         }
 
         // Steam clouds rising from beaker
-        if (t >= 60) {
-          const steamAlpha = Math.min(0.65, (t - 55) / 55);
+        if (t >= 58) {
+          const steamAlpha = Math.min(0.68, (t - 54) / 52);
           for (const v of water.vapors) {
             const vx = beakerX - bw * 0.42 + v.x * bw * 0.84;
-            const vy = beakerY - bh * 0.5 - 6 - (1 - v.y) * 95;
+            const vy = beakerY - bh * 0.5 - 4 - (1 - v.y) * 90;
             const a = steamAlpha * v.y;
             ctx.fillStyle = `rgba(226, 232, 240, ${a.toFixed(2)})`;
             ctx.beginPath();
-            ctx.arc(vx, vy, v.r * (1.2 - v.y * 0.4), 0, Math.PI * 2);
+            ctx.arc(vx, vy, v.r * (1.25 - v.y * 0.4), 0, Math.PI * 2);
             ctx.fill();
           }
         }
@@ -1304,56 +2408,73 @@
         // Beaker interior content
         const left = beakerX - bw * 0.5;
         const top = beakerY - bh * 0.5;
-        const liquidRatio = t >= 100 ? Math.max(0.28, 0.62 - (t - 100) * 0.015) : 0.64;
-        const liquidTop = top + bh * (1 - liquidRatio);
+        // True volume expansion on freezing! Normal liquid = 0.60 (~120 mL), Solid ice = 0.67 (~134 mL, +9%+)
+        let levelRatio = 0.60;
+        if (t <= 0) {
+          const freezeFactor = Math.min(1, Math.max(0, -t / 8));
+          levelRatio = 0.60 + freezeFactor * 0.085;
+        } else if (t >= 100) {
+          levelRatio = Math.max(0.30, 0.60 - (t - 100) * 0.014);
+        }
+        const liquidTop = top + bh * (1 - levelRatio);
 
         ctx.save();
         roundRect(ctx, left + 4, top + 4, bw - 8, bh - 8, 12);
         ctx.clip();
 
-        // Liquid water body (or solid ice block)
         if (t <= -2) {
-          // Solid ice block filling lower part
+          // Expanded crystalline ice block
           const iceGrad = ctx.createLinearGradient(left, liquidTop, left + bw, top + bh);
-          iceGrad.addColorStop(0, "rgba(186, 230, 253, 0.88)");
-          iceGrad.addColorStop(0.5, "rgba(125, 211, 252, 0.78)");
-          iceGrad.addColorStop(1, "rgba(56, 189, 248, 0.82)");
+          iceGrad.addColorStop(0, "rgba(224, 242, 254, 0.92)");
+          iceGrad.addColorStop(0.45, "rgba(125, 211, 252, 0.82)");
+          iceGrad.addColorStop(1, "rgba(56, 189, 248, 0.86)");
           ctx.fillStyle = iceGrad;
-          ctx.fillRect(left, liquidTop - 8, bw, bh);
-          // Crystal highlight facets
-          ctx.strokeStyle = "rgba(255, 255, 255, 0.55)";
-          ctx.lineWidth = 2;
+          ctx.fillRect(left, liquidTop, bw, bh);
+          // Internal crystalline facets
+          ctx.strokeStyle = "rgba(255, 255, 255, 0.58)";
+          ctx.lineWidth = 1.8;
           ctx.beginPath();
-          ctx.moveTo(left + 28, liquidTop + 12); ctx.lineTo(left + 72, liquidTop + 62);
-          ctx.moveTo(left + 125, liquidTop + 18); ctx.lineTo(left + 168, liquidTop + 76);
+          ctx.moveTo(left + 22, liquidTop + 14); ctx.lineTo(left + 74, liquidTop + 68);
+          ctx.moveTo(left + 115, liquidTop + 10); ctx.lineTo(left + 170, liquidTop + 74);
+          ctx.moveTo(left + 64, liquidTop + 90); ctx.lineTo(left + 132, liquidTop + 128);
           ctx.stroke();
         } else {
-          // Animated liquid wave
+          // Animated liquid water with meniscus
           const wGrad = ctx.createLinearGradient(0, liquidTop, 0, top + bh);
-          wGrad.addColorStop(0, t >= 96 ? "rgba(56, 189, 248, 0.78)" : "rgba(14, 165, 233, 0.75)");
-          wGrad.addColorStop(1, "rgba(3, 105, 161, 0.9)");
+          wGrad.addColorStop(0, t >= 96 ? "rgba(56, 189, 248, 0.82)" : "rgba(14, 165, 233, 0.78)");
+          wGrad.addColorStop(1, "rgba(3, 105, 161, 0.92)");
           ctx.fillStyle = wGrad;
           ctx.beginPath();
           ctx.moveTo(left, top + bh);
-          const amp = t >= 96 ? 6.5 : 3.0;
-          const freq = t >= 96 ? 9 : 4;
-          for (let x = 0; x <= bw; x += 8) {
-            const wy = liquidTop + Math.sin(x * 0.05 + state.time * freq) * amp;
+          const amp = t >= 96 ? 6.2 : 2.6;
+          const freq = t >= 96 ? 9.5 : 3.8;
+          for (let x = 0; x <= bw; x += 7) {
+            const meniscus = Math.pow((x - bw / 2) / (bw / 2), 4) * -4;
+            const wy = liquidTop + meniscus + Math.sin(x * 0.055 + state.time * freq) * amp;
             ctx.lineTo(left + x, wy);
           }
           ctx.lineTo(left + bw, top + bh);
           ctx.closePath();
           ctx.fill();
 
-          // Floating melting ice cubes around 0°C ~ 12°C
+          // Surface burst ripples when boiling
+          for (const rp of water.ripples) {
+            ctx.strokeStyle = `rgba(224, 242, 254, ${rp.alpha.toFixed(2)})`;
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.ellipse(left + 12 + rp.x * (bw - 24), liquidTop + 2, rp.r, rp.r * 0.3, 0, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+
+          // Floating melting ice cubes (0°C ~ 14°C)
           if (t < 14) {
             const cubeScale = Math.max(0.25, 1 - (t + 2) / 16);
-            for (const offset of [-48, 4, 46]) {
+            for (const offset of [-48, 4, 48]) {
               const bob = Math.sin(state.time * 2.5 + offset) * 3;
               ctx.save();
-              ctx.translate(beakerX + offset, liquidTop + 12 + bob);
+              ctx.translate(beakerX + offset, liquidTop + 10 + bob);
               ctx.rotate(offset * 0.008);
-              ctx.fillStyle = "rgba(224, 242, 254, 0.85)";
+              ctx.fillStyle = "rgba(224, 242, 254, 0.88)";
               ctx.strokeStyle = "#ffffff";
               ctx.lineWidth = 1.5;
               const s = 34 * cubeScale;
@@ -1364,44 +2485,73 @@
             }
           }
 
-          // Rising bubbles when warm / boiling
+          // Physically accurate bubbles:
+          // Pre-boiling (45..94°C): bubbles SHRINK as they rise into cooler upper water!
+          // Boiling (>=95°C): bubbles GROW LARGER as they rise to the surface!
           if (t >= 45) {
-            const count = t >= 96 ? water.bubbles.length : Math.floor(water.bubbles.length * 0.45);
-            ctx.strokeStyle = "rgba(224, 242, 254, 0.85)";
+            const isBoiling = t >= 95;
+            const count = isBoiling ? water.bubbles.length : Math.floor(water.bubbles.length * 0.45);
+            ctx.strokeStyle = "rgba(224, 242, 254, 0.9)";
             ctx.lineWidth = 1.4;
             for (let i = 0; i < count; i++) {
               const b = water.bubbles[i];
-              const bx = left + 12 + b.x * (bw - 24);
+              const bx = left + 14 + b.x * (bw - 28);
               const by = liquidTop + 8 + b.y * (top + bh - liquidTop - 16);
+              // b.y: 1 = bottom, 0 = top
+              const sizeFactor = isBoiling
+                ? 0.55 + (1 - b.y) * 1.35 // Grows larger rising up!
+                : 0.35 + b.y * 0.95;      // Shrinks rising up!
               ctx.beginPath();
-              ctx.arc(bx, by, b.r * (t >= 96 ? 1.2 : 0.7), 0, Math.PI * 2);
+              ctx.arc(bx, by, b.r * sizeFactor, 0, Math.PI * 2);
               ctx.stroke();
             }
           }
         }
         ctx.restore();
 
-        // Glass beaker outline & volume ticks
-        ctx.strokeStyle = "rgba(226, 232, 240, 0.72)";
+        // Borosilicate glass outline + specular highlights + mL ticks
+        ctx.strokeStyle = "rgba(226, 232, 240, 0.78)";
         ctx.lineWidth = 3;
         roundRect(ctx, left, top, bw, bh, 14);
         ctx.stroke();
-        ctx.strokeStyle = "rgba(226, 232, 240, 0.38)";
-        ctx.lineWidth = 1.5;
+
+        // Left & right glass specular reflection strips
+        ctx.fillStyle = "rgba(255, 255, 255, 0.14)";
+        roundRect(ctx, left + 10, top + 14, 9, bh - 30, 5);
+        ctx.fill();
+        ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
+        roundRect(ctx, left + bw - 16, top + 18, 5, bh - 36, 3);
+        ctx.fill();
+
+        // Measurement ticks (50 / 100 / 150 / 200 mL)
+        ctx.strokeStyle = "rgba(226, 232, 240, 0.45)";
+        ctx.fillStyle = "rgba(226, 232, 240, 0.65)";
+        ctx.font = "600 10px sans-serif";
+        ctx.textAlign = "left";
+        ctx.lineWidth = 1.4;
         for (let i = 1; i <= 4; i++) {
           const ty = top + bh - i * 44;
           ctx.beginPath();
-          ctx.moveTo(left + 8, ty);
-          ctx.lineTo(left + 26, ty);
+          ctx.moveTo(left + 6, ty);
+          ctx.lineTo(left + 22, ty);
           ctx.stroke();
+          ctx.fillText(`${i * 50}mL`, left + 26, ty + 3);
+        }
+
+        // Volume expansion callout when frozen
+        if (t <= -2 && state.showInfo) {
+          ctx.fillStyle = "#7dd3fc";
+          ctx.font = "700 11.5px sans-serif";
+          ctx.textAlign = "right";
+          ctx.fillText("↑ 结冰体积膨胀 ~9%", left + bw - 8, liquidTop - 8);
         }
 
         // Thermometer next to beaker
         const tx = left - 44;
-        const tyTop = top + 12;
-        const th = bh - 12;
-        ctx.fillStyle = "rgba(15, 23, 42, 0.9)";
-        ctx.strokeStyle = "rgba(226, 232, 240, 0.65)";
+        const tyTop = top + 10;
+        const th = bh - 10;
+        ctx.fillStyle = "rgba(15, 23, 42, 0.92)";
+        ctx.strokeStyle = "rgba(226, 232, 240, 0.68)";
         ctx.lineWidth = 2;
         roundRect(ctx, tx - 8, tyTop, 16, th - 16, 8);
         ctx.fill();
@@ -1416,20 +2566,17 @@
         ctx.arc(tx, tyTop + th - 10, 14, 0, Math.PI * 2);
         ctx.fill();
 
-        // Temperature readout
         ctx.font = "700 18px sans-serif";
         ctx.fillStyle = "#f8fafc";
         ctx.textAlign = "center";
         ctx.fillText(`${Math.round(t)}℃`, tx, tyTop - 16);
-
         ctx.restore();
 
-        // ---- 2. Microscopic H2O Molecule Loupe (scales smoothly with zoom) ----
-        const microR = Math.min(availW * 0.25, h * 0.34) * (0.82 + zoomNorm * 0.48);
+        // ---- 2. Microscopic H2O Molecule Loupe ----
+        const microR = Math.min(availW * 0.25, h * 0.34) * (0.82 + zoomNorm * 0.46);
         const microX = (centerX + availW * 0.21) * (1 - zoomNorm) + centerX * zoomNorm;
-        const microY = centerY + 6;
+        const microY = centerY + 2;
 
-        // Connector dashed lines from beaker to microscope when side-by-side
         if (zoomNorm < 0.7) {
           ctx.save();
           ctx.globalAlpha = (1 - zoomNorm / 0.7) * 0.55;
@@ -1445,27 +2592,28 @@
           ctx.restore();
         }
 
-        // Microscope circular viewport
         ctx.save();
         ctx.beginPath();
         ctx.arc(microX, microY, microR, 0, Math.PI * 2);
         const mBg = ctx.createRadialGradient(microX, microY, microR * 0.1, microX, microY, microR);
-        mBg.addColorStop(0, "rgba(15, 29, 58, 0.95)");
-        mBg.addColorStop(1, "rgba(7, 13, 28, 0.98)");
+        mBg.addColorStop(0, "rgba(15, 29, 58, 0.96)");
+        mBg.addColorStop(1, "rgba(6, 11, 24, 0.99)");
         ctx.fillStyle = mBg;
         ctx.fill();
         ctx.clip();
 
-        // Solid hydrogen-bond lattice lines
-        if (t <= 2) {
-          ctx.strokeStyle = "rgba(125, 211, 252, 0.25)";
-          ctx.lineWidth = 1.3;
+        // Dynamic hydrogen bonds (strong hexagonal rings in solid; transient flickers in liquid)
+        if (t < 88) {
+          const bondDist = t <= 0 ? 0.31 : 0.24;
+          const bondAlpha = t <= 0 ? 0.48 : Math.max(0.06, 0.24 * (1 - t / 90));
+          ctx.strokeStyle = `rgba(125, 211, 252, ${bondAlpha.toFixed(2)})`;
+          ctx.lineWidth = t <= 0 ? 1.8 : 1.1;
           ctx.setLineDash([4, 4]);
           for (let i = 0; i < water.molecules.length; i++) {
             const a = water.molecules[i];
             for (let j = i + 1; j < water.molecules.length; j++) {
               const b = water.molecules[j];
-              if (Math.hypot(a.x - b.x, a.y - b.y) < 0.30) {
+              if (Math.hypot(a.x - b.x, a.y - b.y) < bondDist) {
                 ctx.beginPath();
                 ctx.moveTo(microX + a.x * microR, microY + a.y * microR);
                 ctx.lineTo(microX + b.x * microR, microY + b.y * microR);
@@ -1476,10 +2624,30 @@
           ctx.setLineDash([]);
         }
 
-        // Draw all H2O molecules
-        const molScale = (microR / 155) * (0.95 + zoomNorm * 0.25);
+        // Draw kinetic motion trails & H2O molecules
+        const molScale = (microR / 155) * (0.95 + zoomNorm * 0.24);
         for (const m of water.molecules) {
-          drawH2OMolecule(microX + m.x * microR, microY + m.y * microR, m.rot, molScale);
+          if (m.trail.length > 1) {
+            ctx.strokeStyle = t >= 98 ? "rgba(251, 146, 60, 0.32)" : "rgba(56, 189, 248, 0.22)";
+            ctx.lineWidth = 2.2 * molScale;
+            ctx.beginPath();
+            m.trail.forEach((pt, idx) => {
+              const px = microX + pt.x * microR;
+              const py = microY + pt.y * microR;
+              if (idx === 0) ctx.moveTo(px, py);
+              else ctx.lineTo(px, py);
+            });
+            ctx.stroke();
+          }
+          const spd = Math.hypot(m.vx, m.vy);
+          drawH2OMolecule(
+            ctx,
+            microX + m.x * microR,
+            microY + m.y * microR,
+            m.rot,
+            molScale,
+            t >= 70 ? Math.min(1, spd * 0.45) : 0
+          );
         }
         ctx.restore();
 
@@ -1490,7 +2658,6 @@
         ctx.lineWidth = 3.5;
         ctx.stroke();
 
-        // Microscope caption
         ctx.font = "700 14px sans-serif";
         ctx.fillStyle = "#e2e8f0";
         ctx.textAlign = "center";
@@ -1499,20 +2666,186 @@
           microX,
           microY - microR - 14
         );
+
+        // ---- 3. Real-time Temperature-Time Curve Inset (Bottom-Left) ----
+        drawTempTimeCurve(ctx, w, h);
+
+        updateAndDrawSharedFx(ctx, dt);
       }
 
-      function roundRect(c, x, y, w, h, r) {
-        c.beginPath();
-        c.moveTo(x + r, y);
-        c.arcTo(x + w, y, x + w, y + h, r);
-        c.arcTo(x + w, y + h, x, y + h, r);
-        c.arcTo(x, y + h, x, y, r);
-        c.arcTo(x, y, x + w, y, r);
-        c.closePath();
+      function drawTempTimeCurve(ctx, w, h) {
+        const cw = 268;
+        const ch = 108;
+        const cx = 18;
+        const cy = h - ch - 14;
+
+        ctx.save();
+        ctx.fillStyle = "rgba(11, 19, 38, 0.88)";
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.42)";
+        ctx.lineWidth = 1.2;
+        roundRect(ctx, cx, cy, cw, ch, 12);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.font = "700 11.5px sans-serif";
+        ctx.fillStyle = "#7dd3fc";
+        ctx.textAlign = "left";
+        ctx.fillText("📈 实时温度—时间曲线（0℃ 熔点 / 100℃ 沸点）", cx + 10, cy + 17);
+
+        const gx = cx + 32;
+        const gy = cy + 26;
+        const gw = cw - 44;
+        const gh = ch - 38;
+
+        const mapY = (temp) => gy + gh * (1 - (Math.max(-20, Math.min(120, temp)) + 20) / 140);
+
+        // Reference dashed lines at 100°C and 0°C
+        ctx.setLineDash([3, 3]);
+        ctx.lineWidth = 1;
+        for (const [val, col] of [[100, "rgba(251, 146, 60, 0.65)"], [0, "rgba(125, 211, 252, 0.65)"]]) {
+          const yy = mapY(val);
+          ctx.strokeStyle = col;
+          ctx.beginPath();
+          ctx.moveTo(gx, yy);
+          ctx.lineTo(gx + gw, yy);
+          ctx.stroke();
+          ctx.fillStyle = col;
+          ctx.font = "600 9.5px sans-serif";
+          ctx.textAlign = "right";
+          ctx.fillText(`${val}℃`, gx - 4, yy + 3);
+        }
+        ctx.setLineDash([]);
+
+        // Plot live temperature curve
+        const hist = water.history;
+        if (hist.length > 1) {
+          ctx.strokeStyle = water.temp >= 98 ? "#fb923c" : water.temp <= 0 ? "#7dd3fc" : "#38bdf8";
+          ctx.lineWidth = 2.2;
+          ctx.beginPath();
+          hist.forEach((val, i) => {
+            const px = gx + (i / (hist.length - 1)) * gw;
+            const py = mapY(val);
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          });
+          ctx.stroke();
+
+          // Live dot at tip
+          const lastY = mapY(hist[hist.length - 1]);
+          ctx.fillStyle = "#f8fafc";
+          ctx.beginPath();
+          ctx.arc(gx + gw, lastY, 3.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
       }
 
       // =========================================================================
-      // 4. UI Synchronization (HUD, Presets, Knowledge Card, Gesture Dock)
+      // 4. Classroom Interactive Challenges (🎯 课堂互动闯关)
+      // =========================================================================
+      const CHALLENGES = [
+        {
+          scene: "solar",
+          text: "用「左右划」找到【地球】，并用「双手拉开」放大观察 23.5° 地轴与昼夜交替！",
+          check: () => state.activeScene === "solar" && solar.selectedIdx === 3 && solar.targetZoom >= 2.2,
+        },
+        {
+          scene: "solar",
+          text: "观察地球公转至【北半球夏至】（操场影子最短）并用「握拳」定格画面！",
+          check: () =>
+            state.activeScene === "solar" &&
+            solar.selectedIdx === 3 &&
+            state.paused &&
+            getEarthSeasonInfo(solar.angles[3]).name.includes("夏至"),
+        },
+        {
+          scene: "water",
+          text: "切换到「水的三态」，用「向上划」隔空加热至【100℃ 沸腾】观察气泡变大与冷玻璃片液化！",
+          check: () => state.activeScene === "water" && water.temp >= 98,
+        },
+        {
+          scene: "water",
+          text: "用「向下划」降温至【0℃ 以下结冰】，再「双手拉开」放大观察六边形中空冰晶！",
+          check: () => state.activeScene === "water" && water.temp <= -2 && water.targetZoom >= 1.6,
+        },
+      ];
+      let challengeIdx = 0;
+      let challengeDone = false;
+
+      const challengeBar = document.getElementById("challengeBar");
+      const challengeBadge = document.getElementById("challengeBadge");
+      const challengeText = document.getElementById("challengeText");
+
+      function renderChallenge() {
+        challengeBar.classList.toggle("visible", state.challengeMode);
+        challengeBar.classList.toggle("completed", challengeDone);
+        const ch = CHALLENGES[challengeIdx];
+        challengeBadge.textContent = challengeDone
+          ? `✅ 完成 ${challengeIdx + 1}/${CHALLENGES.length}`
+          : `🎯 任务 ${challengeIdx + 1}/${CHALLENGES.length}`;
+        challengeText.textContent = challengeDone ? "太棒了！实验现象已达成，点击「下一题」继续挑战！" : ch.text;
+      }
+
+      function checkChallengeProgress() {
+        if (!state.challengeMode || challengeDone) return;
+        const ch = CHALLENGES[challengeIdx];
+        if (ch.check()) {
+          challengeDone = true;
+          SoundFX.playSuccess();
+          spawnConfetti(state.width * 0.5, state.height * 0.42, 54);
+          renderChallenge();
+          showToast("🎉 课堂闯关", `任务 ${challengeIdx + 1} 达成！`);
+        }
+      }
+
+      document.getElementById("btnChallenge").onclick = () => {
+        state.challengeMode = !state.challengeMode;
+        document.getElementById("btnChallenge").classList.toggle("active", state.challengeMode);
+        challengeDone = false;
+        if (state.challengeMode) {
+          const matchIdx = CHALLENGES.findIndex((c) => c.scene === state.activeScene);
+          if (matchIdx >= 0) challengeIdx = matchIdx;
+        }
+        renderChallenge();
+        SoundFX.playSwitch();
+      };
+      document.getElementById("btnNextChallenge").onclick = () => {
+        challengeIdx = (challengeIdx + 1) % CHALLENGES.length;
+        challengeDone = false;
+        if (CHALLENGES[challengeIdx].scene !== state.activeScene) {
+          switchScene(CHALLENGES[challengeIdx].scene);
+        }
+        renderChallenge();
+        SoundFX.playSwitch();
+      };
+
+      // Sound & Projection Mode Toggles
+      const btnSound = document.getElementById("btnSound");
+      btnSound.onclick = () => {
+        SoundFX.enabled = !SoundFX.enabled;
+        btnSound.classList.toggle("active", SoundFX.enabled);
+        btnSound.textContent = SoundFX.enabled ? "🔊 音效" : "🔇 静音";
+        if (SoundFX.enabled) SoundFX.playSwitch();
+      };
+
+      function toggleProjectionMode() {
+        state.projectionMode = !state.projectionMode;
+        document.body.classList.toggle("projection-mode", state.projectionMode);
+        document.getElementById("btnProjection").classList.toggle("active", state.projectionMode);
+        setTimeout(resizeAll, 260);
+      }
+      document.getElementById("btnProjection").onclick = toggleProjectionMode;
+      document.getElementById("btnExitProjection").onclick = toggleProjectionMode;
+      window.addEventListener("keydown", (ev) => {
+        if (ev.target && /INPUT|TEXTAREA|SELECT/.test(ev.target.tagName)) return;
+        if ((ev.key === "f" || ev.key === "F") && !ev.metaKey && !ev.ctrlKey) {
+          ev.preventDefault();
+          toggleProjectionMode();
+        }
+      });
+
+      // =========================================================================
+      // 5. UI Synchronization (HUD, Presets, Knowledge Card, Gesture Dock)
       // =========================================================================
       const hudMain = document.getElementById("hudMain");
       const hudSub = document.getElementById("hudSub");
@@ -1555,7 +2888,10 @@
             const btn = document.createElement("button");
             btn.className = "preset-btn" + (solar.selectedIdx === idx ? " active" : "");
             btn.textContent = `${p.emoji} ${p.id === "earth" ? "地球·四季" : p.name}`;
-            btn.onclick = () => selectPlanet(idx);
+            btn.onclick = () => {
+              selectPlanet(idx);
+              SoundFX.playSwitch();
+            };
             presetStrip.appendChild(btn);
           });
         } else {
@@ -1565,9 +2901,11 @@
             btn.className = "preset-btn" + (isNear ? " active" : "");
             btn.textContent = wp.name;
             btn.onclick = () => {
-              water.lastDirection = wp.temp >= water.targetTemp ? 1 : -1;
+              const dir = wp.temp >= water.targetTemp ? 1 : -1;
+              water.lastDirection = dir;
               water.targetTemp = wp.temp;
-              water.heatFlash = 1.0;
+              if (dir > 0) { water.heatFlash = 1.0; SoundFX.playHeat(); }
+              else { water.coolFlash = 1.0; SoundFX.playCool(); }
               syncUI();
             };
             presetStrip.appendChild(btn);
@@ -1579,21 +2917,21 @@
         const items =
           state.activeScene === "solar"
             ? [
-                { action: "navigate", params: { dir: 1 }, icon: "👈👉", title: "左右划", hint: "切换行星视角" },
+                { action: "navigate", params: { dir: 1 }, icon: "👈👉", title: "左右划", hint: "切换 3D 行星" },
                 { action: "zoom", params: { delta: 1 }, icon: "🙌", title: "双手拉开/合拢", hint: "缩放行星特写" },
                 { action: "adjust", params: { delta: 1 }, icon: "👆👇", title: "上下划", hint: "调节公转流速" },
-                { action: "toggle_play", params: { state: "toggle" }, icon: "✊🖐", title: "握拳 / 张掌", hint: "暂停 / 继续运行" },
+                { action: "toggle_play", params: { state: "toggle" }, icon: "✊🖐", title: "握拳 / 张掌", hint: "暂停 / 继续" },
                 { action: "toggle_info", params: {}, icon: "✌️", title: "剪刀手", hint: "科学标注开关" },
-                { action: "confirm", params: {}, icon: "👌", title: "OK 捏合", hint: "切换至水的三态" },
-                { action: "reset", params: {}, icon: "🔄", title: "双手握拳→张掌", hint: "一键全景复位" },
+                { action: "confirm", params: {}, icon: "👌", title: "OK 捏合", hint: "切换水的三态" },
+                { action: "reset", params: {}, icon: "🔄", title: "双手握拳→张掌", hint: "全景复位" },
               ]
             : [
                 { action: "adjust", params: { delta: 1 }, icon: "👆👇", title: "向上/向下划", hint: "隔空升温 / 降温" },
                 { action: "zoom", params: { delta: 1 }, icon: "🙌", title: "双手拉开/合拢", hint: "放大微观水分子" },
-                { action: "navigate", params: { dir: 1 }, icon: "👈👉", title: "左右划", hint: "切换冰/水/汽节点" },
-                { action: "toggle_play", params: { state: "toggle" }, icon: "✊🖐", title: "握拳 / 张掌", hint: "定格 / 继续分子" },
+                { action: "navigate", params: { dir: 1 }, icon: "👈👉", title: "左右划", hint: "切换冰/水/汽" },
+                { action: "toggle_play", params: { state: "toggle" }, icon: "✊🖐", title: "握拳 / 张掌", hint: "定格 / 继续" },
                 { action: "toggle_info", params: {}, icon: "✌️", title: "剪刀手", hint: "科学原理卡片" },
-                { action: "confirm", params: {}, icon: "👌", title: "OK 捏合", hint: "切换至太阳系" },
+                { action: "confirm", params: {}, icon: "👌", title: "OK 捏合", hint: "切换 3D 太阳系" },
                 { action: "reset", params: {}, icon: "🔄", title: "双手握拳→张掌", hint: "复位 25℃ 常温" },
               ];
 
@@ -1619,7 +2957,7 @@
         if (state.activeScene === "solar") {
           const p = PLANETS[solar.selectedIdx];
           hudMain.textContent = `${p.emoji} ${p.name}`;
-          hudSub.textContent = `缩放 ${solar.targetZoom.toFixed(1)}x · 流速 ${solar.speedScale.toFixed(1)}x · ${
+          hudSub.textContent = `3D 缩放 ${solar.targetZoom.toFixed(1)}x · 流速 ${solar.speedScale.toFixed(1)}x · ${
             state.paused ? "已暂停" : "运行中"
           }`;
           infoTag.textContent = p.tag;
@@ -1632,7 +2970,7 @@
         } else {
           const info = getWaterPhaseInfo(water.targetTemp);
           hudMain.textContent = `${info.title} (${Math.round(water.targetTemp)}℃)`;
-          hudSub.textContent = `微观放大 ${water.targetZoom.toFixed(1)}x · ${state.paused ? "分子已定格" : "热运动模拟中"}`;
+          hudSub.textContent = `微观放大 ${water.targetZoom.toFixed(1)}x · ${state.paused ? "分子已定格" : "碰撞物理模拟中"}`;
           infoTag.textContent = info.tag;
           infoTitle.textContent = info.title;
           infoDesc.textContent = info.desc;
@@ -1647,23 +2985,33 @@
 
       function selectPlanet(idx) {
         solar.selectedIdx = (idx + PLANETS.length) % PLANETS.length;
-        solar.targetZoom = solar.selectedIdx === 0 ? 1.0 : solar.selectedIdx === 3 ? 2.6 : 2.1;
+        solar.targetZoom = solar.selectedIdx === 0 ? 1.0 : solar.selectedIdx === 3 ? 2.2 : 1.85;
+        if (solar.selectedIdx === 3) {
+          solar.targetCamPitch = 0.34; // Lower tilt angle to clearly admire 23.5° Earth axis & terminator
+        } else if (solar.selectedIdx === 0) {
+          solar.targetCamPitch = 0.56;
+        }
+        spawnFxRing(state.width * 0.45, state.height * 0.5, "#38bdf8");
         syncUI();
       }
 
       function switchScene(sceneName) {
         state.activeScene = sceneName;
-        document.getElementById("tabSolar").classList.toggle("active", sceneName === "solar");
-        document.getElementById("tabWater").classList.toggle("active", sceneName === "water");
+        const isSolar = sceneName === "solar";
+        document.getElementById("tabSolar").classList.toggle("active", isSolar);
+        document.getElementById("tabWater").classList.toggle("active", !isSolar);
+        solar3dContainer.classList.toggle("hidden-layer", !isSolar);
+        solarHudCanvas.classList.toggle("hidden-layer", !isSolar);
+        waterCanvas.classList.toggle("hidden-layer", isSolar);
         renderDock();
         syncUI();
       }
 
-      document.getElementById("tabSolar").onclick = () => switchScene("solar");
-      document.getElementById("tabWater").onclick = () => switchScene("water");
+      document.getElementById("tabSolar").onclick = () => { switchScene("solar"); SoundFX.playSwitch(); };
+      document.getElementById("tabWater").onclick = () => { switchScene("water"); SoundFX.playSwitch(); };
 
       // Mouse wheel fallback for smooth zooming
-      canvas.addEventListener(
+      stageWrap.addEventListener(
         "wheel",
         (ev) => {
           ev.preventDefault();
@@ -1673,8 +3021,28 @@
         { passive: false }
       );
 
+      // Resize handler for all layers
+      function resizeAll() {
+        const rect = stageWrap.getBoundingClientRect();
+        state.width = Math.max(320, rect.width);
+        state.height = Math.max(240, rect.height);
+        state.dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+        for (const c of [solarHudCanvas, waterCanvas]) {
+          c.width = Math.round(state.width * state.dpr);
+          c.height = Math.round(state.height * state.dpr);
+          c.getContext("2d").setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+        }
+        if (solar.ready) {
+          solar.camera.aspect = state.width / state.height;
+          solar.camera.updateProjectionMatrix();
+          solar.renderer.setSize(state.width, state.height);
+        }
+      }
+      window.addEventListener("resize", resizeAll);
+
       // =========================================================================
-      // 5. Connect to Abstracted Gesture Control API (GestureControlClient)
+      // 6. Connect to Abstracted Gesture Control API (GestureControlClient)
       // =========================================================================
       const ctrl = new window.GestureControlClient({
         enableKeyboardFallback: true,
@@ -1685,23 +3053,22 @@
         connPill.classList.toggle("connected", st.connected && st.controlEnabled);
         connPill.classList.toggle("paused", st.connected && !st.controlEnabled);
         if (!st.connected) {
-          connText.textContent = "等待手势引擎（支持键盘 / 点击演示）";
+          connText.textContent = "等待手势引擎";
         } else if (!st.controlEnabled) {
-          connText.textContent = "已连手势引擎 · 总开关已暂停";
+          connText.textContent = "手势总开关已暂停";
         } else {
-          connText.textContent = "已连接手势 API (/ws/actions)";
+          connText.textContent = "已连手势 API";
         }
       });
 
-      // Semantic Action 1: navigate (left/right swipe)
       ctrl.on("navigate", (ev) => {
         const dir = ev.dir >= 0 ? 1 : -1;
         pulseDockAction("navigate");
+        SoundFX.playSwitch();
         if (state.activeScene === "solar") {
           selectPlanet(solar.selectedIdx + dir);
           showToast(ev.source_gesture_zh, `聚焦观察：${PLANETS[solar.selectedIdx].name}`);
         } else {
-          // Jump to next/prev teaching preset temperature
           let nearest = 0;
           let minDiff = Infinity;
           WATER_PRESETS.forEach((wp, i) => {
@@ -1709,26 +3076,29 @@
             if (d < minDiff) { minDiff = d; nearest = i; }
           });
           const nextIdx = (nearest + dir + WATER_PRESETS.length) % WATER_PRESETS.length;
-          water.lastDirection = WATER_PRESETS[nextIdx].temp >= water.targetTemp ? 1 : -1;
-          water.targetTemp = WATER_PRESETS[nextIdx].temp;
-          water.heatFlash = 1.0;
+          const nextTemp = WATER_PRESETS[nextIdx].temp;
+          water.lastDirection = nextTemp >= water.targetTemp ? 1 : -1;
+          water.targetTemp = nextTemp;
+          if (water.lastDirection > 0) water.heatFlash = 1.0;
+          else water.coolFlash = 1.0;
           syncUI();
           showToast(ev.source_gesture_zh, `切换实验状态：${WATER_PRESETS[nextIdx].name}`);
         }
       });
 
-      // Semantic Action 2: adjust (up/down swipe)
       ctrl.on("adjust", (ev) => {
         const delta = ev.delta >= 0 ? 1 : -1;
         pulseDockAction("adjust");
         if (state.activeScene === "solar") {
           solar.speedScale = Math.max(0.2, Math.min(4.0, +(solar.speedScale + delta * 0.4).toFixed(1)));
+          SoundFX.playZoom(delta);
           syncUI();
           showToast(ev.source_gesture_zh, `公转时间流速：${solar.speedScale.toFixed(1)}x`);
         } else {
           water.lastDirection = delta;
           water.targetTemp = Math.max(-20, Math.min(120, water.targetTemp + delta * 15));
-          water.heatFlash = 1.0;
+          if (delta > 0) { water.heatFlash = 1.0; SoundFX.playHeat(); }
+          else { water.coolFlash = 1.0; SoundFX.playCool(); }
           syncUI();
           showToast(
             ev.source_gesture_zh,
@@ -1737,12 +3107,13 @@
         }
       });
 
-      // Semantic Action 3: zoom (two-hand zoom in/out or push/pull)
       ctrl.on("zoom", (ev) => {
         const delta = ev.delta >= 0 ? 1 : -1;
         pulseDockAction("zoom");
+        SoundFX.playZoom(delta);
         if (state.activeScene === "solar") {
           solar.targetZoom = Math.max(0.6, Math.min(3.8, +(solar.targetZoom + delta * 0.35).toFixed(2)));
+          spawnFxRing(state.width * 0.45, state.height * 0.5, delta > 0 ? "#38bdf8" : "#a78bfa");
           syncUI();
           showToast(ev.source_gesture_zh, `${delta > 0 ? "放大视野" : "缩小视野"} (${solar.targetZoom.toFixed(1)}x)`);
         } else {
@@ -1755,44 +3126,42 @@
         }
       });
 
-      // Semantic Action 4: toggle_play (fist / open palm / grab)
       ctrl.on("toggle_play", (ev) => {
         pulseDockAction("toggle_play");
-        if (ev.state === "pause") {
-          state.paused = true;
-        } else if (ev.state === "play") {
-          state.paused = false;
-        } else {
-          state.paused = !state.paused;
-        }
+        if (ev.state === "pause") state.paused = true;
+        else if (ev.state === "play") state.paused = false;
+        else state.paused = !state.paused;
+        SoundFX.playToggle(state.paused);
         syncUI();
         showToast(ev.source_gesture_zh, state.paused ? "⏸️ 已定格当前科学画面" : "▶️ 继续动态模拟");
       });
 
-      // Semantic Action 5: toggle_info (peace gesture)
       ctrl.on("toggle_info", (ev) => {
         pulseDockAction("toggle_info");
         state.showInfo = !state.showInfo;
+        SoundFX.playSwitch();
         syncUI();
         showToast(ev.source_gesture_zh, state.showInfo ? "📖 显示科学原理与知识卡片" : "🙈 隐藏标注进入纯净视图");
       });
 
-      // Semantic Action 6: confirm (OK pinch -> switch between the 2 labs)
       ctrl.on("confirm", (ev) => {
         pulseDockAction("confirm");
+        SoundFX.playSwitch();
         const nextScene = state.activeScene === "solar" ? "water" : "solar";
         switchScene(nextScene);
-        showToast(ev.source_gesture_zh, nextScene === "solar" ? "🌌 切换至：太阳系与四季昼夜" : "💧 切换至：水的三态与水分子");
+        showToast(ev.source_gesture_zh, nextScene === "solar" ? "🌌 切换至：3D 太阳系与四季昼夜" : "💧 切换至：水的三态与水分子");
       });
 
-      // Semantic Action 7: reset (two-hand fist->palm)
       ctrl.on("reset", (ev) => {
         pulseDockAction("reset");
+        SoundFX.playSwitch();
         state.paused = false;
         if (state.activeScene === "solar") {
           solar.selectedIdx = 0;
           solar.targetZoom = 1.0;
           solar.speedScale = 1.0;
+          solar.targetCamYaw = 0.18;
+          solar.targetCamPitch = 0.56;
         } else {
           water.targetTemp = 25;
           water.targetZoom = 1.0;
@@ -1802,8 +3171,12 @@
         showToast(ev.source_gesture_zh, "🔄 已一键复位实验状态");
       });
 
-      // Start SDK & Animation Loop
-      switchScene("solar");
+      // Boot sequence (supports ?scene=water or ?scene=solar from Teacher Case Hub)
+      const urlScene = new URLSearchParams(window.location.search).get("scene");
+      resizeAll();
+      initSolar3D();
+      resizeAll();
+      switchScene(urlScene === "water" ? "water" : "solar");
       ctrl.connect();
 
       let lastFrame = performance.now();
@@ -1814,11 +3187,12 @@
 
         if (state.activeScene === "solar") {
           updateSolar(dt);
-          drawSolar();
+          drawSolar(dt);
         } else {
           updateWater(dt);
-          drawWater();
+          drawWater(dt);
         }
+        checkChallengeProgress();
         requestAnimationFrame(loop);
       }
       requestAnimationFrame(loop);

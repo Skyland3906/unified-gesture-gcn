@@ -1,0 +1,977 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>教师科学案例共享平台 · Unified Gesture GCN</title>
+  <style>
+    :root {
+      --bg: #050a16;
+      --bg-card: rgba(15, 23, 42, 0.78);
+      --bg-elevated: rgba(17, 26, 48, 0.94);
+      --border: rgba(148, 163, 184, 0.22);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #818cf8;
+      --ok: #34d399;
+      --warm: #fb923c;
+      --danger: #f87171;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      min-height: 100vh;
+      background:
+        radial-gradient(ellipse at 18% 0%, rgba(56, 189, 248, 0.14), transparent 46%),
+        radial-gradient(ellipse at 85% 12%, rgba(129, 140, 248, 0.14), transparent 44%),
+        var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+    }
+
+    /* ---------- Header ---------- */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 24px;
+      height: 64px;
+      background: rgba(7, 13, 28, 0.9);
+      border-bottom: 1px solid var(--border);
+      backdrop-filter: blur(14px);
+      gap: 12px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 17px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .brand-badge {
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.18);
+      color: #7dd3fc;
+      border: 1px solid rgba(56, 189, 248, 0.4);
+    }
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .nav-btn,
+    .nav-btn:link,
+    .nav-btn:visited {
+      text-decoration: none;
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 600;
+      padding: 8px 13px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: rgba(30, 41, 59, 0.72);
+      cursor: pointer;
+      transition: all 0.18s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
+    .nav-btn:hover {
+      border-color: rgba(56, 189, 248, 0.5);
+      background: rgba(56, 189, 248, 0.16);
+    }
+    .nav-btn.primary {
+      border: none;
+      color: #0b1120;
+      background: linear-gradient(135deg, #38bdf8, #818cf8);
+      box-shadow: 0 4px 16px rgba(56, 189, 248, 0.35);
+    }
+    .nav-btn.primary:hover {
+      filter: brightness(1.08);
+      transform: translateY(-1px);
+    }
+
+    /* ---------- Main Container ---------- */
+    .container {
+      max-width: 1240px;
+      margin: 0 auto;
+      padding: 26px 24px 64px;
+    }
+
+    /* Hero workflow strip */
+    .hero {
+      background: var(--bg-card);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      border-radius: 18px;
+      padding: 22px 24px;
+      margin-bottom: 22px;
+      backdrop-filter: blur(12px);
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .hero-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .hero h1 {
+      font-size: 22px;
+      margin-bottom: 6px;
+      background: linear-gradient(135deg, #f8fafc, #7dd3fc);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .hero p {
+      font-size: 13.5px;
+      color: var(--muted);
+      line-height: 1.6;
+      max-width: 720px;
+    }
+    .workflow-steps {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+    }
+    @media (max-width: 820px) {
+      .workflow-steps { grid-template-columns: 1fr; }
+    }
+    .wf-step {
+      background: rgba(15, 23, 42, 0.72);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      display: flex;
+      align-items: center;
+      gap: 11px;
+    }
+    .wf-num {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: rgba(56, 189, 248, 0.2);
+      color: var(--accent);
+      font-weight: 800;
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .wf-text strong { display: block; font-size: 13px; margin-bottom: 2px; }
+    .wf-text span { font-size: 12px; color: var(--muted); }
+
+    /* AI Prompt Generator Drawer */
+    .prompt-drawer {
+      display: none;
+      background: rgba(10, 17, 36, 0.9);
+      border: 1px solid rgba(129, 140, 248, 0.42);
+      border-radius: 14px;
+      padding: 16px 18px;
+      margin-top: 4px;
+    }
+    .prompt-drawer.open { display: block; }
+    .prompt-controls {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+    .input, .select, .textarea {
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 9px 12px;
+      font-size: 13.5px;
+      outline: none;
+      font-family: inherit;
+    }
+    .input:focus, .select:focus, .textarea:focus {
+      border-color: var(--accent);
+    }
+    .prompt-controls .input { flex: 1; min-width: 240px; }
+    .prompt-output {
+      width: 100%;
+      min-height: 150px;
+      resize: vertical;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      line-height: 1.55;
+      color: #cbd5e1;
+    }
+
+    /* ---------- Filter Bar ---------- */
+    .toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 18px;
+    }
+    .search-wrap {
+      flex: 1;
+      min-width: 240px;
+      max-width: 400px;
+    }
+    .search-wrap .input { width: 100%; }
+    .filter-pills {
+      display: flex;
+      gap: 7px;
+      flex-wrap: wrap;
+    }
+    .pill {
+      border: 1px solid var(--border);
+      background: rgba(15, 23, 42, 0.72);
+      color: var(--muted);
+      padding: 6px 13px;
+      border-radius: 999px;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.16s;
+    }
+    .pill:hover { color: var(--text); border-color: rgba(56, 189, 248, 0.45); }
+    .pill.active {
+      color: #0b1120;
+      background: #38bdf8;
+      border-color: #38bdf8;
+    }
+    .count-label { font-size: 12.5px; color: var(--muted); }
+
+    /* ---------- Case Cards Grid ---------- */
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+      gap: 18px;
+    }
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+      backdrop-filter: blur(10px);
+    }
+    .card:hover {
+      transform: translateY(-3px);
+      border-color: rgba(56, 189, 248, 0.48);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.36);
+    }
+    .card-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .card-title-wrap {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .card-emoji {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      background: rgba(30, 41, 59, 0.9);
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 24px;
+      flex-shrink: 0;
+    }
+    .card-title { font-size: 16.5px; font-weight: 700; line-height: 1.3; }
+    .card-meta { font-size: 12px; color: var(--muted); margin-top: 3px; }
+    .badges { display: flex; gap: 5px; flex-wrap: wrap; justify-content: flex-end; }
+    .badge {
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+    .badge.builtin { background: rgba(129, 140, 248, 0.2); color: #c4b5fd; border: 1px solid rgba(129, 140, 248, 0.4); }
+    .badge.uploaded { background: rgba(52, 211, 153, 0.18); color: #6ee7b7; border: 1px solid rgba(52, 211, 153, 0.38); }
+    .badge.three { background: rgba(56, 189, 248, 0.18); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.38); }
+    .badge.two { background: rgba(148, 163, 184, 0.16); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.3); }
+
+    .card-summary {
+      font-size: 13px;
+      line-height: 1.6;
+      color: #cbd5e1;
+      flex: 1;
+    }
+    .tag-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .tag {
+      font-size: 11px;
+      color: var(--muted);
+      background: rgba(30, 41, 59, 0.72);
+      border: 1px solid var(--border);
+      padding: 2px 8px;
+      border-radius: 6px;
+    }
+    .check-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-size: 11.5px;
+    }
+    .chk-ok { color: var(--ok); }
+    .chk-warn { color: var(--warm); }
+
+    .gesture-preview {
+      display: none;
+      background: rgba(10, 17, 34, 0.85);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 12px;
+      line-height: 1.65;
+      color: #cbd5e1;
+    }
+    .gesture-preview.open { display: block; }
+    .gesture-preview div { display: flex; justify-content: space-between; gap: 8px; }
+    .gesture-preview span.gk { color: var(--accent); font-weight: 600; }
+
+    .card-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding-top: 6px;
+      border-top: 1px solid rgba(148, 163, 184, 0.14);
+    }
+    .btn-launch {
+      flex: 1;
+      text-decoration: none;
+      text-align: center;
+      padding: 9px 14px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 700;
+      color: #0b1120;
+      background: linear-gradient(135deg, #38bdf8, #60a5fa);
+      transition: filter 0.16s;
+    }
+    .btn-launch:hover { filter: brightness(1.08); }
+    .btn-mini {
+      border: 1px solid var(--border);
+      background: rgba(30, 41, 59, 0.72);
+      color: var(--text);
+      padding: 8px 11px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-mini:hover { border-color: rgba(56, 189, 248, 0.45); }
+    .btn-mini.danger:hover { border-color: rgba(248, 113, 113, 0.65); color: #fca5a5; }
+
+    .empty-state {
+      grid-column: 1 / -1;
+      text-align: center;
+      padding: 48px 20px;
+      color: var(--muted);
+      background: var(--bg-card);
+      border: 1px dashed var(--border);
+      border-radius: 16px;
+    }
+
+    /* ---------- Upload Modal ---------- */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.78);
+      backdrop-filter: blur(8px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 60;
+      padding: 18px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      width: 100%;
+      max-width: 660px;
+      max-height: 92vh;
+      overflow-y: auto;
+      background: var(--bg-elevated);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 18px;
+      padding: 22px 24px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+    }
+    .modal-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 14px;
+    }
+    .modal-head h2 { font-size: 18px; }
+    .close-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 22px;
+      cursor: pointer;
+    }
+    .dropzone {
+      border: 2px dashed rgba(56, 189, 248, 0.45);
+      background: rgba(15, 23, 42, 0.65);
+      border-radius: 14px;
+      padding: 22px 16px;
+      text-align: center;
+      cursor: pointer;
+      transition: all 0.18s;
+      margin-bottom: 14px;
+    }
+    .dropzone.dragover {
+      border-color: #34d399;
+      background: rgba(52, 211, 153, 0.12);
+    }
+    .dropzone strong { display: block; font-size: 14.5px; margin-bottom: 5px; }
+    .dropzone span { font-size: 12px; color: var(--muted); }
+    .mode-switch {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 12px;
+    }
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    .form-field { display: flex; flex-direction: column; gap: 4px; }
+    .form-field.full { grid-column: 1 / -1; }
+    .form-field label { font-size: 12px; color: var(--muted); font-weight: 600; }
+    .validation-box {
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 12px;
+      font-size: 12.5px;
+      line-height: 1.6;
+      margin-bottom: 14px;
+      display: none;
+    }
+    .validation-box.show { display: block; }
+    .modal-footer {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+    }
+
+    /* Toast */
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%) translateY(20px);
+      opacity: 0;
+      pointer-events: none;
+      background: rgba(15, 23, 42, 0.96);
+      border: 1px solid rgba(56, 189, 248, 0.55);
+      color: var(--text);
+      padding: 10px 18px;
+      border-radius: 999px;
+      font-size: 13.5px;
+      font-weight: 600;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+      transition: all 0.24s ease;
+      z-index: 80;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span>🎓 教师科学案例共享平台</span>
+      <span class="brand-badge">ScienceCase v1.0</span>
+    </div>
+    <div class="top-actions">
+      <a class="nav-btn" href="/science">🔬 标杆实验室</a>
+      <a class="nav-btn" href="/">🎥 手势识别台</a>
+      <button class="nav-btn" id="btnTogglePrompt">✨ AI 生成提示词</button>
+      <button class="nav-btn primary" id="btnOpenUpload">＋ 上传教学案例</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Hero & 3-Step Teacher Creation Loop -->
+    <section class="hero">
+      <div class="hero-top">
+        <div>
+          <h1>让每位科学老师都能用 AI 定制自己的隔空手势教具</h1>
+          <p>
+            本平台内置官方 3D/2D 标杆案例，并支持教师直接上传遵循 <code>ScienceCase v1.0</code> 协议的单文件 HTML 教学模型——自动校验离线可用性与 7 类语义手势接口，发布后一键全屏上课演示。
+          </p>
+        </div>
+      </div>
+
+      <div class="workflow-steps">
+        <div class="wf-step">
+          <div class="wf-num">1</div>
+          <div class="wf-text">
+            <strong>输入课题生成 AI 提示词</strong>
+            <span>自动注入手势 SDK 与 3D/2D 规范</span>
+          </div>
+        </div>
+        <div class="wf-step">
+          <div class="wf-num">2</div>
+          <div class="wf-text">
+            <strong>让 AI 生成单文件 HTML</strong>
+            <span>零外部依赖、支持课堂闯关与音效</span>
+          </div>
+        </div>
+        <div class="wf-step">
+          <div class="wf-num">3</div>
+          <div class="wf-text">
+            <strong>拖拽上传，隔空手势上课</strong>
+            <span>自动解析元数据并接入 /ws/actions</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Expandable AI Prompt Generator -->
+      <div class="prompt-drawer" id="promptDrawer">
+        <div class="prompt-controls">
+          <input class="input" id="promptTopic" placeholder="输入想制作的科学课题，例如：小学四年级《简单电路与串并联》" value="小学四年级《简单电路与串并联》" />
+          <select class="select" id="promptGrade">
+            <option value="小学三年级">小学三年级</option>
+            <option value="小学四年级" selected>小学四年级</option>
+            <option value="小学五年级">小学五年级</option>
+            <option value="小学六年级">小学六年级</option>
+            <option value="初中物理">初中物理</option>
+          </select>
+          <button class="nav-btn primary" id="btnGenPrompt">✨ 生成并复制提示词</button>
+        </div>
+        <textarea class="textarea prompt-output" id="promptOutput" readonly placeholder="点击「生成并复制提示词」，即可直接发给 AI 制作可上传平台的教学案例 HTML..."></textarea>
+      </div>
+    </section>
+
+    <!-- Search & Filter Bar -->
+    <section class="toolbar">
+      <div class="search-wrap">
+        <input class="input" id="searchInput" placeholder="🔍 搜索案例标题、年级、学科、标签或作者..." />
+      </div>
+      <div class="filter-pills" id="filterPills">
+        <button class="pill active" data-filter="all">全部案例</button>
+        <button class="pill" data-filter="threejs">🌌 3D 模型</button>
+        <button class="pill" data-filter="canvas2d">🔬 2D 实验</button>
+        <button class="pill" data-filter="builtin">⭐ 官方标杆</button>
+        <button class="pill" data-filter="uploaded">👩‍🏫 教师上传</button>
+      </div>
+      <span class="count-label" id="countLabel">共 0 个案例</span>
+    </section>
+
+    <!-- Case Grid -->
+    <section class="grid" id="caseGrid"></section>
+  </main>
+
+  <!-- Upload Modal -->
+  <div class="modal-backdrop" id="uploadModal">
+    <div class="modal" role="dialog" aria-modal="true">
+      <div class="modal-head">
+        <h2>📤 上传教学案例（ScienceCase v1.0）</h2>
+        <button class="close-btn" id="btnCloseModal">&times;</button>
+      </div>
+
+      <div class="mode-switch">
+        <button class="pill active" id="tabFileUpload">📁 上传 .html 文件</button>
+        <button class="pill" id="tabPasteUpload">📋 直接粘贴 HTML 代码</button>
+      </div>
+
+      <div id="fileUploadWrap">
+        <div class="dropzone" id="dropzone">
+          <strong id="dropTitle">拖拽 .html 教学案例文件到这里，或点击选择文件</strong>
+          <span>自动解析 window.SCIENCE_CASE_MANIFEST 元数据 · 体积上限 2 MB</span>
+          <input type="file" id="fileInput" accept=".html,.htm,text/html" hidden />
+        </div>
+      </div>
+
+      <div id="pasteUploadWrap" style="display: none; margin-bottom: 12px;">
+        <textarea class="textarea" id="pasteHtmlInput" style="width: 100%; min-height: 140px; font-family: monospace; font-size: 12px;" placeholder="将 AI 生成的完整单文件 HTML 粘贴到这里..."></textarea>
+      </div>
+
+      <div class="validation-box" id="validationBox"></div>
+
+      <div class="form-grid">
+        <div class="form-field">
+          <label>案例标题 *</label>
+          <input class="input" id="fTitle" placeholder="例如：简单电路与串并联" />
+        </div>
+        <div class="form-field">
+          <label>图标 Emoji</label>
+          <input class="input" id="fEmoji" placeholder="⚡" value="🔬" />
+        </div>
+        <div class="form-field">
+          <label>适用年级</label>
+          <input class="input" id="fGrade" placeholder="小学四年级" value="小学科学" />
+        </div>
+        <div class="form-field">
+          <label>学科领域</label>
+          <input class="input" id="fSubject" placeholder="物质科学 · 电学" value="基础科学" />
+        </div>
+        <div class="form-field">
+          <label>作者 / 贡献教师</label>
+          <input class="input" id="fAuthor" placeholder="张老师" value="科学教师" />
+        </div>
+        <div class="form-field">
+          <label>关键词标签（逗号分隔）</label>
+          <input class="input" id="fTags" placeholder="电路, 串联, 并联" />
+        </div>
+        <div class="form-field full">
+          <label>教学简介</label>
+          <input class="input" id="fSummary" placeholder="一句话说明本案例的科学现象与手势玩法..." />
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button class="nav-btn" id="btnCancelModal">取消</button>
+        <button class="nav-btn primary" id="btnSubmitUpload">🚀 发布到平台</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    (function () {
+      "use strict";
+
+      const caseGrid = document.getElementById("caseGrid");
+      const countLabel = document.getElementById("countLabel");
+      const searchInput = document.getElementById("searchInput");
+      const filterPills = document.getElementById("filterPills");
+      const promptDrawer = document.getElementById("promptDrawer");
+      const promptOutput = document.getElementById("promptOutput");
+      const uploadModal = document.getElementById("uploadModal");
+      const dropzone = document.getElementById("dropzone");
+      const dropTitle = document.getElementById("dropTitle");
+      const fileInput = document.getElementById("fileInput");
+      const pasteHtmlInput = document.getElementById("pasteHtmlInput");
+      const validationBox = document.getElementById("validationBox");
+      const toastEl = document.getElementById("toast");
+
+      let activeFilter = "all";
+      let uploadedHtmlBuffer = "";
+      let uploadedFilename = "custom_case.html";
+      let uploadMode = "file"; // "file" | "paste"
+      let toastTimer = null;
+
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2600);
+      }
+
+      function escapeHtml(str) {
+        return String(str || "")
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;");
+      }
+
+      // ---------- Fetch & Render Cases ----------
+      async function loadCases() {
+        const params = new URLSearchParams();
+        const q = searchInput.value.trim();
+        if (q) params.set("q", q);
+        if (activeFilter === "threejs" || activeFilter === "canvas2d") params.set("engine", activeFilter);
+        if (activeFilter === "builtin" || activeFilter === "uploaded") params.set("source", activeFilter);
+
+        try {
+          const res = await fetch(`/api/cases?${params.toString()}`);
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const data = await res.json();
+          renderCases(data.cases || []);
+        } catch (err) {
+          caseGrid.innerHTML = `<div class="empty-state">加载案例列表失败：${escapeHtml(err.message)}</div>`;
+        }
+      }
+
+      const GESTURE_LABELS = {
+        navigate: "👈👉 左右划",
+        adjust: "👆👇 上下划",
+        zoom: "🙌 双手缩放",
+        toggle_play: "✊🖐 握拳/张掌",
+        toggle_info: "✌️ 剪刀手",
+        confirm: "👌 OK 捏合",
+        reset: "🔄 握拳→张掌",
+      };
+
+      function renderCases(cases) {
+        countLabel.textContent = `共 ${cases.length} 个案例`;
+        if (!cases.length) {
+          caseGrid.innerHTML = `<div class="empty-state">暂无匹配的科学教学案例，点击右上角「＋ 上传教学案例」发布第一个吧！</div>`;
+          return;
+        }
+
+        caseGrid.innerHTML = "";
+        for (const c of cases) {
+          const card = document.createElement("article");
+          card.className = "card";
+
+          const tagsHtml = (c.tags || [])
+            .map((t) => `<span class="tag">#${escapeHtml(t)}</span>`)
+            .join("");
+
+          const gestures = c.gestures && Object.keys(c.gestures).length
+            ? Object.entries(c.gestures)
+                .map(([k, v]) => `<div><span class="gk">${escapeHtml(GESTURE_LABELS[k] || k)}</span><span>${escapeHtml(v)}</span></div>`)
+                .join("")
+            : `<div><span class="gk">标准手势协议</span><span>支持 7 类语义动作与键盘兜底</span></div>`;
+
+          const warnTitle = (c.warnings || []).join("；");
+
+          card.innerHTML = `
+            <div class="card-head">
+              <div class="card-title-wrap">
+                <div class="card-emoji">${escapeHtml(c.emoji || "🔬")}</div>
+                <div>
+                  <div class="card-title">${escapeHtml(c.title)}</div>
+                  <div class="card-meta">${escapeHtml(c.grade)} · ${escapeHtml(c.subject)} · ${escapeHtml(c.author)}</div>
+                </div>
+              </div>
+              <div class="badges">
+                <span class="badge ${c.builtin ? "builtin" : "uploaded"}">${c.builtin ? "官方标杆" : "教师上传"}</span>
+                <span class="badge ${c.engine === "threejs" ? "three" : "two"}">${c.engine === "threejs" ? "3D Three.js" : "2D Canvas"}</span>
+              </div>
+            </div>
+
+            <p class="card-summary">${escapeHtml(c.summary)}</p>
+            ${tagsHtml ? `<div class="tag-row">${tagsHtml}</div>` : ""}
+
+            <div class="check-row" title="${escapeHtml(warnTitle)}">
+              <span class="${c.gesture_ready ? "chk-ok" : "chk-warn"}">${c.gesture_ready ? "✅ 手势 SDK 已接入" : "⚠️ 仅键鼠交互"}</span>
+              <span class="${c.offline_ready ? "chk-ok" : "chk-warn"}">${c.offline_ready ? "✅ 100% 离线可用" : "⚠️ 含外部网络链接"}</span>
+            </div>
+
+            <div class="gesture-preview" data-gestures>${gestures}</div>
+
+            <div class="card-actions">
+              <a class="btn-launch" href="${escapeHtml(c.url)}" target="_blank" rel="noopener">▶ 开始课堂演示</a>
+              <button class="btn-mini" data-toggle-g>🖐 手势</button>
+              ${c.builtin ? "" : `<button class="btn-mini danger" data-del="${escapeHtml(c.id)}">🗑</button>`}
+            </div>
+          `;
+
+          card.querySelector("[data-toggle-g]").onclick = () => {
+            card.querySelector("[data-gestures]").classList.toggle("open");
+          };
+          const delBtn = card.querySelector("[data-del]");
+          if (delBtn) {
+            delBtn.onclick = async () => {
+              if (!confirm(`确定要删除上传的案例「${c.title}」吗？`)) return;
+              const res = await fetch(`/api/cases/${encodeURIComponent(c.id)}`, { method: "DELETE" });
+              if (res.ok) {
+                showToast(`🗑 已删除案例：${c.title}`);
+                loadCases();
+              } else {
+                showToast("删除失败");
+              }
+            };
+          }
+          caseGrid.appendChild(card);
+        }
+      }
+
+      // ---------- Search & Filters ----------
+      let searchTimer = null;
+      searchInput.addEventListener("input", () => {
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(loadCases, 180);
+      });
+      filterPills.addEventListener("click", (ev) => {
+        const btn = ev.target.closest(".pill");
+        if (!btn) return;
+        activeFilter = btn.dataset.filter;
+        filterPills.querySelectorAll(".pill").forEach((p) => p.classList.toggle("active", p === btn));
+        loadCases();
+      });
+
+      // ---------- AI Prompt Generator ----------
+      document.getElementById("btnTogglePrompt").onclick = () => {
+        promptDrawer.classList.toggle("open");
+      };
+      document.getElementById("btnGenPrompt").onclick = async () => {
+        const topic = document.getElementById("promptTopic").value.trim();
+        const grade = document.getElementById("promptGrade").value;
+        const res = await fetch(
+          `/api/cases/prompt-template?topic=${encodeURIComponent(topic)}&grade=${encodeURIComponent(grade)}`
+        );
+        if (!res.ok) return;
+        const data = await res.json();
+        promptOutput.value = data.prompt;
+        try {
+          await navigator.clipboard.writeText(data.prompt);
+          showToast("✅ 已生成并复制 AI 教学案例提示词！");
+        } catch (_) {
+          promptOutput.select();
+          showToast("✅ 提示词已生成，请直接复制下方内容");
+        }
+      };
+
+      // ---------- Upload Modal & Client-Side Pre-Inspection ----------
+      function openModal() {
+        uploadModal.classList.add("open");
+      }
+      function closeModal() {
+        uploadModal.classList.remove("open");
+      }
+      document.getElementById("btnOpenUpload").onclick = openModal;
+      document.getElementById("btnCloseModal").onclick = closeModal;
+      document.getElementById("btnCancelModal").onclick = closeModal;
+      uploadModal.addEventListener("click", (ev) => {
+        if (ev.target === uploadModal) closeModal();
+      });
+
+      const tabFile = document.getElementById("tabFileUpload");
+      const tabPaste = document.getElementById("tabPasteUpload");
+      const fileWrap = document.getElementById("fileUploadWrap");
+      const pasteWrap = document.getElementById("pasteUploadWrap");
+
+      tabFile.onclick = () => {
+        uploadMode = "file";
+        tabFile.classList.add("active");
+        tabPaste.classList.remove("active");
+        fileWrap.style.display = "";
+        pasteWrap.style.display = "none";
+      };
+      tabPaste.onclick = () => {
+        uploadMode = "paste";
+        tabPaste.classList.add("active");
+        tabFile.classList.remove("active");
+        fileWrap.style.display = "none";
+        pasteWrap.style.display = "";
+      };
+
+      function inspectHtmlLocally(html, filename) {
+        if (!html.trim()) {
+          validationBox.classList.remove("show");
+          return;
+        }
+        const hasSdk = html.includes("GestureControlClient") || html.includes("gesture-sdk.js");
+        const hasExt = /<(?:script|link|img)[^>]+\b(?:src|href)\s*=\s*["']https?:\/\//i.test(html);
+        const isThree = html.includes("three.min.js") || html.includes("THREE.");
+
+        // Lightweight regex hints for pre-filling form fields
+        const titleMatch = html.match(/title\s*:\s*["']([^"']+)["']/) || html.match(/<title[^>]*>([^<]+)<\/title>/i);
+        const emojiMatch = html.match(/emoji\s*:\s*["']([^"']+)["']/);
+        const gradeMatch = html.match(/grade\s*:\s*["']([^"']+)["']/);
+        const subjectMatch = html.match(/subject\s*:\s*["']([^"']+)["']/);
+        const summaryMatch = html.match(/summary\s*:\s*["']([^"']+)["']/);
+
+        if (titleMatch && !document.getElementById("fTitle").value) {
+          document.getElementById("fTitle").value = titleMatch[1].replace(/\s*·.*$/, "").trim();
+        }
+        if (emojiMatch) document.getElementById("fEmoji").value = emojiMatch[1];
+        if (gradeMatch) document.getElementById("fGrade").value = gradeMatch[1];
+        if (subjectMatch) document.getElementById("fSubject").value = subjectMatch[1];
+        if (summaryMatch) document.getElementById("fSummary").value = summaryMatch[1];
+
+        validationBox.innerHTML = `
+          <div><strong>📋 预检结果（${escapeHtml(filename)} · ${(html.length / 1024).toFixed(1)} KB）</strong></div>
+          <div class="${hasSdk ? "chk-ok" : "chk-warn"}">${hasSdk ? "✅ 已检测到统一手势 SDK（GestureControlClient）" : "⚠️ 未检测到手势 SDK，上传后仍可用键鼠演示"}</div>
+          <div class="${!hasExt ? "chk-ok" : "chk-warn"}">${!hasExt ? "✅ 100% 离线自包含，无外部网络资源" : "⚠️ 检测到外部网络链接，离线环境可能加载受限"}</div>
+          <div style="color: #7dd3fc;">⚙️ 识别渲染引擎：${isThree ? "Three.js 3D 引擎" : "HTML5 Canvas 2D 引擎"}</div>
+        `;
+        validationBox.classList.add("show");
+      }
+
+      function handleFile(file) {
+        if (!file) return;
+        uploadedFilename = file.name || "custom_case.html";
+        const reader = new FileReader();
+        reader.onload = () => {
+          uploadedHtmlBuffer = String(reader.result || "");
+          dropTitle.textContent = `✅ 已选择：${uploadedFilename}`;
+          document.getElementById("fTitle").value = "";
+          inspectHtmlLocally(uploadedHtmlBuffer, uploadedFilename);
+        };
+        reader.readAsText(file, "utf-8");
+      }
+
+      dropzone.onclick = () => fileInput.click();
+      fileInput.onchange = () => handleFile(fileInput.files[0]);
+      dropzone.addEventListener("dragover", (ev) => { ev.preventDefault(); dropzone.classList.add("dragover"); });
+      dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
+      dropzone.addEventListener("drop", (ev) => {
+        ev.preventDefault();
+        dropzone.classList.remove("dragover");
+        handleFile(ev.dataTransfer.files[0]);
+      });
+      pasteHtmlInput.addEventListener("input", () => {
+        inspectHtmlLocally(pasteHtmlInput.value, "pasted_case.html");
+      });
+
+      document.getElementById("btnSubmitUpload").onclick = async () => {
+        const html = uploadMode === "file" ? uploadedHtmlBuffer : pasteHtmlInput.value;
+        if (!html || !html.trim()) {
+          showToast("⚠️ 请先选择 .html 文件或粘贴 HTML 代码");
+          return;
+        }
+        const payload = {
+          filename: uploadMode === "file" ? uploadedFilename : "pasted_case.html",
+          html,
+          title: document.getElementById("fTitle").value.trim() || null,
+          emoji: document.getElementById("fEmoji").value.trim() || null,
+          grade: document.getElementById("fGrade").value.trim() || null,
+          subject: document.getElementById("fSubject").value.trim() || null,
+          author: document.getElementById("fAuthor").value.trim() || null,
+          tags: document.getElementById("fTags").value.trim() || null,
+          summary: document.getElementById("fSummary").value.trim() || null,
+        };
+
+        try {
+          const res = await fetch("/api/cases/upload", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            showToast(`❌ 上传失败：${data.detail || res.status}`);
+            return;
+          }
+          closeModal();
+          uploadedHtmlBuffer = "";
+          pasteHtmlInput.value = "";
+          dropTitle.textContent = "拖拽 .html 教学案例文件到这里，或点击选择文件";
+          validationBox.classList.remove("show");
+          showToast(`🎉 已发布新案例：${data.case.title}`);
+          loadCases();
+        } catch (err) {
+          showToast(`❌ 网络错误：${err.message}`);
+        }
+      };
+
+      loadCases();
+    })();
+  </script>
+</body>
+</html>

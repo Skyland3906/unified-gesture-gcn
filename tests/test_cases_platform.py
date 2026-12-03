@@ -1,0 +1,151 @@
+"""Tests for the Teacher Science Case Platform (case_store + FastAPI endpoints)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from gesture_gcn.web.app import create_app
+from gesture_gcn.web.case_store import (
+    TeachingCaseStore,
+    build_ai_prompt_template,
+    extract_manifest_from_html,
+    validate_case_html,
+)
+
+SAMPLE_CASE_HTML = """<!DOCTYPE html>
+<html lang="zh-CN">
+<head><title>简单电路与串并联</title></head>
+<body>
+  <canvas id="c"></canvas>
+  <script src="/static/gesture-sdk.js"></script>
+  <script>
+    window.SCIENCE_CASE_MANIFEST = {
+      schemaVersion: "1.0",
+      id: "simple-circuit",
+      title: "简单电路与串并联",
+      emoji: "⚡",
+      grade: "小学四年级",
+      subject: "物质科学 · 电学",
+      engine: "canvas2d",
+      author: "李老师",
+      version: "1.0.0",
+      tags: ["电路", "串联", "并联"],
+      summary: "隔空控制开关通断与电源电压，观察串联与并联亮度变化。",
+      gestures: {
+        navigate: "切换串联/并联",
+        adjust: "调节电压",
+      },
+    };
+    const ctrl = new window.GestureControlClient();
+  </script>
+</body>
+</html>
+"""
+
+
+def test_extract_manifest_and_validate() -> None:
+    manifest = extract_manifest_from_html(SAMPLE_CASE_HTML)
+    assert manifest["id"] == "simple-circuit"
+    assert manifest["title"] == "简单电路与串并联"
+    assert manifest["emoji"] == "⚡"
+    assert manifest["tags"] == ["电路", "串联", "并联"]
+
+    checks = validate_case_html(SAMPLE_CASE_HTML)
+    assert checks["gesture_ready"] is True
+    assert checks["offline_ready"] is True
+    assert checks["detected_engine"] == "canvas2d"
+    assert checks["warnings"] == []
+
+
+def test_validate_detects_external_cdn_and_threejs() -> None:
+    html = """<html><body>
+      <script src="https://cdn.example.com/lib.js"></script>
+      <script src="/static/vendor/three.min.js"></script>
+    </body></html>"""
+    checks = validate_case_html(html)
+    assert checks["offline_ready"] is False
+    assert checks["gesture_ready"] is False
+    assert checks["detected_engine"] == "threejs"
+    assert len(checks["warnings"]) == 2
+
+
+def test_store_crud_and_deduplication(tmp_path: Path) -> None:
+    store = TeachingCaseStore(tmp_path / "cases")
+    initial = store.list_cases()
+    assert len(initial) == 2
+    assert all(c["builtin"] for c in initial)
+
+    rec1 = store.save_uploaded_case(SAMPLE_CASE_HTML, filename="circuit.html")
+    assert rec1["id"] == "simple-circuit"
+    assert rec1["builtin"] is False
+    assert rec1["url"] == "/cases/simple-circuit"
+
+    # Uploading a duplicate id auto-suffixes cleanly
+    rec2 = store.save_uploaded_case(SAMPLE_CASE_HTML, filename="circuit.html")
+    assert rec2["id"] == "simple-circuit-2"
+
+    # Search & filters
+    assert len(store.list_cases(source="uploaded")) == 2
+    assert len(store.list_cases(query="李老师")) == 2
+    assert len(store.list_cases(engine="threejs")) == 1  # builtin solar 3D
+
+    # Delete
+    assert store.delete_case("simple-circuit") is True
+    assert store.get_uploaded_html_path("simple-circuit") is None
+    assert store.delete_case("non-existent") is False
+
+
+def test_prompt_template_contains_topic_and_manifest() -> None:
+    prompt = build_ai_prompt_template("杠杆与滑轮", "小学六年级")
+    assert "杠杆与滑轮" in prompt
+    assert "小学六年级" in prompt
+    assert "SCIENCE_CASE_MANIFEST" in prompt
+    assert "GestureControlClient" in prompt
+
+
+def test_cases_platform_api_endpoints(tmp_path: Path) -> None:
+    app = create_app(cases_dir=tmp_path / "cases")
+    client = TestClient(app)
+
+    # Hub page loads
+    r_hub = client.get("/cases")
+    assert r_hub.status_code == 200
+    assert "教师科学案例共享平台" in r_hub.text
+
+    # List built-in cases
+    r_list = client.get("/api/cases")
+    assert r_list.status_code == 200
+    assert r_list.json()["total"] == 2
+
+    # Prompt generator API
+    r_prompt = client.get("/api/cases/prompt-template", params={"topic": "光的反射", "grade": "小学五年级"})
+    assert r_prompt.status_code == 200
+    assert "光的反射" in r_prompt.json()["prompt"]
+
+    # Upload case
+    r_up = client.post(
+        "/api/cases/upload",
+        json={"filename": "simple_circuit.html", "html": SAMPLE_CASE_HTML},
+    )
+    assert r_up.status_code == 200
+    created = r_up.json()["case"]
+    assert created["id"] == "simple-circuit"
+    assert created["gesture_ready"] is True
+    assert created["offline_ready"] is True
+
+    # Serve uploaded case HTML directly
+    r_serve = client.get("/cases/simple-circuit")
+    assert r_serve.status_code == 200
+    assert "简单电路与串并联" in r_serve.text
+
+    # Built-in protection
+    r_del_builtin = client.delete("/api/cases/builtin-solar-3d")
+    assert r_del_builtin.status_code == 400
+
+    # Delete uploaded case
+    r_del = client.delete("/api/cases/simple-circuit")
+    assert r_del.status_code == 200
+    assert client.get("/cases/simple-circuit").status_code == 404
