@@ -8,6 +8,10 @@
 
 ## 2026-12-03
 
+### 2026-12-03 23:20 | `feat`: 统一「🔬 互动实验室」入口至案例共享平台（`/cases`）并同步全量文档
+- 将 [src/gesture_gcn/web/static/index.html](src/gesture_gcn/web/static/index.html) 顶栏入口按钮更名为 `🔬 互动实验室 ↗` 并直接指向案例平台 `/cases`。
+- 调整 [src/gesture_gcn/web/static/cases_hub.html](src/gesture_gcn/web/static/cases_hub.html) 顶栏标题为 `🔬 互动实验室 · 案例平台`，移除冗余直跳按钮，统一从平台卡片点击 `▶ 进入教学案例` 打开官方标杆或教师上传案例；在 [src/gesture_gcn/web/static/science_lab.html](src/gesture_gcn/web/static/science_lab.html) 顶栏提供 `← 返回互动实验室` 返回入口。
+
 ### 2026-12-03 23:19 | `feat`: 升级多角度手势录制、3D 视角数据增强、左右手镜像与录制方法指南 (`f73feab`)
 - **3D 视角数据增强与可选左右手镜像**（[src/gesture_gcn/inference/recorder.py](src/gesture_gcn/inference/recorder.py)、[src/gesture_gcn/inference/custom_registry.py](src/gesture_gcn/inference/custom_registry.py)）：
   - 升级 `_augment_raw_sequence`：绕手部局部质心执行 **3D 偏航（Yaw ±22°）+ 俯仰（Pitch ±16°）+ 滚转（Roll ±10°）** 视角旋转，保留划动方向性的同时显著提升偏角与站位鲁棒性。
@@ -28,6 +32,14 @@
 - **自定义手势注册表与双端热绑定**（[src/gesture_gcn/inference/custom_registry.py](src/gesture_gcn/inference/custom_registry.py)、[src/gesture_gcn/inference/actions.py](src/gesture_gcn/inference/actions.py)、[src/gesture_gcn/overlay/manager.py](src/gesture_gcn/overlay/manager.py)、[scripts/pc_controller.py](scripts/pc_controller.py)）：
   - 持久化至 `data/custom_gesture_registry.json`，保护内置 11 类 ID 不可覆盖；支持同时绑定 **电脑/PPT 动作（含自定义组合热键）** 与 **科学实验语义动作（`/ws/actions`）**，通过 `/ws/events` 内联 `pc_action` 实现免重启热生效，并在桌面圆形悬浮窗自动显示自定义中文名与功能简称。
   - 新增 `/api/custom-gestures` 全套 CRUD、样本采集与 `/api/custom-gestures/finetune` 接口，并在 Web Studio 右侧面板上线浅色主题适配的「✨ 自定义手势录入」与「🧪 内置 11 类校准」双页签界面及 [tests/test_custom_enrollment.py](tests/test_custom_enrollment.py) 单元测试。
+
+### 2026-12-03 16:39 | `docs`: 沉淀 `science-teaching-case` AI 教学案例生成 Skill（`5fa6d29`）
+- 新增 [.agents/skills/science-teaching-case/SKILL.md](.agents/skills/science-teaching-case/SKILL.md)、标准化插件协议 [references/case-plugin-spec.md](.agents/skills/science-teaching-case/references/case-plugin-spec.md)（`ScienceCase v1.0`）与开箱即用单文件模板 [examples/case-template.html](.agents/skills/science-teaching-case/examples/case-template.html)，沉淀离线 3D/2D 渲染、7 类语义手势映射、物理防卡死与零遮挡 UI 规范。
+
+### 2026-12-03 16:36 | `feat`: 精修 3D 太阳系与水分子物理实验室并搭建教师案例共享上传平台（`45cd6b6`）
+- **离线 3D 太阳系升级**（[src/gesture_gcn/web/static/science_lab.html](src/gesture_gcn/web/static/science_lab.html)、[src/gesture_gcn/web/static/vendor/three.min.js](src/gesture_gcn/web/static/vendor/three.min.js)）：本地离线打包 Three.js r149，构建真 3D 太阳系（程序化星球贴图、地球云层与菲涅尔大气光晕、土星卡西尼环缝、火星-木星小行星带、1800 颗 3D 星空及鼠标拖拽 3D 旋转视角）；地球特写新增恒定 23.5° 地轴倾斜、太阳平行光束及左下角联动 **☀️ 操场立竿见影** 与 **🌙 实时月相** 小窗。
+- **水的三态物理与视觉精修**（[src/gesture_gcn/web/static/science_lab.html](src/gesture_gcn/web/static/science_lab.html)）：宏观烧杯补齐硼硅玻璃高光、50–200 mL 刻度、结冰体积膨胀约 9%、沸腾前气泡上升变小 vs 沸腾时由小变大涟漪与冷玻璃片液化滴落；微观水分子升级为固态六边形中空晶格与液/气态恒温器驱动弹性碰撞、热对流及逐步蒸发；新增 **📈 实时温度—时间曲线**、**🎯 课堂互动闯关**、**🔊 Web Audio 拟真音效** 与 **📺 投影纯净模式**（快捷键 `F`）。
+- **教师科学案例共享与上传平台原型**（[src/gesture_gcn/web/case_store.py](src/gesture_gcn/web/case_store.py)、[src/gesture_gcn/web/app.py](src/gesture_gcn/web/app.py)、[src/gesture_gcn/web/static/cases_hub.html](src/gesture_gcn/web/static/cases_hub.html)）：新增 `GET /cases`（`/hub`）、`GET /cases/{case_id}`、`GET /api/cases`、`POST /api/cases/upload`、`DELETE /api/cases/{case_id}` 与 `GET /api/cases/prompt-template`，自动安全解析 `window.SCIENCE_CASE_MANIFEST` 并校验离线与手势 SDK 合规性；补充 [tests/test_cases_platform.py](tests/test_cases_platform.py) 5 项单测全绿。
 
 ## 2026-12-02
 
