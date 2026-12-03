@@ -14,6 +14,7 @@ from typing import Any
 
 # Canonical gesture label -> concise Chinese display name
 GESTURE_ZH_NAMES: dict[str, str] = {
+    "static_idle": "无动作",
     "static_open_palm": "张开手掌",
     "static_fist": "握拳",
     "static_ok_pinch": "OK 捏合",
@@ -112,17 +113,19 @@ def build_action_event(
     params: dict[str, Any] | None = None,
     *,
     source_gesture: str = "api_trigger",
+    source_gesture_zh: str | None = None,
     hand: str = "System",
     confidence: float = 1.0,
     timestamp: float | None = None,
 ) -> dict[str, Any]:
     """Create a canonical ``action_triggered`` payload suitable for WebSocket broadcast."""
+    zh = source_gesture_zh or GESTURE_ZH_NAMES.get(source_gesture, source_gesture)
     return {
         "event": "action_triggered",
         "action": action,
         "params": dict(params or {}),
         "source_gesture": source_gesture,
-        "source_gesture_zh": GESTURE_ZH_NAMES.get(source_gesture, source_gesture),
+        "source_gesture_zh": zh,
         "hand": hand,
         "confidence": round(float(confidence), 4),
         "timestamp": round(time.time() if timestamp is None else float(timestamp), 3),
@@ -132,6 +135,9 @@ def build_action_event(
 def translate_gesture_event(
     evt: dict[str, Any],
     custom_map: dict[str, dict[str, Any]] | None = None,
+    *,
+    extra_map: dict[str, dict[str, Any]] | None = None,
+    zh_names: dict[str, str] | None = None,
 ) -> dict[str, Any] | None:
     """Translate a raw ``gesture_triggered`` event into a semantic ``action_triggered`` event.
 
@@ -140,14 +146,20 @@ def translate_gesture_event(
     if evt.get("event") != "gesture_triggered":
         return None
     gesture = str(evt.get("gesture") or "")
-    mapping = custom_map if custom_map is not None else DEFAULT_GESTURE_ACTION_MAP
-    spec = mapping.get(gesture)
+    spec: dict[str, Any] | None = None
+    if extra_map and gesture in extra_map:
+        spec = extra_map[gesture]
+    else:
+        mapping = custom_map if custom_map is not None else DEFAULT_GESTURE_ACTION_MAP
+        spec = mapping.get(gesture)
     if spec is None:
         return None
+    zh = (zh_names or {}).get(gesture) or GESTURE_ZH_NAMES.get(gesture, gesture)
     return build_action_event(
         action=str(spec["action"]),
         params=dict(spec.get("params") or {}),
         source_gesture=gesture,
+        source_gesture_zh=zh,
         hand=str(evt.get("hand") or "Any"),
         confidence=float(evt.get("confidence", 1.0)),
         timestamp=evt.get("timestamp"),

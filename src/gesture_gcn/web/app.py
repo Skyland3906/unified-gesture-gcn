@@ -32,13 +32,22 @@ from gesture_gcn.inference.actions import (
     translate_gesture_event,
 )
 from gesture_gcn.inference.buffer import SlidingWindowBuffer
+from gesture_gcn.inference.custom_registry import (
+    BUILTIN_GESTURE_IDS,
+    PC_ACTION_PRESETS,
+    SEMANTIC_ACTION_PRESETS,
+    CustomGestureEntry,
+    CustomGestureRegistry,
+    PcActionBinding,
+    SemanticActionBinding,
+)
 from gesture_gcn.inference.events import (
     PRESET_GESTURES,
     ControlConfig,
     EventBroadcaster,
     GestureEventEngine,
 )
-from gesture_gcn.inference.recognizer import GestureRecognizer
+from gesture_gcn.inference.recognizer import CustomPrototype, GestureRecognizer
 from gesture_gcn.inference.recorder import CustomGestureStore
 from gesture_gcn.models.network import UnifiedGestureGCN
 from gesture_gcn.overlay import OverlayDisplayConfig, OverlayProcessManager, OverlayStateHub
@@ -54,6 +63,35 @@ class RecordSampleRequest(BaseModel):
 
 class TrainRequest(BaseModel):
     epochs: int = Field(default=18, ge=4, le=100)
+    use_shape_branch: bool | None = None
+
+
+class CreateCustomGestureRequest(BaseModel):
+    name: str = Field(..., min_length=1, max_length=32)
+    kind: str = Field(default="static", pattern="^(static|dynamic)$")
+    threshold: float = Field(default=0.78, ge=0.55, le=0.96)
+    enabled: bool = True
+    semantic_action: SemanticActionBinding | None = None
+    pc_action: PcActionBinding | None = None
+
+
+class UpdateCustomGestureRequest(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=32)
+    kind: str | None = Field(default=None, pattern="^(static|dynamic)$")
+    threshold: float | None = Field(default=None, ge=0.55, le=0.96)
+    enabled: bool | None = None
+    semantic_action: SemanticActionBinding | None = None
+    pc_action: PcActionBinding | None = None
+    clear_semantic_action: bool = False
+    clear_pc_action: bool = False
+
+
+class CustomSampleRequest(BaseModel):
+    frames: list[list[list[float]]] = Field(..., min_length=4)
+
+
+class FinetuneCustomRequest(BaseModel):
+    epochs: int = Field(default=16, ge=4, le=80)
     use_shape_branch: bool | None = None
 
 
@@ -84,6 +122,7 @@ class _AppState:
         custom_store_path: Path,
         project_root: Path,
         cases_dir: Path | None = None,
+        custom_registry_path: Path | None = None,
     ) -> None:
         self.cfg = cfg
         self.train_device = resolve_device(cfg.device)
@@ -101,7 +140,13 @@ class _AppState:
             seq_len=cfg.data.seq_len,
             num_joints=self.spec.num_joints,
         )
+        self.registry = CustomGestureRegistry(
+            custom_registry_path or custom_store_path.with_name("custom_gesture_registry.json")
+        )
         self.recognizer = self._load_or_bootstrap_recognizer()
+        # Keep the reported device in sync with the recognizer that actually serves
+        # inference (P0-5 latency-based selection may swap a CUDA model for a CPU one).
+        self.device = self.recognizer.device
         self.infer_lock = threading.Lock()
         self.train_lock = threading.Lock()
         self.train_progress: dict[str, Any] = {
@@ -126,6 +171,74 @@ class _AppState:
         self.overlay_broadcaster = EventBroadcaster()
         self.overlay_manager = OverlayProcessManager(project_root)
         self.case_store = TeachingCaseStore(cases_dir or (project_root / "data" / "cases"))
+        self.sync_custom_gestures()
+
+    def sync_custom_gestures(self) -> None:
+        """Rebuild active few-shot custom prototypes and sync overlay/recognizer metadata."""
+        entries = self.registry.list_all()
+        zh_map = self.registry.zh_name_map()
+        func_map = {
+            e.id: short
+            for e in entries
+            if e.enabled and (short := self.registry.func_short_zh(e.id))
+        }
+        self.overlay_hub.set_custom_metadata(zh_map, func_map)
+
+        with self.infer_lock:
+            head_set = set(self.recognizer.labels)
+            prototypes: list[CustomPrototype] = []
+            for e in entries:
+                if not e.enabled or e.id in head_set:
+                    continue
+                clips = self.store.get_clip_tensors(e.id, target_t=self.cfg.data.seq_len)
+                if not clips:
+                    continue
+                try:
+                    proto = self.recognizer.build_prototype(
+                        label=e.id,
+                        kind=e.kind,
+                        raw_seqs=clips,
+                        threshold=e.threshold,
+                    )
+                    prototypes.append(proto)
+                except (ValueError, RuntimeError) as exc:
+                    logger.warning("Failed to build prototype for %s: %s", e.id, exc)
+            self.recognizer.set_custom_prototypes(
+                prototypes,
+                custom_kinds=self.registry.kind_map(),
+            )
+
+    def serialize_custom_gesture(self, entry: CustomGestureEntry) -> dict[str, Any]:
+        counts = self.store.counts()
+        clip_count = counts.get(entry.id, 0)
+        in_head = entry.id in self.recognizer.labels
+        if not entry.enabled:
+            mode = "disabled"
+        elif in_head:
+            mode = "finetuned"
+        elif clip_count > 0:
+            mode = "prototype"
+        else:
+            mode = "needs_samples"
+        return {
+            **entry.model_dump(),
+            "clip_count": clip_count,
+            "mode": mode,
+            "in_neural_head": in_head,
+        }
+
+    def enrich_gesture_event(self, evt: dict[str, Any]) -> dict[str, Any]:
+        """Attach custom gesture Chinese display name & live PC action binding if configured."""
+        gesture = str(evt.get("gesture") or "")
+        entry = self.registry.get(gesture)
+        if entry is None:
+            return evt
+        enriched = dict(evt)
+        enriched["gesture_zh"] = entry.name
+        pc_map = self.registry.pc_action_map()
+        if gesture in pc_map:
+            enriched["pc_action"] = pc_map[gesture]
+        return enriched
 
     def set_train_progress(self, **updates: Any) -> None:
         with self.train_lock:
@@ -137,7 +250,12 @@ class _AppState:
 
     def _load_or_bootstrap_recognizer(self) -> GestureRecognizer:
         if self.checkpoint_path.exists():
-            recognizer, _ = GestureRecognizer.from_checkpoint(self.checkpoint_path, self.device)
+            # P0-5: when device selection is "auto", let measured latency decide.
+            recognizer, _ = GestureRecognizer.from_checkpoint(
+                self.checkpoint_path,
+                self.device,
+                pick_device_by_latency=self.cfg.device == "auto",
+            )
             return recognizer
 
         # Bootstrap a ready-to-run checkpoint using the synthetic static+dynamic benchmark
@@ -161,6 +279,30 @@ class _AppState:
             labels=list(GESTURE_LABELS),
             device=self.device,
         )
+        if self.cfg.device == "auto" and self.train_device.type == "cuda":
+            import copy
+
+            from gesture_gcn.engine.trainer import median_forward_ms
+
+            # P0-5: serve B=1 real-time inference on the fastest device measured
+            # through the compiled forward (CUDA can lose to CPU at batch=1).
+            seq_len = self.cfg.data.seq_len
+            cpu_rec = GestureRecognizer(
+                model=copy.deepcopy(model),
+                preprocessor=preprocessor,
+                labels=list(GESTURE_LABELS),
+                device=torch.device("cpu"),
+            )
+            cpu_rec.compile_for_inference(seq_len)
+            recognizer.compile_for_inference(seq_len)
+            x0 = torch.zeros(1, in_channels, seq_len, spec.num_joints)
+            dr0 = torch.zeros(1, 3, spec.num_joints)
+            cpu_ms = median_forward_ms(cpu_rec._forward, x0, dr0)
+            train_ms = median_forward_ms(
+                recognizer._forward, x0.to(self.train_device), dr0.to(self.train_device)
+            )
+            if cpu_ms < train_ms:
+                recognizer = cpu_rec
         recognizer.compile_for_inference(self.cfg.data.seq_len)
         recognizer.save_checkpoint(self.checkpoint_path, self.cfg.data)
         return recognizer
@@ -171,6 +313,7 @@ def create_app(
     checkpoint_path: Path | None = None,
     custom_store_path: Path | None = None,
     cases_dir: Path | None = None,
+    custom_registry_path: Path | None = None,
 ) -> FastAPI:
     project_root = Path(__file__).resolve().parents[3]
     cfg = (
@@ -187,6 +330,7 @@ def create_app(
         custom_store_path=store,
         project_root=project_root,
         cases_dir=cases_dir,
+        custom_registry_path=custom_registry_path,
     )
     app = FastAPI(title="Unified Gesture GCN Live Studio", version="0.1.0")
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
@@ -301,7 +445,11 @@ def create_app(
             "seq_len": state.cfg.data.seq_len,
             "params_m": round(state.recognizer.model.count_parameters() / 1e6, 3),
             "use_shape_branch": state.recognizer.model.shape_branch is not None,
-            "labels": state.recognizer.labels,
+            "labels": state.recognizer.active_labels,
+            "neural_labels": state.recognizer.labels,
+            "custom_gestures": [
+                state.serialize_custom_gesture(e) for e in state.registry.list_all()
+            ],
             "recorded_counts": state.store.counts(),
             "overlay_running": state.overlay_manager.is_running(),
             "overlay_subscribers": state.overlay_broadcaster.subscriber_count,
@@ -316,7 +464,11 @@ def create_app(
     async def list_gestures() -> dict[str, Any]:
         return {
             "presets": PRESET_GESTURES,
-            "active_labels": state.recognizer.labels,
+            "active_labels": state.recognizer.active_labels,
+            "neural_labels": state.recognizer.labels,
+            "custom_gestures": [
+                state.serialize_custom_gesture(e) for e in state.registry.list_all()
+            ],
             "recorded_counts": state.store.counts(),
         }
 
@@ -457,6 +609,239 @@ def create_app(
         finally:
             state.action_broadcaster.disconnect(websocket)
 
+    @app.get("/api/custom-gestures")
+    async def list_custom_gestures() -> dict[str, Any]:
+        items = [state.serialize_custom_gesture(e) for e in state.registry.list_all()]
+        builtin_in_model = [lbl for lbl in state.recognizer.labels if lbl in BUILTIN_GESTURE_IDS]
+        return {
+            "gestures": items,
+            "builtin_labels": builtin_in_model,
+            "active_labels": state.recognizer.active_labels,
+            "pc_action_presets": PC_ACTION_PRESETS,
+            "semantic_action_presets": SEMANTIC_ACTION_PRESETS,
+        }
+
+    @app.post("/api/custom-gestures")
+    async def create_custom_gesture(req: CreateCustomGestureRequest) -> dict[str, Any]:
+        try:
+            entry = state.registry.create(
+                name=req.name,
+                kind=req.kind,
+                threshold=req.threshold,
+                enabled=req.enabled,
+                semantic_action=req.semantic_action,
+                pc_action=req.pc_action,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        state.sync_custom_gestures()
+        return {
+            "created": True,
+            "gesture": state.serialize_custom_gesture(entry),
+            "active_labels": state.recognizer.active_labels,
+        }
+
+    @app.patch("/api/custom-gestures/{gesture_id}")
+    async def update_custom_gesture(
+        gesture_id: str,
+        req: UpdateCustomGestureRequest,
+    ) -> dict[str, Any]:
+        updates: dict[str, Any] = {}
+        if req.name is not None:
+            updates["name"] = req.name
+        if req.kind is not None:
+            updates["kind"] = req.kind
+        if req.threshold is not None:
+            updates["threshold"] = req.threshold
+        if req.enabled is not None:
+            updates["enabled"] = req.enabled
+        if req.clear_semantic_action:
+            updates["semantic_action"] = None
+        elif req.semantic_action is not None:
+            updates["semantic_action"] = req.semantic_action
+        if req.clear_pc_action:
+            updates["pc_action"] = None
+        elif req.pc_action is not None:
+            updates["pc_action"] = req.pc_action
+        try:
+            entry = state.registry.update(gesture_id, **updates)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        state.sync_custom_gestures()
+        return {
+            "updated": True,
+            "gesture": state.serialize_custom_gesture(entry),
+            "active_labels": state.recognizer.active_labels,
+        }
+
+    @app.post("/api/custom-gestures/{gesture_id}/samples")
+    async def add_custom_gesture_sample(
+        gesture_id: str,
+        req: CustomSampleRequest,
+    ) -> dict[str, Any]:
+        entry = state.registry.get(gesture_id)
+        if entry is None:
+            raise HTTPException(status_code=404, detail=f"自定义手势 '{gesture_id}' 不存在。")
+        try:
+            count = state.store.add_clip(gesture_id, req.frames)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        await asyncio.to_thread(state.sync_custom_gestures)
+        return {
+            "gesture_id": gesture_id,
+            "count": count,
+            "gesture": state.serialize_custom_gesture(entry),
+            "active_labels": state.recognizer.active_labels,
+        }
+
+    @app.delete("/api/custom-gestures/{gesture_id}")
+    async def delete_custom_gesture(gesture_id: str) -> dict[str, Any]:
+        if gesture_id in BUILTIN_GESTURE_IDS:
+            raise HTTPException(status_code=400, detail="内置手势不可删除。")
+        removed = state.registry.delete(gesture_id)
+        if not removed:
+            raise HTTPException(status_code=404, detail=f"自定义手势 '{gesture_id}' 不存在。")
+        state.store.delete_label(gesture_id)
+        await asyncio.to_thread(state.sync_custom_gestures)
+        return {
+            "deleted": True,
+            "gesture_id": gesture_id,
+            "active_labels": state.recognizer.active_labels,
+        }
+
+    @app.post("/api/custom-gestures/finetune")
+    async def finetune_custom_gestures(req: FinetuneCustomRequest) -> dict[str, Any]:
+        """Warm-start incremental fusion fine-tuning preserving all built-in gestures."""
+        with state.train_lock:
+            if state.train_progress.get("running"):
+                raise HTTPException(status_code=409, detail="当前已有训练任务正在进行，请稍候。")
+            use_shape = (
+                state.cfg.model.use_shape_branch
+                if req.use_shape_branch is None
+                else bool(req.use_shape_branch)
+            )
+            state.train_progress.update(
+                {
+                    "running": True,
+                    "stage": "preparing",
+                    "progress": 0.02,
+                    "epoch": 0,
+                    "total_epochs": req.epochs,
+                    "train_loss": None,
+                    "train_acc": None,
+                    "use_shape_branch": use_shape,
+                    "message": "正在初始化增量融合训练（保留全部内置手势）...",
+                    "error": None,
+                }
+            )
+
+        counts = state.store.counts()
+        # Preserve all built-in labels that have clips + all enabled custom gestures that have clips
+        builtin_labels = [lbl for lbl in state.recognizer.labels if lbl in BUILTIN_GESTURE_IDS and counts.get(lbl, 0) > 0]
+        # Also include any built-in preset that exists in store even if not in current head
+        for lbl in BUILTIN_GESTURE_IDS:
+            if counts.get(lbl, 0) > 0 and lbl not in builtin_labels:
+                builtin_labels.append(lbl)
+        custom_labels = [
+            e.id for e in state.registry.list_all() if e.enabled and counts.get(e.id, 0) > 0
+        ]
+        if not custom_labels:
+            state.set_train_progress(
+                running=False,
+                stage="error",
+                message="请至少先为一个自定义手势录制样本后再进行融合训练。",
+                error="no_custom_samples",
+            )
+            raise HTTPException(
+                status_code=400,
+                detail="请至少先为一个自定义手势录制样本后再进行融合训练。",
+            )
+
+        include_labels = sorted(set(builtin_labels) | set(custom_labels))
+        train_model_cfg = state.cfg.model.model_copy(update={"use_shape_branch": use_shape})
+        try:
+            with state.infer_lock:
+                base_model = state.recognizer.model
+                base_labels = list(state.recognizer.labels)
+            model, labels, train_acc = await asyncio.to_thread(
+                state.store.train_incremental,
+                base_model=base_model,
+                base_labels=base_labels,
+                include_labels=include_labels,
+                base_model_cfg=train_model_cfg,
+                data_cfg=state.cfg.data,
+                spec=state.spec,
+                device=state.train_device,
+                epochs=req.epochs,
+                on_progress=lambda payload: state.set_train_progress(**payload),
+            )
+
+            state.set_train_progress(
+                stage="compiling",
+                progress=0.95,
+                message="正在编译加速引擎、保留内置手势并热加载...",
+            )
+            preprocessor = SkeletonPreprocessor(
+                spec=state.spec,
+                use_bone_fusion=state.cfg.data.use_bone_fusion,
+                scale_floor=state.cfg.data.norm_scale_floor,
+                use_velocity=state.cfg.data.use_velocity,
+            )
+            new_recognizer = GestureRecognizer(
+                model=model,
+                preprocessor=preprocessor,
+                labels=labels,
+                device=state.device,
+            )
+            await asyncio.to_thread(new_recognizer.compile_for_inference, state.cfg.data.seq_len)
+            await asyncio.to_thread(new_recognizer.save_checkpoint, state.checkpoint_path, state.cfg.data)
+            with state.infer_lock:
+                state.recognizer = new_recognizer
+            await asyncio.to_thread(state.sync_custom_gestures)
+        except ValueError as exc:
+            state.set_train_progress(
+                running=False,
+                stage="error",
+                message=f"融合训练失败: {exc}",
+                error=str(exc),
+            )
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except Exception as exc:
+            logger.exception("Incremental finetune failed")
+            state.set_train_progress(
+                running=False,
+                stage="error",
+                message=f"融合训练异常: {type(exc).__name__}: {exc}",
+                error=f"{type(exc).__name__}: {exc}",
+            )
+            raise HTTPException(status_code=500, detail=f"{type(exc).__name__}: {exc}") from exc
+
+        state.set_train_progress(
+            running=False,
+            stage="done",
+            progress=1.0,
+            epoch=req.epochs,
+            total_epochs=req.epochs,
+            train_acc=round(train_acc, 4),
+            use_shape_branch=use_shape,
+            message=(
+                f"增量融合训练完成！（共 {len(labels)} 类，含 {len(builtin_labels)} 类内置 + "
+                f"{len(custom_labels)} 类自定义 · 准确率 {train_acc * 100:.1f}%）"
+            ),
+            error=None,
+        )
+        return {
+            "labels": labels,
+            "builtin_count": len(builtin_labels),
+            "custom_count": len(custom_labels),
+            "train_acc": round(train_acc, 4),
+            "params_m": round(model.count_parameters() / 1e6, 3),
+            "use_shape_branch": use_shape,
+            "gestures": [state.serialize_custom_gesture(e) for e in state.registry.list_all()],
+        }
+
     @app.post("/api/samples")
     async def add_sample(req: RecordSampleRequest) -> dict[str, Any]:
         try:
@@ -544,6 +929,7 @@ def create_app(
             await asyncio.to_thread(new_recognizer.save_checkpoint, state.checkpoint_path, state.cfg.data)
             with state.infer_lock:
                 state.recognizer = new_recognizer
+            await asyncio.to_thread(state.sync_custom_gestures)
         except ValueError as exc:
             state.set_train_progress(
                 running=False,
@@ -728,8 +1114,13 @@ def create_app(
                                 state.recognizer.reset_smoothing(k, keep_swipe_guard=True)
 
                     for evt in fired_events:
-                        await state.broadcaster.broadcast(evt)
-                        action_evt = translate_gesture_event(evt)
+                        enriched = state.enrich_gesture_event(evt)
+                        await state.broadcaster.broadcast(enriched)
+                        action_evt = translate_gesture_event(
+                            enriched,
+                            extra_map=state.registry.semantic_action_map(),
+                            zh_names=state.registry.zh_name_map(),
+                        )
                         if action_evt is not None:
                             await state.action_broadcaster.broadcast(action_evt)
 
@@ -783,8 +1174,13 @@ def create_app(
 
                 evt = state.event_engine.process(hand, preds[k])
                 if evt is not None:
-                    await state.broadcaster.broadcast(evt)
-                    action_evt = translate_gesture_event(evt)
+                    enriched = state.enrich_gesture_event(evt)
+                    await state.broadcaster.broadcast(enriched)
+                    action_evt = translate_gesture_event(
+                        enriched,
+                        extra_map=state.registry.semantic_action_map(),
+                        zh_names=state.registry.zh_name_map(),
+                    )
                     if action_evt is not None:
                         await state.action_broadcaster.broadcast(action_evt)
                 payload = serialize_pred(hand, preds[k], triggered_event=evt)

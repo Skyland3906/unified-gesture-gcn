@@ -1016,6 +1016,180 @@
       100% { background-position: -200% 0; }
     }
 
+    /* Guided Custom Gesture Enrollment Panel */
+    .drawer-tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+      margin-bottom: 10px;
+      padding: 4px;
+      border-radius: 10px;
+      background: var(--subtle-bg);
+      border: 1px solid var(--border);
+    }
+    .drawer-tab {
+      padding: 6px 8px;
+      border-radius: 7px;
+      border: none;
+      background: transparent;
+      color: var(--text-soft);
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: background 0.16s, color 0.16s, box-shadow 0.16s;
+    }
+    .drawer-tab.active {
+      background: var(--panel);
+      color: var(--accent);
+      box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08), inset 0 0 0 1px rgba(37, 99, 235, 0.25);
+    }
+    .tab-pane { display: none; }
+    .tab-pane.active { display: block; }
+    .cg-toolbar {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 8px;
+    }
+    .cg-form {
+      display: none;
+      margin-bottom: 10px;
+      padding: 12px;
+      border-radius: 12px;
+      background: var(--panel);
+      border: 1px solid rgba(37, 99, 235, 0.24);
+      box-shadow: 0 6px 20px rgba(15, 23, 42, 0.06);
+    }
+    .cg-form.open { display: block; }
+    .cg-form-title {
+      font-size: 0.84rem;
+      font-weight: 700;
+      color: var(--accent);
+      margin-bottom: 9px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .cg-field { margin-bottom: 8px; }
+    .cg-field label {
+      display: block;
+      font-size: 0.74rem;
+      font-weight: 600;
+      color: var(--text-soft);
+      margin-bottom: 4px;
+    }
+    .cg-field input[type="text"],
+    .cg-field select {
+      width: 100%;
+      box-sizing: border-box;
+      padding: 7px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--subtle-bg);
+      color: var(--text);
+      font-size: 0.8rem;
+      font-weight: 500;
+    }
+    .cg-field input[type="text"]::placeholder {
+      color: var(--muted);
+    }
+    .cg-field input[type="text"]:focus,
+    .cg-field select:focus {
+      outline: none;
+      border-color: var(--accent);
+      background: #ffffff;
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+    }
+    .cg-grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 7px;
+    }
+    .cg-list {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      max-height: 235px;
+      overflow-y: auto;
+      margin-bottom: 8px;
+      padding-right: 2px;
+    }
+    .cg-empty {
+      padding: 14px 10px;
+      border-radius: 10px;
+      background: var(--subtle-bg);
+      border: 1px dashed var(--border);
+      text-align: center;
+      color: var(--text-soft);
+      font-size: 0.76rem;
+      line-height: 1.55;
+    }
+    .cg-card {
+      padding: 9px 10px;
+      border-radius: 10px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.04);
+    }
+    .cg-card.disabled { opacity: 0.58; }
+    .cg-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 5px;
+    }
+    .cg-card-name {
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+    .cg-badge {
+      font-size: 0.67rem;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-weight: 700;
+      border: 1px solid transparent;
+    }
+    .cg-badge.kind { background: var(--subtle-bg); color: var(--text-soft); border-color: var(--border); }
+    .cg-badge.proto { background: rgba(245, 158, 11, 0.14); color: #b45309; border-color: rgba(245, 158, 11, 0.35); }
+    .cg-badge.tuned { background: rgba(16, 185, 129, 0.14); color: #047857; border-color: rgba(16, 185, 129, 0.35); }
+    .cg-badge.need { background: rgba(239, 68, 68, 0.12); color: #b91c1c; border-color: rgba(239, 68, 68, 0.32); }
+    .cg-bindings {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin-bottom: 7px;
+      font-size: 0.72rem;
+    }
+    .cg-bind-pill {
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: rgba(37, 99, 235, 0.1);
+      color: #1d4ed8;
+      border: 1px solid rgba(37, 99, 235, 0.22);
+      font-weight: 600;
+    }
+    .cg-bind-pill.sci {
+      background: rgba(124, 58, 237, 0.1);
+      color: #6d28d9;
+      border-color: rgba(124, 58, 237, 0.22);
+    }
+    .cg-card-actions {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-wrap: wrap;
+    }
+    .cg-card-actions button {
+      padding: 4px 8px;
+      font-size: 0.72rem;
+      border-radius: 7px;
+    }
+
     .log {
       font-size: 0.74rem;
       color: var(--muted);
@@ -1230,25 +1404,99 @@
           </div>
         </div>
 
-        <!-- Right Panel: Focused on Recording & One-Click Training -->
+        <!-- Right Panel: Guided Custom Gesture Enrollment + Built-in Calibration -->
         <aside class="drawer" id="sideDrawer">
           <div class="drawer-sec" style="border-bottom:none; padding-bottom:0;">
-            <div class="drawer-title">
-              <span>录制真实手势并一键训练</span>
+            <div class="drawer-tabs" role="tablist">
+              <button class="drawer-tab active" id="tabBtnCustom" type="button">✨ 自定义手势录入</button>
+              <button class="drawer-tab" id="tabBtnBuiltin" type="button">🧪 内置 11 类校准</button>
             </div>
-            <div class="meta" style="margin-bottom:10px;">
-              提示：点击录制（或按 <b>空格键</b>）后有 1.5 秒准备倒计时，每类建议录 4~6 条。
+
+            <!-- Tab 1: User-Facing Guided Custom Gesture Enrollment -->
+            <div class="tab-pane active" id="tabPaneCustom">
+              <div class="meta" style="margin-bottom:8px;">
+                录入新动作默认<b>保留全部内置 11 类手势</b>：录完即秒级激活试测，也可一键<b>高精度融合训练</b>，同时支持绑定 PPT/电脑 与科学实验动作。
+              </div>
+
+              <div class="cg-toolbar">
+                <button id="btnCgNew" style="flex:1;">＋ 录入新手势</button>
+                <button id="btnCgFinetune" class="success" style="flex:1;" title="保留 11 类内置手势，将所有自定义手势增量微调入主模型以获得最高精度">🎯 高精度融合训练</button>
+              </div>
+
+              <!-- Inline Guided Enrollment & Binding Form -->
+              <div class="cg-form" id="cgForm">
+                <div class="cg-form-title">
+                  <span id="cgFormTitle">新建自定义手势</span>
+                  <button id="btnCgFormClose" type="button" class="secondary" style="padding:2px 7px; font-size:0.7rem;">收起 ✕</button>
+                </div>
+                <div class="cg-grid-2">
+                  <div class="cg-field">
+                    <label for="cgNameInput">手势名称</label>
+                    <input type="text" id="cgNameInput" placeholder="如：点赞 / 比心 / 画圈" maxlength="24" />
+                  </div>
+                  <div class="cg-field">
+                    <label for="cgKindSelect">动作类型</label>
+                    <select id="cgKindSelect">
+                      <option value="static">静态保持姿势</option>
+                      <option value="dynamic">动态挥动轨迹</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="cg-grid-2">
+                  <div class="cg-field">
+                    <label for="cgPcActionSelect">绑定电脑 / PPT 动作</label>
+                    <select id="cgPcActionSelect"></select>
+                  </div>
+                  <div class="cg-field">
+                    <label for="cgPcHandSelect">电脑控制生效手</label>
+                    <select id="cgPcHandSelect">
+                      <option value="Any">左右手均可</option>
+                      <option value="Right">仅右手</option>
+                      <option value="Left">仅左手</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="cg-field" id="cgHotkeyWrap" style="display:none;">
+                  <label for="cgHotkeyInput">自定义快捷键（用 + 分隔，如 cmd+shift+4 或 ctrl+c）</label>
+                  <input type="text" id="cgHotkeyInput" placeholder="例如：cmd+shift+4 或 ctrl+c" />
+                </div>
+                <div class="cg-field">
+                  <label for="cgSemActionSelect">绑定科学实验语义动作（/science & 案例平台）</label>
+                  <select id="cgSemActionSelect"></select>
+                </div>
+                <div class="cg-field">
+                  <label for="cgThresholdRange">原型匹配灵敏度阈值：<b id="cgThresholdVal">0.78</b>（越高越防误触）</label>
+                  <input type="range" id="cgThresholdRange" min="0.60" max="0.92" step="0.02" value="0.78" style="width:100%;" />
+                </div>
+                <div class="controls" style="margin-top:6px; margin-bottom:0;">
+                  <button id="btnCgSaveAndRec" type="button" style="flex:1;">保存并引导连录 4 条</button>
+                  <button id="btnCgSaveOnly" type="button" class="secondary">仅保存配置</button>
+                </div>
+              </div>
+
+              <!-- Enrolled Custom Gestures List -->
+              <div class="cg-list" id="cgList">
+                <div class="cg-empty">暂未录入自定义手势。<br/>点击上方 <b>「＋ 录入新手势」</b> 开始引导录制。</div>
+              </div>
             </div>
-            <div class="chips" id="presetChips"></div>
-            <div class="row">
-              <input type="text" id="labelInput" placeholder="输入或选择手势名称（如：握拳 / 剪刀手 / 向下划）" value="张开手掌" />
-              <button id="btnRecord" class="secondary" disabled>倒计时录制 (空格)</button>
+
+            <!-- Tab 2: Built-in 11-Class Developer Sample Calibration -->
+            <div class="tab-pane" id="tabPaneBuiltin">
+              <div class="meta" style="margin-bottom:10px;">
+                提示：此页用于校准或重录内置 11 类手势样本（按 <b>空格键</b> 快速录制），每类建议 4~6 条。
+              </div>
+              <div class="chips" id="presetChips"></div>
+              <div class="row">
+                <input type="text" id="labelInput" placeholder="输入或选择手势名称（如：握拳 / 剪刀手 / 向下划）" value="张开手掌" />
+                <button id="btnRecord" class="secondary" disabled>倒计时录制 (空格)</button>
+              </div>
+              <div class="controls">
+                <button id="btnTrain" class="success" style="flex:1;">全量重训并热加载</button>
+                <button id="btnClearOne" class="secondary">清空当前类别</button>
+                <button id="btnClear" class="danger">清空全部样本</button>
+              </div>
             </div>
-            <div class="controls">
-              <button id="btnTrain" class="success" style="flex:1;">一键训练并热加载</button>
-              <button id="btnClearOne" class="secondary">清空当前类别</button>
-              <button id="btnClear" class="danger">清空全部样本</button>
-            </div>
+
             <div class="train-progress" id="trainProgressWrap">
               <div class="train-progress-head">
                 <span id="trainProgressText">准备训练...</span>
@@ -1818,8 +2066,16 @@
     };
 
     // 把内部名转成中文；表里没有的就自动把 static_/dynamic_ 前缀去掉、下划线换空格
+    let customGestures = [];
+    let customGestureMap = {};
+    let pcActionPresets = [];
+    let semanticActionPresets = [];
+
     function zhLabel(name) {
       if (!name) return "";
+      if (customGestureMap[name] && customGestureMap[name].name) {
+        return customGestureMap[name].name;
+      }
       if (LABEL_ZH[name]) return LABEL_ZH[name];
       return String(name)
         .replace(/^static_/, "")
@@ -3480,14 +3736,461 @@
     };
 
     btnClear.onclick = async () => {
+      if (!window.confirm("确定要清空全部录制样本（含内置 11 类样本）吗？此操作不可撤销。")) return;
       await fetch("/api/samples", { method: "DELETE" });
       recordedCounts = {};
       renderChips();
-      logMsg("已清空所有自定义录制样本。");
+      await fetchCustomGestures();
+      logMsg("已清空所有录制样本。");
+    };
+
+    // -------------------------------------------------------------------------
+    // Guided Custom Gesture Enrollment & Dual-Target Action Binding
+    // -------------------------------------------------------------------------
+    const tabBtnCustom = document.getElementById("tabBtnCustom");
+    const tabBtnBuiltin = document.getElementById("tabBtnBuiltin");
+    const tabPaneCustom = document.getElementById("tabPaneCustom");
+    const tabPaneBuiltin = document.getElementById("tabPaneBuiltin");
+    const btnCgNew = document.getElementById("btnCgNew");
+    const btnCgFinetune = document.getElementById("btnCgFinetune");
+    const cgForm = document.getElementById("cgForm");
+    const cgFormTitle = document.getElementById("cgFormTitle");
+    const btnCgFormClose = document.getElementById("btnCgFormClose");
+    const cgNameInput = document.getElementById("cgNameInput");
+    const cgKindSelect = document.getElementById("cgKindSelect");
+    const cgPcActionSelect = document.getElementById("cgPcActionSelect");
+    const cgPcHandSelect = document.getElementById("cgPcHandSelect");
+    const cgHotkeyWrap = document.getElementById("cgHotkeyWrap");
+    const cgHotkeyInput = document.getElementById("cgHotkeyInput");
+    const cgSemActionSelect = document.getElementById("cgSemActionSelect");
+    const cgThresholdRange = document.getElementById("cgThresholdRange");
+    const cgThresholdVal = document.getElementById("cgThresholdVal");
+    const btnCgSaveAndRec = document.getElementById("btnCgSaveAndRec");
+    const btnCgSaveOnly = document.getElementById("btnCgSaveOnly");
+    const cgList = document.getElementById("cgList");
+
+    let cgEditingId = null;
+
+    function switchDrawerTab(which) {
+      const isCustom = which === "custom";
+      tabBtnCustom.classList.toggle("active", isCustom);
+      tabBtnBuiltin.classList.toggle("active", !isCustom);
+      tabPaneCustom.classList.toggle("active", isCustom);
+      tabPaneBuiltin.classList.toggle("active", !isCustom);
+    }
+    tabBtnCustom.onclick = () => switchDrawerTab("custom");
+    tabBtnBuiltin.onclick = () => switchDrawerTab("builtin");
+
+    cgPcActionSelect.onchange = () => {
+      cgHotkeyWrap.style.display = cgPcActionSelect.value === "hotkey" ? "block" : "none";
+    };
+    cgThresholdRange.oninput = () => {
+      cgThresholdVal.textContent = Number(cgThresholdRange.value).toFixed(2);
+    };
+
+    function populateActionSelects() {
+      if (pcActionPresets.length && cgPcActionSelect.options.length === 0) {
+        pcActionPresets.forEach(item => {
+          const opt = document.createElement("option");
+          opt.value = item.action;
+          opt.textContent = item.zh;
+          cgPcActionSelect.appendChild(opt);
+        });
+      }
+      if (semanticActionPresets.length && cgSemActionSelect.options.length === 0) {
+        semanticActionPresets.forEach(item => {
+          const opt = document.createElement("option");
+          opt.value = item.id;
+          opt.textContent = item.zh;
+          cgSemActionSelect.appendChild(opt);
+        });
+      }
+    }
+
+    function openCgForm(entry = null) {
+      populateActionSelects();
+      cgEditingId = entry ? entry.id : null;
+      cgFormTitle.textContent = entry ? `编辑手势：${entry.name}` : "新建自定义手势";
+      cgNameInput.value = entry ? entry.name : "";
+      cgKindSelect.value = entry ? entry.kind : "static";
+      cgThresholdRange.value = entry ? String(entry.threshold) : "0.78";
+      cgThresholdVal.textContent = Number(cgThresholdRange.value).toFixed(2);
+
+      const pc = entry && entry.pc_action ? entry.pc_action : null;
+      cgPcActionSelect.value = pc ? pc.action : "";
+      cgPcHandSelect.value = pc && pc.hand ? pc.hand : "Any";
+      cgHotkeyInput.value = pc && Array.isArray(pc.keys) ? pc.keys.join("+") : "";
+      cgHotkeyWrap.style.display = cgPcActionSelect.value === "hotkey" ? "block" : "none";
+
+      let semId = "";
+      if (entry && entry.semantic_action) {
+        const matched = semanticActionPresets.find(
+          p => p.action === entry.semantic_action.action &&
+            JSON.stringify(p.params || {}) === JSON.stringify(entry.semantic_action.params || {})
+        );
+        if (matched) semId = matched.id;
+      }
+      cgSemActionSelect.value = semId;
+      btnCgSaveAndRec.textContent = entry ? "保存并补录 3 条" : "保存并引导连录 4 条";
+      cgForm.classList.add("open");
+      cgNameInput.focus();
+    }
+
+    function closeCgForm() {
+      cgForm.classList.remove("open");
+      cgEditingId = null;
+    }
+
+    btnCgNew.onclick = () => openCgForm(null);
+    btnCgFormClose.onclick = closeCgForm;
+
+    function buildCgFormPayload() {
+      const name = cgNameInput.value.trim();
+      if (!name) {
+        logMsg("请先输入自定义手势名称！");
+        return null;
+      }
+      const kind = cgKindSelect.value;
+      const threshold = Number(cgThresholdRange.value) || 0.78;
+
+      let pc_action = null;
+      const pcAct = cgPcActionSelect.value;
+      if (pcAct) {
+        pc_action = { action: pcAct, hand: cgPcHandSelect.value || "Any" };
+        if (pcAct === "hotkey") {
+          const keys = cgHotkeyInput.value
+            .split("+")
+            .map(s => s.trim().toLowerCase())
+            .filter(Boolean);
+          if (keys.length === 0) {
+            logMsg("选择自定义快捷键时，请输入按键组合（例如 cmd+shift+4）。");
+            return null;
+          }
+          pc_action.keys = keys;
+        }
+      }
+
+      let semantic_action = null;
+      const semId = cgSemActionSelect.value;
+      if (semId) {
+        const preset = semanticActionPresets.find(p => p.id === semId);
+        if (preset && preset.action) {
+          semantic_action = { action: preset.action, params: preset.params || {} };
+        }
+      }
+
+      return { name, kind, threshold, pc_action, semantic_action };
+    }
+
+    async function saveCgForm() {
+      const payload = buildCgFormPayload();
+      if (!payload) return null;
+      let res;
+      if (cgEditingId) {
+        res = await fetch(`/api/custom-gestures/${encodeURIComponent(cgEditingId)}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: payload.name,
+            kind: payload.kind,
+            threshold: payload.threshold,
+            pc_action: payload.pc_action,
+            clear_pc_action: payload.pc_action === null,
+            semantic_action: payload.semantic_action,
+            clear_semantic_action: payload.semantic_action === null,
+          }),
+        });
+      } else {
+        res = await fetch("/api/custom-gestures", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+      }
+      const data = await res.json();
+      if (!res.ok) {
+        logMsg("保存自定义手势失败: " + (data.detail || `HTTP ${res.status}`));
+        return null;
+      }
+      await fetchCustomGestures();
+      await fetchStatus();
+      logMsg(`已保存自定义手势【${data.gesture.name}】配置。`);
+      return data.gesture;
+    }
+
+    async function recordCustomGestureClips(gestureId, gestureName, targetTakes = 4) {
+      if (isRecordBusy) return;
+      if (!running) {
+        logMsg("请先点击左下角「开启摄像头实时识别」，再开始引导录制！");
+        return;
+      }
+      isRecordBusy = true;
+      btnRecord.disabled = true;
+      btnCgSaveAndRec.disabled = true;
+      let recTickTimer = null;
+      let savedCount = 0;
+
+      try {
+        for (let take = 1; take <= targetTakes; take++) {
+          if (!running) break;
+          clearRecordVisuals();
+          videoStage.classList.add("rec-prep");
+          for (const n of ["3", "2", "1"]) {
+            if (!running) break;
+            showRecordHud(n, `【${gestureName}】第 ${take}/${targetTakes} 条 — 请摆好起始姿势`);
+            logMsg(`引导录制【${gestureName}】第 ${take}/${targetTakes} 条：倒计时 ${n}...`);
+            await sleep(500);
+          }
+          if (!running) break;
+
+          videoStage.classList.remove("rec-prep");
+          videoStage.classList.add("rec-live");
+          recHud.classList.remove("show");
+          recPill.classList.add("show");
+          recBarWrap.classList.add("show");
+
+          const durationMs = 1000;
+          const recStart = performance.now();
+          recordedFrames = [];
+          recording = true;
+
+          const updateRecProgress = () => {
+            const elapsed = Math.min(durationMs, performance.now() - recStart);
+            const remain = Math.max(0, (durationMs - elapsed) / 1000);
+            recPillText.textContent = `REC (${take}/${targetTakes})  ${remain.toFixed(1)}s · ${recordedFrames.length} 帧`;
+            recBarFill.style.width = `${(elapsed / durationMs) * 100}%`;
+          };
+          updateRecProgress();
+          recTickTimer = setInterval(updateRecProgress, 50);
+
+          await sleep(durationMs);
+          recording = false;
+          if (recTickTimer) { clearInterval(recTickTimer); recTickTimer = null; }
+          recPill.classList.remove("show");
+          recBarWrap.classList.remove("show");
+          videoStage.classList.remove("rec-live");
+
+          if (!running) break;
+          if (recordedFrames.length < 6) {
+            videoStage.classList.add("rec-prep");
+            showRecordHud("⚠ 帧数不足", `第 ${take} 条仅捕获 ${recordedFrames.length} 帧，将重试`, "warn");
+            logMsg(`第 ${take} 条仅捕获 ${recordedFrames.length} 帧，未保存，请确保手部在画面中。`);
+            await sleep(850);
+            continue;
+          }
+
+          const res = await fetch(`/api/custom-gestures/${encodeURIComponent(gestureId)}/samples`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ frames: recordedFrames }),
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            logMsg("保存样本失败: " + (data.detail || `HTTP ${res.status}`));
+          } else {
+            savedCount++;
+            videoStage.classList.add("rec-done");
+            showRecordHud(`✓ 第 ${take}/${targetTakes} 条完成`, `【${gestureName}】累计 ${data.count} 条 · 已秒级激活`, "done");
+            logMsg(`【${gestureName}】已保存第 ${data.count} 条样本（${recordedFrames.length} 帧），原型识别已即时生效！`);
+            await fetchCustomGestures();
+            await sleep(750);
+          }
+        }
+        if (savedCount > 0) {
+          await fetchStatus();
+          logMsg(`完成【${gestureName}】录制（新增 ${savedCount} 条）。现在可直接对着摄像头试测，或点击「🎯 高精度融合训练」进一步提升精度！`);
+        }
+      } finally {
+        if (recTickTimer) clearInterval(recTickTimer);
+        recording = false;
+        isRecordBusy = false;
+        clearRecordVisuals();
+        btnRecord.disabled = !running;
+        btnCgSaveAndRec.disabled = false;
+      }
+    }
+
+    btnCgSaveOnly.onclick = async () => {
+      const g = await saveCgForm();
+      if (g) closeCgForm();
+    };
+
+    btnCgSaveAndRec.onclick = async () => {
+      const isEdit = Boolean(cgEditingId);
+      const g = await saveCgForm();
+      if (!g) return;
+      closeCgForm();
+      await recordCustomGestureClips(g.id, g.name, isEdit ? 3 : 4);
+    };
+
+    function formatPcActionLabel(pc) {
+      if (!pc || !pc.action) return "";
+      if (pc.action === "hotkey" && Array.isArray(pc.keys)) {
+        return `热键: ${pc.keys.join("+")}`;
+      }
+      const p = pcActionPresets.find(x => x.action === pc.action);
+      return p ? p.short_zh || p.zh : pc.action;
+    }
+
+    function formatSemActionLabel(sem) {
+      if (!sem || !sem.action) return "";
+      const p = semanticActionPresets.find(
+        x => x.action === sem.action &&
+          JSON.stringify(x.params || {}) === JSON.stringify(sem.params || {})
+      );
+      return p ? p.short_zh || p.zh : sem.action;
+    }
+
+    function renderCustomGestureList() {
+      cgList.innerHTML = "";
+      if (!customGestures.length) {
+        cgList.innerHTML = `<div class="cg-empty">暂未录入自定义手势。<br/>点击上方 <b>「＋ 录入新手势」</b> 开始引导录制，原有 11 类内置手势会自动保留。</div>`;
+        return;
+      }
+      customGestures.forEach(g => {
+        const card = document.createElement("div");
+        card.className = "cg-card" + (g.enabled ? "" : " disabled");
+
+        const modeBadge =
+          g.mode === "finetuned"
+            ? `<span class="cg-badge tuned">🎯 已融合微调</span>`
+            : g.mode === "prototype"
+              ? `<span class="cg-badge proto">⚡ 秒级原型</span>`
+              : g.mode === "disabled"
+                ? `<span class="cg-badge kind">已暂停</span>`
+                : `<span class="cg-badge need">待录制</span>`;
+
+        const kindText = g.kind === "dynamic" ? "动态" : "静态";
+        const pcLabel = formatPcActionLabel(g.pc_action);
+        const semLabel = formatSemActionLabel(g.semantic_action);
+
+        let bindHtml = "";
+        if (pcLabel) bindHtml += `<span class="cg-bind-pill">💻 ${pcLabel}</span>`;
+        if (semLabel) bindHtml += `<span class="cg-bind-pill sci">🔬 ${semLabel}</span>`;
+        if (!bindHtml) bindHtml = `<span style="color:var(--muted);">未绑定控制动作（仅识别展示）</span>`;
+
+        card.innerHTML = `
+          <div class="cg-card-head">
+            <div class="cg-card-name">
+              <span>${g.name}</span>
+              <span class="cg-badge kind">${kindText} · ${g.clip_count} 条</span>
+              ${modeBadge}
+            </div>
+          </div>
+          <div class="cg-bindings">${bindHtml}</div>
+          <div class="cg-card-actions">
+            <button type="button" class="cg-act-rec">● ${g.clip_count > 0 ? "补录 2 条" : "引导连录 4 条"}</button>
+            <button type="button" class="secondary cg-act-edit">编辑绑定</button>
+            <button type="button" class="secondary cg-act-toggle">${g.enabled ? "暂停" : "启用"}</button>
+            <button type="button" class="danger cg-act-del">删除</button>
+          </div>
+        `;
+
+        card.querySelector(".cg-act-rec").onclick = () =>
+          recordCustomGestureClips(g.id, g.name, g.clip_count > 0 ? 2 : 4);
+        card.querySelector(".cg-act-edit").onclick = () => openCgForm(g);
+        card.querySelector(".cg-act-toggle").onclick = async () => {
+          await fetch(`/api/custom-gestures/${encodeURIComponent(g.id)}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ enabled: !g.enabled }),
+          });
+          await fetchCustomGestures();
+          await fetchStatus();
+        };
+        card.querySelector(".cg-act-del").onclick = async () => {
+          if (!window.confirm(`确定删除自定义手势【${g.name}】及其录制的样本吗？（不会影响内置 11 类手势）`)) return;
+          await fetch(`/api/custom-gestures/${encodeURIComponent(g.id)}`, { method: "DELETE" });
+          await fetchCustomGestures();
+          await fetchStatus();
+          logMsg(`已删除自定义手势【${g.name}】。`);
+        };
+        cgList.appendChild(card);
+      });
+    }
+
+    async function fetchCustomGestures() {
+      try {
+        const res = await fetch("/api/custom-gestures");
+        if (!res.ok) return;
+        const data = await res.json();
+        customGestures = data.gestures || [];
+        customGestureMap = {};
+        customGestures.forEach(g => { customGestureMap[g.id] = g; });
+        pcActionPresets = data.pc_action_presets || [];
+        semanticActionPresets = data.semantic_action_presets || [];
+        populateActionSelects();
+        renderCustomGestureList();
+      } catch (_) {}
+    }
+
+    btnCgFinetune.onclick = async () => {
+      const wantShapeBranch = Boolean(useShapeBranchEl.checked);
+      const totalEpochs = 16;
+      btnCgFinetune.disabled = true;
+      btnTrain.disabled = true;
+      const tStart = performance.now();
+      setTrainProgressUI(2, "正在启动增量融合训练（保留内置 11 类手势）...", "running");
+      logMsg("正在执行增量融合训练：保留全部内置 11 类手势，并将自定义手势微调入主模型...");
+
+      let pollTimer = null;
+      let pollInFlight = false;
+      const pollProgress = async () => {
+        if (pollInFlight) return;
+        pollInFlight = true;
+        try {
+          const pr = await fetch("/api/train/progress");
+          if (pr.ok) {
+            const p = await pr.json();
+            const elapsedSec = ((performance.now() - tStart) / 1000).toFixed(1);
+            const pct = Math.max(2, Math.min(99, (Number(p.progress) || 0) * 100));
+            if (p.running || p.stage === "training" || p.stage === "preparing" || p.stage === "compiling") {
+              setTrainProgressUI(pct, `${p.message || "融合训练中..."} · 已用 ${elapsedSec}s`, "running");
+            }
+          }
+        } catch (_) {
+        } finally {
+          pollInFlight = false;
+        }
+      };
+      pollTimer = setInterval(pollProgress, 250);
+
+      try {
+        const res = await fetch("/api/custom-gestures/finetune", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ epochs: totalEpochs, use_shape_branch: wantShapeBranch }),
+        });
+        const data = await res.json();
+        const elapsedSec = ((performance.now() - tStart) / 1000).toFixed(1);
+        if (!res.ok) {
+          const errDetail = data.detail || `HTTP ${res.status}`;
+          setTrainProgressUI(100, `融合训练失败（${elapsedSec}s）：${errDetail}`, "err");
+          logMsg("融合训练失败: " + errDetail);
+        } else {
+          await fetchCustomGestures();
+          await fetchStatus();
+          setTrainProgressUI(
+            100,
+            `增量融合训练完成（内置 ${data.builtin_count} 类 + 自定义 ${data.custom_count} 类 · 准确率 ${(data.train_acc * 100).toFixed(1)}% · ${elapsedSec}s）`,
+            "done"
+          );
+          logMsg(`增量融合训练完成！已保留全部 ${data.builtin_count} 类内置手势并融合 ${data.custom_count} 类自定义手势。`);
+        }
+      } catch (err) {
+        const elapsedSec = ((performance.now() - tStart) / 1000).toFixed(1);
+        setTrainProgressUI(100, `融合训练异常（${elapsedSec}s）：${err.message}`, "err");
+        logMsg("融合训练异常: " + err.message);
+      } finally {
+        if (pollTimer) clearInterval(pollTimer);
+        btnCgFinetune.disabled = false;
+        btnTrain.disabled = false;
+      }
     };
 
     renderHeroControlUI();
     fetchStatus();
+    fetchCustomGestures();
     refreshCameraList(true);
   </script>
 </body>

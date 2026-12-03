@@ -136,6 +136,23 @@ class CustomGestureStore:
     def counts(self) -> dict[str, int]:
         return {k: len(v) for k, v in self._clips_by_label.items()}
 
+    def get_clip_tensors(self, label: str, target_t: int | None = None) -> list[torch.Tensor]:
+        """Return all stored clips for ``label`` as (3, T, N) float32 tensors."""
+        raw_clips = self._clips_by_label.get(label.strip(), [])
+        out: list[torch.Tensor] = []
+        seq_t = target_t or self.seq_len
+        for raw_list in raw_clips:
+            seq = torch.tensor(raw_list, dtype=torch.float32)
+            if seq.shape[1] != seq_t:
+                seq = torch.nn.functional.interpolate(
+                    seq.unsqueeze(0),
+                    size=(seq_t, seq.shape[2]),
+                    mode="bilinear",
+                    align_corners=False,
+                ).squeeze(0)
+            out.append(seq)
+        return out
+
     def delete_label(self, label: str) -> bool:
         label = label.strip()
         if label in self._clips_by_label:
@@ -225,6 +242,136 @@ class CustomGestureStore:
                     "train_acc": round(metrics.train_acc, 4),
                     "message": (
                         f"正在训练第 {metrics.epoch}/{total_epochs} 轮"
+                        f" · 准确率 {metrics.train_acc * 100:.1f}%"
+                        f" · Loss {metrics.train_loss:.3f}"
+                    ),
+                }
+            )
+
+        history = trainer.fit(loader, loader, on_epoch_end=_handle_epoch)
+        final_acc = history[-1].train_acc
+        return model, labels, final_acc
+
+    def train_incremental(
+        self,
+        base_model: UnifiedGestureGCN,
+        base_labels: list[str],
+        include_labels: list[str],
+        base_model_cfg: ModelConfig,
+        data_cfg: DataConfig,
+        spec: HandSkeletonSpec,
+        device: torch.device,
+        epochs: int = 16,
+        on_progress: Callable[[dict[str, Any]], None] | None = None,
+    ) -> tuple[UnifiedGestureGCN, list[str], float]:
+        """Warm-start incremental fine-tuning preserving built-in classes + adding custom classes.
+
+        Transfers matching backbone & shape-branch weights from ``base_model``, copies existing
+        classifier head rows for overlapping labels, and imprints normalized prototype embeddings
+        for newly added classes before joint fine-tuning.
+        """
+        # Keep deterministic sorted order of all requested labels that have clips
+        labels = sorted({lbl for lbl in include_labels if len(self._clips_by_label.get(lbl, [])) > 0})
+        if len(labels) < 2:
+            raise ValueError("请至少保留 2 个有样本的手势类别后再进行融合训练。")
+
+        if on_progress is not None:
+            on_progress(
+                {
+                    "stage": "preparing",
+                    "progress": 0.05,
+                    "epoch": 0,
+                    "total_epochs": epochs,
+                    "message": f"正在准备 {len(labels)} 类手势的增量融合样本（保留内置手势）...",
+                }
+            )
+
+        clips: list[tuple[torch.Tensor, int]] = []
+        clips_by_new_idx: dict[int, list[torch.Tensor]] = {}
+        target_t = data_cfg.seq_len
+        for idx, label in enumerate(labels):
+            tensors = self.get_clip_tensors(label, target_t=target_t)
+            clips_by_new_idx[idx] = tensors
+            for seq in tensors:
+                clips.append((seq, idx))
+
+        preprocessor = SkeletonPreprocessor(
+            spec=spec,
+            use_bone_fusion=data_cfg.use_bone_fusion,
+            scale_floor=data_cfg.norm_scale_floor,
+            use_velocity=data_cfg.use_velocity,
+        )
+        dataset = _RecordedClipDataset(clips, preprocessor, augment_factor=8)
+        loader = DataLoader(dataset, batch_size=min(16, len(dataset)), shuffle=True)
+
+        cfg_dict = base_model_cfg.model_dump()
+        cfg_dict["num_classes"] = len(labels)
+        model_cfg = ModelConfig.model_validate(cfg_dict)
+        model = UnifiedGestureGCN(cfg=model_cfg, spec=spec, in_channels=preprocessor.out_channels)
+
+        # 1. Warm-start transfer of backbone + shape_branch weights when compatible
+        base_sd = base_model.state_dict()
+        new_sd = model.state_dict()
+        transferred = {
+            k: v.detach().cpu().clone()
+            for k, v in base_sd.items()
+            if k in new_sd and not k.startswith("classifier.") and v.shape == new_sd[k].shape
+        }
+        new_sd.update(transferred)
+        model.load_state_dict(new_sd, strict=False)
+
+        # 2. Copy existing classifier rows + imprint prototype weights for newly added classes
+        old_index = {lbl: i for i, lbl in enumerate(base_labels)}
+        old_w = base_model.classifier.weight.detach().cpu()
+        old_b = base_model.classifier.bias.detach().cpu()
+        can_copy_head = old_w.shape[1] == model.classifier.weight.shape[1]
+        if can_copy_head:
+            mean_norm = float(old_w.norm(dim=1).mean().clamp(min=0.25).item())
+            base_model_cpu = base_model.to(torch.device("cpu")).eval()
+            with torch.no_grad():
+                for new_idx, lbl in enumerate(labels):
+                    if lbl in old_index and old_index[lbl] < old_w.shape[0]:
+                        oi = old_index[lbl]
+                        model.classifier.weight[new_idx].copy_(old_w[oi])
+                        model.classifier.bias[new_idx].copy_(old_b[oi])
+                    elif clips_by_new_idx.get(new_idx):
+                        # Weight imprinting from base backbone embeddings
+                        f_list, dr_list = [], []
+                        for seq in clips_by_new_idx[new_idx]:
+                            f, dr = preprocessor(seq)
+                            f_list.append(f)
+                            dr_list.append(dr)
+                        emb = base_model_cpu.extract_embedding(
+                            torch.stack(f_list, dim=0),
+                            torch.stack(dr_list, dim=0),
+                        )
+                        proto = torch.nn.functional.normalize(emb.mean(dim=0), p=2, dim=0)
+                        model.classifier.weight[new_idx].copy_(proto * mean_norm)
+                        model.classifier.bias[new_idx].zero_()
+
+        train_cfg = TrainConfig(
+            epochs=epochs,
+            lr=1.5e-3 if transferred else 3e-3,
+            weight_decay=8e-4,
+            label_smoothing=0.06,
+            log_interval=6,
+        )
+        trainer = Trainer(model=model, cfg=train_cfg, device=device)
+
+        def _handle_epoch(metrics: EpochMetrics, total_epochs: int) -> None:
+            if on_progress is None:
+                return
+            ratio = 0.08 + 0.84 * (metrics.epoch / max(total_epochs, 1))
+            on_progress(
+                {
+                    "stage": "training",
+                    "progress": round(ratio, 4),
+                    "epoch": metrics.epoch,
+                    "total_epochs": total_epochs,
+                    "train_loss": round(metrics.train_loss, 4),
+                    "train_acc": round(metrics.train_acc, 4),
+                    "message": (
+                        f"正在增量融合训练第 {metrics.epoch}/{total_epochs} 轮"
                         f" · 准确率 {metrics.train_acc * 100:.1f}%"
                         f" · Loss {metrics.train_loss:.3f}"
                     ),

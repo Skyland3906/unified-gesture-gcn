@@ -65,6 +65,27 @@ class UnifiedGestureGCN(nn.Module):
         self.dropout = nn.Dropout(p=cfg.dropout)
         self.classifier = nn.Linear(prev_ch, cfg.num_classes)
 
+    def extract_embedding(self, x: torch.Tensor, dynamic_range: torch.Tensor) -> torch.Tensor:
+        """Extract the pre-classifier pooled embedding of shape (B, C_out)."""
+        h = self.input_bn(x)
+        for block in self.blocks:
+            h = block(h, dynamic_range)
+        # Global Average Pooling over (T, N)
+        pooled = h.mean(dim=(2, 3))
+        if self.shape_branch is not None:
+            pooled = self.shape_branch(x, pooled)
+        return pooled
+
+    def forward_with_embedding(
+        self,
+        x: torch.Tensor,
+        dynamic_range: torch.Tensor,
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        """Return both (logits, pooled_embedding) in a single forward pass."""
+        pooled = self.extract_embedding(x, dynamic_range)
+        logits = self.classifier(self.dropout(pooled))
+        return logits, pooled
+
     def forward(self, x: torch.Tensor, dynamic_range: torch.Tensor) -> torch.Tensor:
         """Forward pass.
 
@@ -75,13 +96,7 @@ class UnifiedGestureGCN(nn.Module):
         Returns:
             Class logits of shape (B, num_classes).
         """
-        h = self.input_bn(x)
-        for block in self.blocks:
-            h = block(h, dynamic_range)
-        # Global Average Pooling over (T, N)
-        pooled = h.mean(dim=(2, 3))
-        if self.shape_branch is not None:
-            pooled = self.shape_branch(x, pooled)
+        pooled = self.extract_embedding(x, dynamic_range)
         return self.classifier(self.dropout(pooled))
 
     def count_parameters(self) -> int:

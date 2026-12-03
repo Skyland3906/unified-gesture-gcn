@@ -595,7 +595,15 @@ async def run_controller(
                     hand = str(msg.get("hand", "Right"))
                     gesture = str(msg.get("gesture", ""))
                     conf = float(msg.get("confidence", 0.0))
-                    rule = match_rule(mappings, hand, gesture)
+                    # Support hot-bound custom gesture PC actions pushed directly from the server
+                    inline_rule = msg.get("pc_action")
+                    rule: dict[str, Any] | None = None
+                    if isinstance(inline_rule, dict) and inline_rule.get("action"):
+                        req_hand = str(inline_rule.get("hand", "Any"))
+                        if req_hand == "Any" or req_hand == hand:
+                            rule = inline_rule
+                    if rule is None:
+                        rule = match_rule(mappings, hand, gesture)
                     if rule is None:
                         print(f"[忽略] {hand} · {gesture} ({conf * 100:.0f}%) — 未配置映射动作")
                         continue

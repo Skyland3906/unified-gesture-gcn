@@ -103,6 +103,8 @@ class OverlayStateHub:
         self._pc_control_path = pc_control_path
         self._mappings_mtime: float = -1.0
         self._mappings: dict[str, dict[str, Any]] = {}
+        self._custom_zh_map: dict[str, str] = {}
+        self._custom_func_map: dict[str, str] = {}
         self._hands: dict[str, dict[str, Any]] = {
             "Left": _idle_hand_dict(),
             "Right": _idle_hand_dict(),
@@ -134,6 +136,21 @@ class OverlayStateHub:
             return self._mappings
         return self._mappings
 
+    def set_custom_metadata(
+        self,
+        zh_map: dict[str, str],
+        func_map: dict[str, str],
+    ) -> None:
+        """Update display names and short function labels for user-enrolled custom gestures."""
+        with self._lock:
+            self._custom_zh_map = dict(zh_map)
+            self._custom_func_map = dict(func_map)
+
+    def _display_zh_unlocked(self, label: str) -> str:
+        if label in self._custom_zh_map:
+            return self._custom_zh_map[label][:5]
+        return gesture_display_zh(label)
+
     def resolve_function_zh(
         self,
         hand: str,
@@ -164,6 +181,10 @@ class OverlayStateHub:
 
         if require_left_lock and hand == "Left":
             return "解锁" if label == lock_gesture else "锁定"
+
+        custom_func = self._custom_func_map.get(label)
+        if custom_func:
+            return custom_func
 
         rule = self._get_mappings().get(label)
         if rule is not None:
@@ -238,7 +259,7 @@ class OverlayStateHub:
                     self._hands[side] = {
                         "detected": True,
                         "label": lbl,
-                        "zh": gesture_display_zh(lbl),
+                        "zh": self._display_zh_unlocked(lbl),
                         "func_zh": func_zh,
                         "confidence": round(float(r.get("confidence", 0.0)), 4),
                         "motion_energy": round(float(r.get("motion_energy", 0.0)), 4),
