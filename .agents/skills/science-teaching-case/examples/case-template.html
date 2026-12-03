@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{{CASE_TITLE}} · 小学科学手势互动实验室</title>
+  <style>
+    :root {
+      --bg: #050914;
+      --bg-panel: rgba(11, 19, 38, 0.84);
+      --border: rgba(148, 163, 184, 0.22);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --ok: #34d399;
+      --warm: #fb923c;
+      --danger: #f87171;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      user-select: none;
+    }
+    .app {
+      display: grid; grid-template-rows: 62px 1fr 84px;
+      width: 100vw; height: 100vh; transition: grid-template-rows 0.25s ease;
+    }
+    body.projection-mode .app { grid-template-rows: 0px 1fr 0px; }
+    body.projection-mode .topbar, body.projection-mode .dock {
+      opacity: 0; pointer-events: none; overflow: hidden; border: none; padding: 0;
+    }
+
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 18px; background: rgba(8, 14, 30, 0.94);
+      border-bottom: 1px solid var(--border); backdrop-filter: blur(14px); z-index: 25;
+    }
+    .brand { display: flex; align-items: center; gap: 9px; font-weight: 700; font-size: 15.5px; }
+    .brand-badge {
+      font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px;
+      background: rgba(56, 189, 248, 0.18); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.4);
+    }
+    .status-group { display: flex; align-items: center; gap: 8px; }
+    .tool-btn {
+      border: 1px solid var(--border); background: rgba(30, 41, 59, 0.72); color: var(--text);
+      font-size: 12px; font-weight: 600; padding: 6px 11px; border-radius: 9px; cursor: pointer;
+    }
+    .tool-btn.active {
+      background: rgba(52, 211, 153, 0.2); border-color: rgba(52, 211, 153, 0.55); color: #6ee7b7;
+    }
+    .conn-pill {
+      display: flex; align-items: center; gap: 7px; padding: 6px 11px; border-radius: 999px;
+      font-size: 12px; font-weight: 600; background: rgba(30, 41, 59, 0.85); border: 1px solid var(--border);
+    }
+    .conn-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warm); }
+    .conn-pill.connected .conn-dot { background: var(--ok); }
+    .conn-pill.paused .conn-dot { background: var(--danger); }
+
+    .stage-wrap { position: relative; width: 100%; height: 100%; overflow: hidden; }
+    #sceneCanvas { width: 100%; height: 100%; display: block; }
+
+    .exit-proj-btn {
+      position: absolute; bottom: 18px; right: 18px; z-index: 30; display: none;
+      padding: 8px 14px; border-radius: 999px; background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(56, 189, 248, 0.45); color: #e2e8f0; font-size: 12.5px; cursor: pointer;
+    }
+    body.projection-mode .exit-proj-btn { display: inline-flex; }
+
+    .hud-left {
+      position: absolute; top: 14px; left: 16px; display: flex; flex-direction: column;
+      gap: 8px; pointer-events: none; z-index: 10;
+    }
+    .hud-chip {
+      pointer-events: auto; display: inline-flex; align-items: center; gap: 10px;
+      padding: 9px 14px; border-radius: 12px; background: var(--bg-panel);
+      border: 1px solid var(--border); backdrop-filter: blur(12px); font-size: 13px; width: fit-content;
+    }
+    .hud-chip strong { color: var(--accent); font-size: 15px; }
+    .hud-sub { color: var(--muted); font-size: 12px; }
+    .preset-strip { pointer-events: auto; display: flex; flex-wrap: wrap; gap: 6px; max-width: 560px; }
+    .preset-btn {
+      border: 1px solid var(--border); background: rgba(15, 23, 42, 0.72); color: var(--muted);
+      padding: 5px 11px; border-radius: 999px; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .preset-btn.active { color: #0b1120; background: #38bdf8; border-color: #38bdf8; }
+
+    /* Challenge banner stacked cleanly inside hud-left (zero overlap!) */
+    .challenge-bar {
+      pointer-events: auto; display: none; align-items: center; gap: 10px; padding: 9px 14px;
+      border-radius: 13px; background: rgba(15, 23, 42, 0.92);
+      border: 1px solid rgba(167, 139, 250, 0.55); max-width: min(460px, calc(100vw - 400px));
+    }
+    .challenge-bar.visible { display: flex; }
+    .challenge-bar.completed { border-color: rgba(52, 211, 153, 0.8); background: rgba(6, 78, 59, 0.9); }
+    .challenge-badge {
+      font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 999px;
+      background: rgba(167, 139, 250, 0.22); color: #ddd6fe; white-space: nowrap;
+    }
+    .challenge-text { font-size: 13px; color: #f1f5f9; }
+    .challenge-next {
+      border: 1px solid rgba(255, 255, 255, 0.22); background: rgba(255, 255, 255, 0.08);
+      color: #f8fafc; font-size: 11.5px; padding: 4px 10px; border-radius: 8px; cursor: pointer; white-space: nowrap;
+    }
+
+    .info-card {
+      position: absolute; top: 14px; right: 16px; width: 316px; max-height: calc(100% - 28px);
+      overflow-y: auto; background: var(--bg-panel); border: 1px solid rgba(56, 189, 248, 0.32);
+      border-radius: 16px; padding: 16px 18px; backdrop-filter: blur(14px);
+      transition: transform 0.28s ease, opacity 0.28s ease; z-index: 12;
+    }
+    .info-card.hidden { transform: translateX(360px); opacity: 0; pointer-events: none; }
+    .info-tag {
+      display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 9px; border-radius: 999px;
+      background: rgba(52, 211, 153, 0.16); color: var(--ok); margin-bottom: 8px;
+    }
+    .info-card h2 { font-size: 18px; margin-bottom: 8px; }
+    .info-card p { font-size: 13.5px; line-height: 1.65; color: #cbd5e1; margin-bottom: 10px; }
+    .info-metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0 12px; }
+    .metric-box { background: rgba(15, 23, 42, 0.72); border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; }
+    .metric-label { font-size: 11px; color: var(--muted); }
+    .metric-val { font-size: 13px; font-weight: 700; margin-top: 2px; }
+    .quiz-box {
+      background: rgba(129, 140, 248, 0.12); border: 1px solid rgba(129, 140, 248, 0.3);
+      border-radius: 10px; padding: 10px 12px; font-size: 12.5px; line-height: 1.55;
+    }
+
+    .action-toast {
+      position: absolute; top: 72px; left: 50%; transform: translateX(-50%) translateY(-16px);
+      opacity: 0; pointer-events: none; padding: 8px 16px; border-radius: 999px;
+      background: rgba(15, 23, 42, 0.94); border: 1px solid rgba(56, 189, 248, 0.55);
+      font-size: 13.5px; font-weight: 600; display: flex; align-items: center; gap: 9px;
+      transition: all 0.24s ease; z-index: 16; white-space: nowrap;
+    }
+    .action-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    .toast-pill { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: rgba(56, 189, 248, 0.2); color: var(--accent); }
+
+    .dock {
+      display: flex; align-items: center; justify-content: center; gap: 9px;
+      padding: 10px 16px; background: rgba(8, 14, 30, 0.95); border-top: 1px solid var(--border);
+      overflow-x: auto; z-index: 25;
+    }
+    .gesture-key {
+      display: flex; align-items: center; gap: 9px; padding: 8px 12px; border-radius: 12px;
+      background: rgba(30, 41, 59, 0.65); border: 1px solid var(--border); color: var(--text);
+      cursor: pointer; min-width: 138px; text-align: left;
+    }
+    .gesture-key.pulse { border-color: #38bdf8; background: rgba(56, 189, 248, 0.24); }
+    .g-icon { font-size: 19px; }
+    .g-meta { display: flex; flex-direction: column; gap: 2px; }
+    .g-title { font-size: 12.5px; font-weight: 700; }
+    .g-hint { font-size: 11px; color: var(--muted); }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span>{{CASE_EMOJI}} {{CASE_TITLE}}</span>
+        <span class="brand-badge">ScienceCase v1.0</span>
+      </div>
+      <div class="status-group">
+        <button class="tool-btn" id="btnChallenge">🎯 课堂闯关</button>
+        <button class="tool-btn active" id="btnSound">🔊 音效</button>
+        <button class="tool-btn" id="btnProjection">📺 投影</button>
+        <div class="conn-pill" id="connPill">
+          <span class="conn-dot"></span><span id="connText">等待手势引擎</span>
+        </div>
+      </div>
+    </header>
+
+    <main class="stage-wrap" id="stageWrap">
+      <canvas id="sceneCanvas"></canvas>
+      <button class="exit-proj-btn" id="btnExitProjection">📺 退出投影模式 (F)</button>
+
+      <div class="hud-left">
+        <div class="hud-chip"><strong id="hudMain"></strong><span class="hud-sub" id="hudSub"></span></div>
+        <div class="preset-strip" id="presetStrip"></div>
+        <div class="challenge-bar" id="challengeBar">
+          <span class="challenge-badge" id="challengeBadge">🎯 任务 1/2</span>
+          <span class="challenge-text" id="challengeText"></span>
+          <button class="challenge-next" id="btnNextChallenge">换一题 →</button>
+        </div>
+      </div>
+
+      <div class="action-toast" id="actionToast">
+        <span class="toast-pill" id="toastSource"></span><span id="toastMessage"></span>
+      </div>
+
+      <aside class="info-card" id="infoCard">
+        <span class="info-tag" id="infoTag"></span>
+        <h2 id="infoTitle"></h2>
+        <p id="infoDesc"></p>
+        <div class="info-metrics" id="infoMetrics"></div>
+        <div class="quiz-box" id="infoQuiz"></div>
+      </aside>
+    </main>
+
+    <footer class="dock" id="gestureDock"></footer>
+  </div>
+
+  <!-- Optional: include /static/vendor/three.min.js for 3D cases -->
+  <script src="/static/gesture-sdk.js"></script>
+  <script>
+    // Standardized ScienceCase v1.0 Manifest (indexed by the Teacher Platform)
+    window.SCIENCE_CASE_MANIFEST = {
+      schemaVersion: "1.0",
+      id: "template-case",
+      title: "{{CASE_TITLE}}",
+      emoji: "{{CASE_EMOJI}}",
+      grade: "小学科学",
+      subject: "基础科学",
+      engine: "canvas2d",
+      author: "AI + 科学教师",
+      version: "1.0.0",
+      offlineReady: true,
+      tags: [],
+      summary: "",
+      gestures: {
+        navigate: "切换预设状态",
+        adjust: "调节核心物理参数",
+        zoom: "缩放局部细节",
+        toggle_play: "暂停 / 继续模拟",
+        toggle_info: "开关科学原理卡片",
+        confirm: "切换实验模式",
+        reset: "一键复位实验"
+      },
+      presets: [],
+      challenges: []
+    };
+
+    (function () {
+      "use strict";
+      // 1. Procedural SoundFX (zero external audio files)
+      const SoundFX = {
+        enabled: true, ctx: null,
+        ensure() {
+          if (!this.enabled) return null;
+          if (!this.ctx) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (AC) this.ctx = new AC();
+          }
+          if (this.ctx && this.ctx.state === "suspended") this.ctx.resume().catch(() => {});
+          return this.ctx;
+        },
+        tone(freq, dur, type = "sine", vol = 0.06, slideTo = null, delay = 0) {
+          const ac = this.ensure(); if (!ac) return;
+          const now = ac.currentTime + delay;
+          const osc = ac.createOscillator(), gain = ac.createGain();
+          osc.type = type; osc.frequency.setValueAtTime(freq, now);
+          if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + dur);
+          gain.gain.setValueAtTime(0.0001, now);
+          gain.gain.exponentialRampToValueAtTime(vol, now + 0.015);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+          osc.connect(gain); gain.connect(ac.destination);
+          osc.start(now); osc.stop(now + dur + 0.02);
+        },
+        playSwitch() { this.tone(520, 0.11, "sine", 0.06, 680); },
+        playSuccess() { [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.2, "triangle", 0.06, null, i * 0.07)); }
+      };
+
+      // 2. Canvas & Simulation State (Replace with lesson-specific physics!)
+      const canvas = document.getElementById("sceneCanvas");
+      const ctx = canvas.getContext("2d");
+      const state = {
+        width: 1280, height: 720, dpr: 1, time: 0,
+        paused: false, showInfo: true, challengeMode: false, projectionMode: false,
+        presetIdx: 0, paramValue: 50, zoom: 1.0
+      };
+
+      function resize() {
+        const rect = document.getElementById("stageWrap").getBoundingClientRect();
+        state.width = Math.max(320, rect.width); state.height = Math.max(240, rect.height);
+        state.dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.round(state.width * state.dpr);
+        canvas.height = Math.round(state.height * state.dpr);
+        ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+      }
+      window.addEventListener("resize", resize);
+      resize();
+
+      // 3. Connect GestureControlClient (7 standard semantic actions)
+      const ctrl = new window.GestureControlClient({ enableKeyboardFallback: true });
+      ctrl.on("navigate", ({ dir }) => { SoundFX.playSwitch(); /* switch preset */ });
+      ctrl.on("adjust", ({ delta }) => { state.paramValue = Math.max(0, Math.min(100, state.paramValue + delta * 10)); });
+      ctrl.on("zoom", ({ delta }) => { state.zoom = Math.max(0.8, Math.min(2.5, state.zoom + delta * 0.25)); });
+      ctrl.on("toggle_play", ({ state: s }) => { state.paused = s === "pause" ? true : s === "play" ? false : !state.paused; });
+      ctrl.on("toggle_info", () => { state.showInfo = !state.showInfo; document.getElementById("infoCard").classList.toggle("hidden", !state.showInfo); });
+      ctrl.on("confirm", () => { SoundFX.playSwitch(); /* toggle experiment mode */ });
+      ctrl.on("reset", () => { state.paused = false; state.paramValue = 50; state.zoom = 1.0; });
+      ctrl.connect();
+
+      // 4. Main Animation Loop
+      let last = performance.now();
+      function loop(now) {
+        const dt = Math.min(0.05, (now - last) / 1000); last = now;
+        if (!state.paused) state.time += dt;
+        ctx.fillStyle = "#061024"; ctx.fillRect(0, 0, state.width, state.height);
+        // TODO: Render lesson-specific simulation + live scientific inset chart
+        requestAnimationFrame(loop);
+      }
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>
