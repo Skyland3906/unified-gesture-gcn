@@ -67,7 +67,7 @@ pip install -e ".[web,controller,dev]"
 python scripts/download_assets.py
 ```
 
-> **Windows + WSL2 混合模式（可选）**：若 PyTorch 虚拟环境装在 WSL2 的 `.venv/bin/python` 中，[start_web.bat](start_web.bat) 会自动检测并拉起 WSL 后端，而手势控电脑客户端（`scripts/pc_controller.py`）只需在 Windows 原生 Python 安装 `pip install websockets pyyaml` 即可跨 WSL 订阅 `ws://127.0.0.1:8000/ws/events` 控制 Windows 桌面。
+> **Windows + WSL2 混合模式（可选）**：若 PyTorch 虚拟环境装在 WSL2 的 `.venv/bin/python` 中，[launchers/windows/start_web.bat](../launchers/windows/start_web.bat) 会自动检测并拉起 WSL 后端，而手势控电脑客户端（`scripts/pc_controller.py`）只需在 Windows 原生 Python 安装 `pip install websockets pyyaml` 即可跨 WSL 订阅 `ws://127.0.0.1:8000/ws/events` 控制 Windows 桌面。
 
 ### 3.3 Linux / Docker
 
@@ -128,8 +128,8 @@ docker run -p 7860:7860 unified-gesture-gcn
 
 | 平台 | 启动 Web Studio（端口 8000） | 启动手势控电脑客户端 |
 | :--- | :--- | :--- |
-| **macOS / Linux** | `bash start_web.sh`（或 `python scripts/run_web.py --host 127.0.0.1 --port 8000`） | `bash start_pc_controller.sh` |
-| **Windows** | 双击 `start_web.bat`（或 `python scripts/run_web.py --host 127.0.0.1 --port 8000`） | 双击 `start_pc_controller.bat` |
+| **macOS / Linux** | `bash launchers/macos/start_web.sh`（或 `python scripts/run_web.py --host 127.0.0.1 --port 8000`） | `bash launchers/macos/start_pc_controller.sh` |
+| **Windows** | 双击 `launchers/windows/start_web.bat`（或 `python scripts/run_web.py --host 127.0.0.1 --port 8000`） | 双击 `launchers/windows/start_pc_controller.bat` |
 
 启动后在浏览器访问 **`http://localhost:8000`**（推荐使用 Chrome / Edge）。
 
@@ -141,9 +141,11 @@ docker run -p 7860:7860 unified-gesture-gcn
 
 | 路径 | 职责 |
 | :--- | :--- |
-| `UPDATES.md` | 面向用户的普通更新日志（简明易读，按日期汇总用户可感知的新功能与体验优化） |
-| `CHANGELOG.md` | 开发者详细更新日志（每次 `git commit` 与推送 GitHub 前必须同步记录改动时间与技术细节） |
-| `ROADMAP.md` | 项目功能层级规划与当前待解决的问题清单 |
+| `docs/UPDATES.md` | 面向用户的普通更新日志（简明易读，按日期汇总用户可感知的新功能与体验优化） |
+| `docs/CHANGELOG.md` | 开发者详细更新日志（每次 `git commit` 与推送 GitHub 前必须同步记录改动时间与技术细节） |
+| `docs/ROADMAP.md` | 项目功能层级规划与当前待解决的问题清单 |
+| `launchers/macos/` | macOS / Linux 一键启动脚本（`start_web.sh`、`start_pc_controller.sh`、`start_overlay.sh`） |
+| `launchers/windows/` | Windows 一键启动脚本（`start_web.bat`、`start_pc_controller.bat`、`start_overlay.bat`） |
 | `configs/default.yaml` | 模型结构、序列长度、速度特征、设备（`auto`/`cpu`/`cuda`/`mps`）与训练超参 |
 | `configs/pc_control.yaml` | 手势 -> 操作系统动作映射（翻页、缩放、放映开关、音量、自定义组合键） |
 | `scripts/download_assets.py` | 下载本地 MediaPipe Hands 静态资源至 `src/gesture_gcn/web/static/mediapipe/hands/` |
@@ -171,7 +173,7 @@ docker run -p 7860:7860 unified-gesture-gcn
 
 1. **macOS 下手势触发日志正常，但 PPT / 浏览器无响应**
    - **原因**：macOS 拦截未授权进程的 `CGEventPost` 模拟按键。
-   - **处理**：提示用户打开 **系统设置 -> 隐私与安全性 -> 辅助功能**，勾选当前运行的终端应用（Terminal / iTerm2 / VS Code / Cursor 等）后**完全重启终端**再运行 `bash start_pc_controller.sh`。
+   - **处理**：提示用户打开 **系统设置 -> 隐私与安全性 -> 辅助功能**，勾选当前运行的终端应用（Terminal / iTerm2 / VS Code / Cursor 等）后**完全重启终端**再运行 `bash launchers/macos/start_pc_controller.sh`。
 2. **macOS 下若使用 Keynote 放映**
    - 默认 `ppt_toggle_show` 发送 `Cmd+Return`（PowerPoint for Mac 快捷键）。如需控制 Keynote 开始放映，可在 `configs/pc_control.yaml` 中将动作改为 `action: "hotkey"`、`keys: ["cmd", "alt", "p"]`。
 3. **浏览器报错无法打开摄像头（`navigator.mediaDevices is undefined`）**
@@ -182,17 +184,17 @@ docker run -p 7860:7860 unified-gesture-gcn
 5. **Apple Silicon 上若出现 MPS 算子警告或推理波动**
    - 模型非常轻量，若在特定 PyTorch 版本下希望切换回纯 CPU，只需将 `configs/default.yaml` 中的 `device: "auto"` 改为 `device: "cpu"` 即可。
 6. **在 Windows 编辑 `.sh` 脚本后传到 Mac 报 `\r: command not found`**
-   - 确保 `start_web.sh` 与 `start_pc_controller.sh` 使用 Unix `LF` 换行符（仓库中已保持 `LF`）。
+   - 确保 `launchers/macos/*.sh` 使用 Unix `LF` 换行符（仓库中已保持 `LF`）。
 
 ---
 
 ## 8. 开发协作与 Git 提交规范
 
-- **每次 `git commit` 时必须同步更新 [CHANGELOG.md](CHANGELOG.md)（用户可感知改动同步更新 [UPDATES.md](UPDATES.md) 与 [README.md](README.md) 速览）**：
-  - 在完成功能改动、Bug 修复、性能优化或文档变更并验收通过后，提交前必须在 `CHANGELOG.md` 顶部按时间倒序（最新在前）追加本次改动条目，包含**精确到分钟的改动时间**（`YYYY-MM-DD HH:MM`）、**改动类型**（`feat` / `fix` / `perf` / `docs` / `refactor` 等）、**核心标题**与**具体改动要点**，并将 `CHANGELOG.md` 与本次代码改动一并 `git add` 提交。
-  - 当改动带来用户可感知的新功能或体验变化时，同步用简明易懂的语言更新 [UPDATES.md](UPDATES.md) 及 [README.md](README.md) 顶部的「最近更新（普通日志速览）」。
+- **每次 `git commit` 时必须同步更新 [CHANGELOG.md](CHANGELOG.md)（用户可感知改动同步更新 [UPDATES.md](UPDATES.md) 与 [README.md](../README.md) 速览）**：
+  - 在完成功能改动、Bug 修复、性能优化或文档变更并验收通过后，提交前必须在 `docs/CHANGELOG.md` 顶部按时间倒序（最新在前）追加本次改动条目，包含**精确到分钟的改动时间**（`YYYY-MM-DD HH:MM`）、**改动类型**（`feat` / `fix` / `perf` / `docs` / `refactor` 等）、**核心标题**与**具体改动要点**，并将 `docs/CHANGELOG.md` 与本次代码改动一并 `git add` 提交。
+  - 当改动带来用户可感知的新功能或体验变化时，同步用简明易懂的语言更新 [UPDATES.md](UPDATES.md) 及 [README.md](../README.md) 顶部的「最近更新（普通日志速览）」。
 - **发现或新增待解决问题时，必须同步写入 GitHub Issues 与 [ROADMAP.md](ROADMAP.md)**：
-  - 每当用户提出新的痛点、Bug 或待优化功能需求时，Agent 应先更新 [ROADMAP.md](ROADMAP.md) 与 [README.md](README.md) 中的「待解决问题与后续优化」列表，并**同步在 GitHub 仓库 Issues 板块创建对应 Issue**（若本机已安装并登录 `gh` CLI，使用 `gh issue create` 创建并打上对应标签；若未配置 `gh` / `GITHUB_TOKEN`，则提示用户授权或提供预填链接）。
+  - 每当用户提出新的痛点、Bug 或待优化功能需求时，Agent 应先更新 [ROADMAP.md](ROADMAP.md) 与 [README.md](../README.md) 中的「待解决问题与后续优化」列表，并**同步在 GitHub 仓库 Issues 板块创建对应 Issue**（若本机已安装并登录 `gh` CLI，使用 `gh issue create` 创建并打上对应标签；若未配置 `gh` / `GITHUB_TOKEN`，则提示用户授权或提供预填链接）。
 - **GitHub Issue / PR 标签（Labels）分配规范**：
   - 每次创建新 Issue、认领解决 Issue 或提交 PR 时，**必须**按「**性质标签 + 所属功能层级标签**」的组合分配合适的 Labels（可通过 `gh issue edit <编号> --add-label "..."` 或 GitHub 页面右侧 **Labels** 栏设置）：
     - **性质标签（必选其一）**：

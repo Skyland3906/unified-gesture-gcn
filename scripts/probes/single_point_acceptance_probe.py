@@ -9,7 +9,7 @@ Also replays the end-to-end "unknown" decision (single-point fallback + OOD
 gate) that `predict_batch` applies on top of the smoothed distribution.
 
 Usage:
-    python scripts/single_point_acceptance_probe.py
+    python scripts/probes/single_point_acceptance_probe.py
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from pathlib import Path
 
 import torch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
 from gesture_gcn.inference.recognizer import UNKNOWN_LABEL, GestureRecognizer  # noqa: E402
 

@@ -1,11 +1,11 @@
 # Unified Static & Dynamic Hand Gesture GCN (Plan A)
 
-[![查看简明更新日志](https://img.shields.io/badge/%E6%9B%B4%E6%96%B0%E6%97%A5%E5%BF%97(%E7%AE%80%E6%98%8E%E7%89%88)-UPDATES.md-10b981?style=for-the-badge&logo=bookstack&logoColor=white)](UPDATES.md)
-[![查看开发者详细日志](https://img.shields.io/badge/%E5%BC%80%E5%8F%91%E8%AF%A6%E7%BB%86%E6%97%A5%E5%BF%97-CHANGELOG.md-0ea5e9?style=for-the-badge&logo=readthedocs&logoColor=white)](CHANGELOG.md)
-[![查看待解决问题与功能层级](https://img.shields.io/badge/%E5%BE%85%E8%A7%A3%E5%86%B3%E9%97%AE%E9%A2%98%E4%B8%8E%E5%8A%9F%E8%83%BD%E5%B1%82%E7%BA%A7-ROADMAP.md-f59e0b?style=for-the-badge&logo=github&logoColor=white)](ROADMAP.md)
+[![查看简明更新日志](https://img.shields.io/badge/%E6%9B%B4%E6%96%B0%E6%97%A5%E5%BF%97(%E7%AE%80%E6%98%8E%E7%89%88)-UPDATES.md-10b981?style=for-the-badge&logo=bookstack&logoColor=white)](docs/UPDATES.md)
+[![查看开发者详细日志](https://img.shields.io/badge/%E5%BC%80%E5%8F%91%E8%AF%A6%E7%BB%86%E6%97%A5%E5%BF%97-CHANGELOG.md-0ea5e9?style=for-the-badge&logo=readthedocs&logoColor=white)](docs/CHANGELOG.md)
+[![查看待解决问题与功能层级](https://img.shields.io/badge/%E5%BE%85%E8%A7%A3%E5%86%B3%E9%97%AE%E9%A2%98%E4%B8%8E%E5%8A%9F%E8%83%BD%E5%B1%82%E7%BA%A7-ROADMAP.md-f59e0b?style=for-the-badge&logo=github&logoColor=white)](docs/ROADMAP.md)
 
 > [!TIP]
-> **想快速看懂最新功能与体验变化？** 👉 **[查看普通更新日志（UPDATES.md）](UPDATES.md)** ｜ 如需逐条提交的技术细节，请参阅 **[开发者详细日志（CHANGELOG.md）](CHANGELOG.md)**
+> **想快速看懂最新功能与体验变化？** 👉 **[查看普通更新日志（docs/UPDATES.md）](docs/UPDATES.md)** ｜ 如需逐条提交的技术细节，请参阅 **[开发者详细日志（docs/CHANGELOG.md）](docs/CHANGELOG.md)**
 
 面向**静态 + 动态统一骨架手势识别**的轻量级 PyTorch 工程框架与实时摄像头 Web Studio，融合三篇前沿论文的核心设计：
 
@@ -17,7 +17,7 @@
 
 ## 待解决问题与后续优化
 
-> 完整项目功能层级（手势识别 / 人机交互 / 场景应用）及详细规划请见 👉 **[ROADMAP.md（功能层级与待解决问题）](ROADMAP.md)**
+> 完整项目功能层级（手势识别 / 人机交互 / 场景应用）及详细规划请见 👉 **[docs/ROADMAP.md（功能层级与待解决问题）](docs/ROADMAP.md)**
 
 - [ ] **误触发问题（不想触发功能时意外触发）**：日常演讲或手部自然经过镜头时易误触发翻页/缩放，需优化智能唤醒门控与意图过滤机制。
 - [ ] **PPT 控制跟手度不足**：翻页与缩放的响应流畅度与即时性仍不够跟手，需进一步降低触发延迟并优化动态起止点与防抖参数。
@@ -38,7 +38,7 @@
 - **2026-11-25 · 双手界面与提速**：上线全中文双手独立识别界面，双手合并推理速度提升 2 倍以上。
 - **2026-11-23 · 首个版本发布**：发布统一静/动态手势识别 GCN 框架、实时摄像头 Web Studio 与 Docker 部署支持。
 
-> 完整易读版请见 [**UPDATES.md（普通更新日志）**](UPDATES.md) ｜ 完整技术明细请见 [**CHANGELOG.md（开发详细日志）**](CHANGELOG.md)
+> 完整易读版请见 [**docs/UPDATES.md（普通更新日志）**](docs/UPDATES.md) ｜ 完整技术明细请见 [**docs/CHANGELOG.md（开发详细日志）**](docs/CHANGELOG.md)
 
 ---
 
@@ -50,21 +50,20 @@
 | :--- | :--- |
 | [`checkpoints/`](checkpoints/) | 默认 11 类静态+动态手势预训练权重（`unified_gesture_gcn.pt`，默认启用相对形状分支） |
 | [`configs/`](configs/) | 模型/训练配置（[`default.yaml`](configs/default.yaml)）与手势控电脑按键映射（[`pc_control.yaml`](configs/pc_control.yaml)） |
+| [`docs/`](docs/) | 项目文档集合：普通更新日志（[`UPDATES.md`](docs/UPDATES.md)）、开发日志（[`CHANGELOG.md`](docs/CHANGELOG.md)）、功能规划（[`ROADMAP.md`](docs/ROADMAP.md)）与部署运维指南（[`AGENT.md`](docs/AGENT.md)、[`AGENT_DEPLOY.md`](docs/AGENT_DEPLOY.md)） |
+| [`launchers/`](launchers/) | 跨平台一键启动脚本：macOS·Linux（[`launchers/macos/`](launchers/macos/)）与 Windows（[`launchers/windows/`](launchers/windows/)） |
 | [`src/gesture_gcn/`](src/gesture_gcn/) | 核心源码：骨架预处理（`data/`）、GCN + 相对形状分支网络（`models/`）、训练引擎（`engine/`）、实时推理与事件防抖（`inference/`）、半透明圆形悬浮窗（`overlay/`）、Web Studio 界面与接口（`web/`） |
-| [`scripts/`](scripts/) | 命令行脚本：下载本地 MediaPipe 资源（`download_assets.py`）、启动网页端（`run_web.py`）、手势控电脑客户端（`pc_controller.py`）、圆形状态悬浮窗（`gesture_overlay.py`）、基准演示（`run_demo.py`） |
+| [`scripts/`](scripts/) | 命令行脚本：下载本地 MediaPipe 资源（`download_assets.py`）、启动网页端（`run_web.py`）、手势控电脑客户端（`pc_controller.py`）、圆形状态悬浮窗（`gesture_overlay.py`）、基准演示（`run_demo.py`）与回归探针（[`probes/`](scripts/probes/)） |
 | [`tests/`](tests/) | 自动化测试套件（模型消融、相对形状分支、TorchScript 编译、Web/WebSocket 与控制器单测） |
 
 ### 一键启动与项目文件
 
 | 文件 | 功能说明 |
 | :--- | :--- |
-| [`start_web.sh`](start_web.sh) / [`start_web.bat`](start_web.bat) | macOS·Linux / Windows 一键启动实时摄像头手势识别 Web Studio |
-| [`start_pc_controller.sh`](start_pc_controller.sh) / [`start_pc_controller.bat`](start_pc_controller.bat) | macOS·Linux / Windows 一键启动手势操控电脑客户端（PPT 翻页、缩放、音量等） |
-| [`start_overlay.sh`](start_overlay.sh) / [`start_overlay.bat`](start_overlay.bat) | macOS·Linux / Windows 一键启动桌面半透明圆形液体状态悬浮窗（也可在网页端一键开启） |
-| [`UPDATES.md`](UPDATES.md) | 面向用户的普通更新日志（简明易读，按日期汇总新功能与体验改进） |
-| [`CHANGELOG.md`](CHANGELOG.md) | 开发者详细更新日志（按时间倒序记录每次提交的技术细节、参数调整与修复） |
+| [`launchers/macos/start_web.sh`](launchers/macos/start_web.sh) / [`launchers/windows/start_web.bat`](launchers/windows/start_web.bat) | macOS·Linux / Windows 一键启动实时摄像头手势识别 Web Studio |
+| [`launchers/macos/start_pc_controller.sh`](launchers/macos/start_pc_controller.sh) / [`launchers/windows/start_pc_controller.bat`](launchers/windows/start_pc_controller.bat) | macOS·Linux / Windows 一键启动手势操控电脑客户端（PPT 翻页、缩放、音量等） |
+| [`launchers/macos/start_overlay.sh`](launchers/macos/start_overlay.sh) / [`launchers/windows/start_overlay.bat`](launchers/windows/start_overlay.bat) | macOS·Linux / Windows 一键启动桌面半透明圆形液体状态悬浮窗（也可在网页端一键开启） |
 | [`README.md`](README.md) | 项目首页说明、功能速查与本地/云端快速上手指南 |
-| [`AGENT.md`](AGENT.md) / [`AGENT_DEPLOY.md`](AGENT_DEPLOY.md) | 自动化部署、验收清单、排错指南与协作提交规范 |
 | [`pyproject.toml`](pyproject.toml) | Python 项目元数据、依赖清单以及 `pytest` / `ruff` 工具配置 |
 | [`Dockerfile`](Dockerfile) / [`.dockerignore`](.dockerignore) | Docker 容器化构建配置（支持 Hugging Face Spaces / Render 一键云端部署） |
 | [`LICENSE`](LICENSE) | 项目开源许可证（MIT License） |
@@ -97,8 +96,8 @@ pytest -v
 # 5. 启动实时摄像头手势识别 Web Studio
 python scripts/run_web.py --host 127.0.0.1 --port 8000
 # 或一键启动：
-#   macOS / Linux: bash start_web.sh
-#   Windows:       双击 start_web.bat
+#   macOS / Linux: bash launchers/macos/start_web.sh
+#   Windows:       双击 launchers/windows/start_web.bat
 ```
 
 ### 手势操控电脑客户端（Windows / macOS 跨平台）
@@ -107,9 +106,9 @@ python scripts/run_web.py --host 127.0.0.1 --port 8000
 
 ```bash
 # macOS / Linux:
-bash start_pc_controller.sh
+bash launchers/macos/start_pc_controller.sh
 # Windows:
-# 双击 start_pc_controller.bat 或运行 python scripts/pc_controller.py
+# 双击 launchers/windows/start_pc_controller.bat 或运行 python scripts/pc_controller.py
 ```
 
 > **macOS 权限提示**：首次运行手势控电脑客户端时，需要前往 **系统设置 -> 隐私与安全性 -> 辅助功能**，为当前使用的终端（如 Terminal / iTerm2 / VS Code）开启权限后重启终端，CoreGraphics 模拟按键才会生效。可先用 `python scripts/pc_controller.py --dry-run` 验证事件连通性。

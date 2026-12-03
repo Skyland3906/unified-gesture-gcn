@@ -8,6 +8,11 @@
 
 ## 2026-12-03
 
+### 2026-12-03 23:32 | `chore`: 整理项目目录结构，归档文档、跨平台启动脚本与回归探针
+- **文档归档至 `docs/`**：将根目录的 `AGENT.md`、`AGENT_DEPLOY.md`、`CHANGELOG.md`、`ROADMAP.md`、`UPDATES.md` 统一收归到 `docs/`，根目录仅保留 `README.md`。
+- **启动脚本按系统分目录存放**：新建 `launchers/macos/`（存放 `start_web.sh`、`start_pc_controller.sh`、`start_overlay.sh`）与 `launchers/windows/`（存放 `start_web.bat`、`start_pc_controller.bat`、`start_overlay.bat`），并同步修正脚本内部定位项目根目录的相对路径（`../..` / `..\..`）。
+- **探针、备份与单测同步**：将 `scripts/single_point_acceptance_probe.py`、`scripts/swipe_regression_probe.py` 移至 `scripts/probes/` 并修正模块导入路径；将旧版备份 `data/custom_gestures.bak_12cls.json` 归档至 `data/backups/`；同步更新 `README.md`、`docs/AGENT.md`、`docs/ROADMAP.md`、前端连接失败提示中的路径引用，并更新 `tests/test_inference_and_web.py` 中首页入口断言至 `/cases`。
+
 ### 2026-12-03 23:20 | `feat`: 统一「🔬 互动实验室」入口至案例共享平台（`/cases`）并同步全量文档
 - 将 [src/gesture_gcn/web/static/index.html](src/gesture_gcn/web/static/index.html) 顶栏入口按钮更名为 `🔬 互动实验室 ↗` 并直接指向案例平台 `/cases`。
 - 调整 [src/gesture_gcn/web/static/cases_hub.html](src/gesture_gcn/web/static/cases_hub.html) 顶栏标题为 `🔬 互动实验室 · 案例平台`，移除冗余直跳按钮，统一从平台卡片点击 `▶ 进入教学案例` 打开官方标杆或教师上传案例；在 [src/gesture_gcn/web/static/science_lab.html](src/gesture_gcn/web/static/science_lab.html) 顶栏提供 `← 返回互动实验室` 返回入口。

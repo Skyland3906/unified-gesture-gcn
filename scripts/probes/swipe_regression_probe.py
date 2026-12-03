@@ -5,7 +5,7 @@ x hand scale x end-curl) plus in-place fist/palm controls, feeds them through
 GestureRecognizer._apply_kinematic_prior, and reports per-scenario winners.
 
 Usage:
-    python scripts/swipe_regression_probe.py
+    python scripts/probes/swipe_regression_probe.py
 """
 
 from __future__ import annotations

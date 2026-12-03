@@ -67,7 +67,7 @@
 - **高性能推理**：支持双手合并 Batch 推理、TorchScript 模型编译加速与 Apple Silicon（MPS）/ CUDA / CPU 自动调度（Apple Silicon 实时推理约 3 ms/帧）。
 - **时序后处理与防串扰**：滑动窗口缓冲（`SlidingWindowBuffer`）、EMA 概率平滑、运动学先验修正，以及动态手势触发后自动清理旧动作残影。
 - **在线录制与一键微调**：支持在 Web 端直接录制自定义静/动态手势样本（`custom_gestures.json`），通过内置数据增强一键训练并实时热更新模型权重，附带实时训练进度条。
-- **工程化与部署**：支持本地一键启动脚本（`start_web.sh` / `.bat`）及 Docker 容器化部署（兼容 Hugging Face Spaces / Render 公网 HTTPS 环境）。
+- **工程化与部署**：支持本地一键启动脚本（`launchers/macos/*.sh`、`launchers/windows/*.bat`）及 Docker 容器化部署（兼容 Hugging Face Spaces / Render 公网 HTTPS 环境）。
 
 ### 2.5 待补充（手势识别层）
 - [ ] *（例如：更多手势类别扩展、遮挡/多手多人场景处理、自定义模型导出或边缘端部署等，待补充）*

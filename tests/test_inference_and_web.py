@@ -886,7 +886,7 @@ def test_semantic_actions_api_and_science_lab(tmp_path: Path) -> None:
 
     idx_res = client.get("/")
     assert idx_res.status_code == 200
-    assert 'href="/science"' in idx_res.text
+    assert 'href="/cases"' in idx_res.text
 
     # WebSocket /ws/actions handshake, ping/pong, and REST trigger dispatch
     with client.websocket_connect("/ws/actions") as ws:
