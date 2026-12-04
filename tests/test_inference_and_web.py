@@ -600,6 +600,179 @@ def test_single_point_geometry_and_ood_fallback() -> None:
     assert rec_idle._is_unknown_pose(flat3) is True
     assert rec_idle._is_ood_result(flat3) is False
 
+    # 7. Non-fist combinations (ring / pinky / middle out and mixed sets) must never
+    #    read as fist: the run degrades to the unknown label (static_idle). Poses are
+    #    built on a full 21-joint hand so the bone-straightness track is live -- this
+    #    is the regression risk called out by the fix doc (a curled finger whose
+    #    chord/path >= 0.85 would be misread as extended).
+    def make_full_hand(
+        open_fingers: set[str], thumb_tip: tuple[float, float] | None = None
+    ) -> torch.Tensor:
+        """21-joint hand in palm units: wrist at origin, +y towards the fingers.
+
+        Thumb (1..4) is placed on the anatomically correct index side (+x).
+        `thumb_tip` (palm units) rebuilds joints 2-4 collinear from the CMC (joint 1)
+        toward that point for thumbs-up / thumb-alongside variants.
+        """
+        base = {
+            0: (0.00, 0.00),
+            1: (0.30, 0.28), 2: (0.45, 0.58), 3: (0.42, 0.86), 4: (0.36, 1.08),
+            5: (0.25, 1.00), 6: (0.28, 1.70), 7: (0.30, 2.20), 8: (0.32, 2.60),
+            9: (0.05, 1.05), 10: (0.05, 1.85), 11: (0.05, 2.45), 12: (0.05, 2.90),
+            13: (-0.15, 1.00), 14: (-0.15, 1.75), 15: (-0.15, 2.30), 16: (-0.15, 2.70),
+            17: (-0.35, 0.95), 18: (-0.38, 1.50), 19: (-0.40, 1.90), 20: (-0.42, 2.20),
+        }
+        curled_tip = {
+            "index": (0.02, 1.02),
+            "middle": (0.00, 1.00),
+            "ring": (-0.10, 1.02),
+            "pinky": (-0.28, 1.05),
+        }
+        chains = {
+            "index": (5, 6, 7, 8),
+            "middle": (9, 10, 11, 12),
+            "ring": (13, 14, 15, 16),
+            "pinky": (17, 18, 19, 20),
+        }
+        pts = dict(base)
+        for name, chain in chains.items():
+            if name in open_fingers:
+                continue
+            pip = chain[1]
+            target = curled_tip[name]
+            for frac, joint in zip((0.30, 1.0), chain[2:]):
+                pts[joint] = (
+                    base[pip][0] + (target[0] - base[pip][0]) * frac,
+                    base[pip][1] + (target[1] - base[pip][1]) * frac,
+                )
+        if thumb_tip is not None:
+            cmc = base[1]
+            for frac, joint in zip((0.35, 0.70, 1.0), (2, 3, 4)):
+                pts[joint] = (
+                    cmc[0] + (thumb_tip[0] - cmc[0]) * frac,
+                    cmc[1] + (thumb_tip[1] - cmc[1]) * frac,
+                )
+        seq = torch.zeros(3, 24, 21)
+        scale, ox, oy = 0.22, 0.45, 0.50
+        for joint, (x, y) in pts.items():
+            seq[0, :, joint] = x * scale + ox
+            seq[1, :, joint] = y * scale + oy
+        return seq
+
+    for combo in (
+        {"ring"},
+        {"pinky"},
+        {"middle"},
+        {"index", "pinky"},
+        {"index", "middle", "ring"},
+        {"middle", "ring"},
+    ):
+        seq_combo = make_full_hand(combo)
+        geo_combo = rec._finger_geometry(seq_combo)
+        assert rec._is_nonfist_pose(geo_combo) is True, combo
+        out_combo = rec.predict(seq_combo)
+        assert out_combo.label == "static_idle", (combo, out_combo.label)
+
+    # 8. Thumbs-up / thumbs-down (点赞): straight thumb raised clear of all 16 finger joints
+    #    must NOT read as fist -- at ANY hand orientation (side-view 👍 where thumb is ~80 deg
+    #    from palm axis, angled 45 deg 👍, or rotated 👎). Adversarial fists (front-facing
+    #    2D-collinear curled fingers, thumb resting on index MCP/PIP, folded thumb, tucked thumb)
+    #    must all remain static_fist.
+    seq_thumb_up = make_full_hand(set(), thumb_tip=(0.98, 1.28))
+    geo_thumb = rec._finger_geometry(seq_thumb_up)
+    assert geo_thumb["s_thumb"] >= 0.85, geo_thumb
+    assert geo_thumb["thumb_len_ratio"] >= 0.75, geo_thumb
+    assert geo_thumb["thumb_finger_clearance"] >= 0.42, geo_thumb
+    assert rec._is_thumb_extended(geo_thumb) is True
+    assert rec._is_nonfist_pose(geo_thumb) is True
+    out_thumb = rec.predict(seq_thumb_up)
+    assert out_thumb.label == "static_idle", out_thumb.label
+
+    # Realistic side-view thumbs-up (👍): palm axis roughly horizontal, thumb pointing straight up
+    # (~78 deg from palm axis). Must still be recognised as raised thumb -> static_idle.
+    side_tu_pts = {
+        0: (0.00, 0.00),
+        1: (0.20, 0.25), 2: (0.35, 0.55), 3: (0.40, 0.90), 4: (0.42, 1.25),
+        5: (0.85, 0.30), 6: (1.05, 0.25), 7: (0.82, 0.18), 8: (0.65, 0.15),
+        9: (0.95, 0.00), 10: (1.12, -0.02), 11: (0.85, -0.05), 12: (0.65, -0.06),
+        13: (0.90, -0.25), 14: (1.05, -0.27), 15: (0.80, -0.26), 16: (0.62, -0.24),
+        17: (0.78, -0.48), 18: (0.92, -0.48), 19: (0.72, -0.44), 20: (0.58, -0.40),
+    }
+    seq_side_tu = torch.zeros(3, 24, 21)
+    for j, (x, y) in side_tu_pts.items():
+        seq_side_tu[0, :, j] = x * 0.20 + 0.45
+        seq_side_tu[1, :, j] = -y * 0.20 + 0.50
+    geo_side_tu = rec._finger_geometry(seq_side_tu)
+    assert rec._is_thumb_extended(geo_side_tu) is True, geo_side_tu
+    assert rec.predict(seq_side_tu).label == "static_idle"
+
+    # Real-world fist: thumb resting alongside index MCP/PIP (straight & axis-aligned, just like
+    # real MediaPipe fists where clearance to all 16 finger joints is ~0.10-0.17).
+    seq_along = make_full_hand(set(), thumb_tip=(0.42, 1.12))
+    geo_along = rec._finger_geometry(seq_along)
+    assert geo_along["s_thumb"] >= 0.85, geo_along
+    assert geo_along["thumb_finger_clearance"] < 0.42, geo_along
+    assert rec._is_thumb_extended(geo_along) is False
+    assert rec._is_nonfist_pose(geo_along) is False
+    assert rec.predict(seq_along).label == "static_fist"
+
+    # Front-facing tight fist: curled fingers project in 2D straight back toward the wrist
+    # (s_2d ~ 0.95 >= 0.85, but r ~ 0.55 and out_cos ~ -1.0). Outward guard must keep it a fist.
+    front_fist_pts = {
+        0: (0.00, 0.00),
+        1: (0.30, 0.28), 2: (0.45, 0.55), 3: (0.28, 0.78), 4: (0.08, 0.80),
+        5: (0.25, 1.00), 6: (0.22, 0.84), 7: (0.20, 0.68), 8: (0.18, 0.54),
+        9: (0.00, 1.00), 10: (0.00, 0.82), 11: (0.00, 0.66), 12: (0.00, 0.52),
+        13: (-0.22, 0.95), 14: (-0.20, 0.78), 15: (-0.18, 0.64), 16: (-0.16, 0.50),
+        17: (-0.42, 0.85), 18: (-0.38, 0.70), 19: (-0.35, 0.56), 20: (-0.32, 0.46),
+    }
+    seq_front_fist = torch.zeros(3, 24, 21)
+    for j, (x, y) in front_fist_pts.items():
+        seq_front_fist[0, :, j] = x * 0.22 + 0.45
+        seq_front_fist[1, :, j] = -y * 0.22 + 0.50
+    geo_front_fist = rec._finger_geometry(seq_front_fist)
+    assert geo_front_fist["s_idx"] >= 0.85, geo_front_fist
+    assert geo_front_fist["out_idx"] < 0.0, geo_front_fist
+    assert rec._is_nonfist_pose(geo_front_fist) is False, geo_front_fist
+    assert rec.predict(seq_front_fist).label == "static_fist"
+
+    # Thumb folded over the finger mass (bent chain): straightness gate collapses.
+    seq_bent = make_full_hand(set())
+    for joint, (x, y) in {2: (0.45, 0.55), 3: (0.20, 0.82), 4: (-0.05, 0.72)}.items():
+        seq_bent[0, :, joint] = x * 0.22 + 0.45
+        seq_bent[1, :, joint] = y * 0.22 + 0.50
+    geo_bent = rec._finger_geometry(seq_bent)
+    assert geo_bent["s_thumb"] < 0.85, geo_bent
+    assert rec._is_thumb_extended(geo_bent) is False
+
+    # The OOD safety net must fire for a confident fist prediction on thumbs-up, and stay silent
+    # on a real fist.
+    fist_heavy = torch.tensor([0.70, 0.10, 0.10, 0.10])
+    assert rec._is_ood_result(fist_heavy, motion_energy=0.02, raw_seq=seq_thumb_up) is True
+    assert rec._is_ood_result(fist_heavy, motion_energy=0.02, raw_seq=seq_side_tu) is True
+    assert rec._is_ood_result(fist_heavy, motion_energy=0.02, raw_seq=seq_along) is False
+    assert rec._is_ood_result(fist_heavy, motion_energy=0.02, raw_seq=seq_front_fist) is False
+
+    # 9. In-place fist -> open_palm flex must still grant static_open_palm its 0.18 floor
+    #    (even though open palm has is_nonfist_pose == True).
+    seq_flex_open = make_full_hand({"index", "middle", "ring", "pinky"})
+    seq_flex_fist = make_full_hand(set())
+    seq_flex = torch.cat([seq_flex_fist[:, :12, :], seq_flex_open[:, 12:, :]], dim=1)
+    palm_starved = torch.tensor([0.05, 0.05, 0.05, 0.005, 0.845])
+    flex_labels = ["static_fist", "static_peace", "static_ok_pinch", "static_open_palm", "dynamic_push"]
+    rec_flex = GestureRecognizer(
+        model=UnifiedGestureGCN(
+            cfg=ModelConfig(num_classes=len(flex_labels), channels=[32, 32], num_groups=4),
+            spec=spec,
+            in_channels=9,
+        ),
+        preprocessor=pre,
+        labels=flex_labels,
+        device=torch.device("cpu"),
+    )
+    out_flex = rec_flex._apply_kinematic_prior(seq_flex, palm_starved, motion_energy=0.04)
+    assert int(out_flex.argmax().item()) == 3, out_flex
+
 
 def test_two_hand_continuous_step_zoom_and_clutch() -> None:
     def make_hand(cx: float, cy: float = 0.5, *, is_fist: bool = False) -> list[list[float]]:
@@ -909,5 +1082,4 @@ def test_semantic_actions_api_and_science_lab(tmp_path: Path) -> None:
         assert pushed["action"] == "adjust"
         assert pushed["params"] == {"delta": 1}
         assert pushed["source_gesture"] == "dynamic_swipe_up"
-
 

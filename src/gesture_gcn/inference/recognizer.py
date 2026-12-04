@@ -66,6 +66,45 @@ class CustomPrototype:
     sample_finger_profiles: tuple[tuple[float, ...], ...] = ()
 
 
+def _bone_straightness(
+    raw_seq: torch.Tensor,
+    joints: tuple[int, int, int, int],
+    tail: int,
+    palm_scale_med: float,
+) -> float | None:
+    """Bone straightness dist(MCP, TIP) / (|MCP-PIP| + |PIP-DIP| + |DIP-TIP|) over the last `tail` frames.
+
+    Returns None when the finger chain is degenerate (synthetic stubs with zeroed intermediate
+    joints, or a collapsed chain shorter than a quarter of the palm length).
+    """
+    mcp, pip, dip, tip = joints
+    seg1 = torch.linalg.norm(raw_seq[:2, -tail:, pip] - raw_seq[:2, -tail:, mcp], dim=0)
+    seg2 = torch.linalg.norm(raw_seq[:2, -tail:, dip] - raw_seq[:2, -tail:, pip], dim=0)
+    seg3 = torch.linalg.norm(raw_seq[:2, -tail:, tip] - raw_seq[:2, -tail:, dip], dim=0)
+    path = (seg1 + seg2 + seg3).mean().item()
+    if path < 0.25 * palm_scale_med:
+        return None
+    # Guard against synthetic stubs where intermediate joints (pip/dip) are zeroed out.
+    if float(raw_seq[:2, -tail:, pip].abs().max().item()) < 1e-4:
+        return None
+    chord = float(
+        torch.linalg.norm(raw_seq[:2, -tail:, tip] - raw_seq[:2, -tail:, mcp], dim=0).mean().item()
+    )
+    return chord / max(path, 1e-6)
+
+
+# (MCP, PIP, DIP, TIP) joint chains of the four fingers in MediaPipe 21-point topology.
+FINGER_CHAINS: dict[str, tuple[int, int, int, int]] = {
+    "idx": (5, 6, 7, 8),
+    "mid": (9, 10, 11, 12),
+    "ring": (13, 14, 15, 16),
+    "pinky": (17, 18, 19, 20),
+}
+
+# Thumb chain (CMC, MCP, IP, TIP) of the MediaPipe 21-point topology.
+THUMB_CHAIN: tuple[int, int, int, int] = (1, 2, 3, 4)
+
+
 def extract_static_finger_profile(raw_seq: torch.Tensor) -> tuple[float, ...] | None:
     """Compute a 6-dim scale-invariant 2D finger pose signature for 21-joint hands.
 
@@ -107,6 +146,14 @@ class GestureRecognizer:
         fist_max_index_ratio: float = 1.30,
         ood_max_confidence: float = 0.60,
         ood_min_margin: float = 0.15,
+        nonfist_min_ratio: float = 1.45,
+        nonfist_min_straightness: float = 0.85,
+        nonfist_min_outward_cos: float = 0.25,
+        nonfist_min_bone_ratio: float = 1.05,
+        nonfist_fist_weight: float = 0.04,
+        thumb_min_finger_clearance: float = 0.42,
+        thumb_min_length_ratio: float = 0.75,
+        thumb_min_wrist_ratio: float = 1.10,
     ) -> None:
         self.model = model.to(device).eval()
         self.preprocessor = preprocessor
@@ -133,6 +180,16 @@ class GestureRecognizer:
         self.fist_max_index_ratio = fist_max_index_ratio
         self.ood_max_confidence = ood_max_confidence
         self.ood_min_margin = ood_min_margin
+        # Non-fist multi-finger combos: any genuinely outward-extended finger forbids a fist reading.
+        self.nonfist_min_ratio = nonfist_min_ratio
+        self.nonfist_min_straightness = nonfist_min_straightness
+        self.nonfist_min_outward_cos = nonfist_min_outward_cos
+        self.nonfist_min_bone_ratio = nonfist_min_bone_ratio
+        self.nonfist_fist_weight = nonfist_fist_weight
+        # Thumbs-up (点赞): a straight thumb clearly extended away from all 16 finger joints forbids a fist.
+        self.thumb_min_finger_clearance = thumb_min_finger_clearance
+        self.thumb_min_length_ratio = thumb_min_length_ratio
+        self.thumb_min_wrist_ratio = thumb_min_wrist_ratio
         self._static_taxonomy = any(lbl.startswith("static_") for lbl in self.labels)
         self._unknown_label: str = next(
             (lbl for lbl in self.labels if lbl in IDLE_LABELS), UNKNOWN_LABEL
@@ -310,6 +367,16 @@ class GestureRecognizer:
         Returns r_idx / r_mid / r_ring / r_pinky = fingertip-to-wrist distance divided by palm
         length, tip_gap = index-to-middle fingertip distance divided by palm length, and angle_deg
         = the angle between the index and middle finger directions (MCP -> tip).
+
+        It also returns s_idx / s_mid / s_ring / s_pinky = bone straightness of each finger
+        (dist(MCP, TIP) / (|MCP-PIP| + |PIP-DIP| + |DIP-TIP|)), the second evidence track of the
+        unified "finger extended" test. Missing / degenerate chains map to -1.0 so that
+        `geo["s_*"] >= nonfist_min_straightness` is simply False.
+
+        Plus the thumbs-up track of issue-08: s_thumb = thumb bone straightness (same -1.0
+        convention), thumb_axis_cos = cos of the angle between the thumb direction (CMC -> TIP)
+        and the palm axis (wrist -> middle MCP), and thumb_tip_clearance = the closest distance
+        from the thumb tip to any of the four fingertips, divided by palm length.
         """
         t_len = int(raw_seq.shape[1])
         palm_scales = torch.linalg.norm(raw_seq[:2, :, 9] - raw_seq[:2, :, 0], dim=0).clamp(min=1e-4)
@@ -317,6 +384,7 @@ class GestureRecognizer:
         tip_norms = torch.linalg.norm(tips, dim=0) / palm_scales.unsqueeze(1)
         tail = min(2, t_len)
         tail_tips = tip_norms[-tail:].mean(dim=0)
+        palm_scale_med = float(palm_scales.median().item())
 
         gap_vec = raw_seq[:2, -tail:, 8] - raw_seq[:2, -tail:, 12]
         tip_gap = float(
@@ -329,23 +397,158 @@ class GestureRecognizer:
         ).clamp(min=1e-6)
         angle_deg = float(torch.rad2deg(torch.acos(cos_ang.clamp(-1.0, 1.0))).item())
 
-        return {
+        straightness: dict[str, float] = {}
+        outward: dict[str, float] = {}
+        for name, chain in FINGER_CHAINS.items():
+            value = _bone_straightness(raw_seq, chain, tail, palm_scale_med)
+            straightness[f"s_{name}"] = -1.0 if value is None else float(value)
+            mcp, _, _, tip = chain
+            v_finger = (raw_seq[:2, -tail:, tip] - raw_seq[:2, -tail:, mcp]).mean(dim=1)
+            v_palm = (raw_seq[:2, -tail:, mcp] - raw_seq[:2, -tail:, 0]).mean(dim=1)
+            out_cos = torch.dot(v_finger, v_palm) / (
+                torch.linalg.norm(v_finger) * torch.linalg.norm(v_palm)
+            ).clamp(min=1e-6)
+            outward[f"out_{name}"] = float(out_cos.clamp(-1.0, 1.0).item())
+
+        geo = {
             "r_idx": float(tail_tips[0].item()),
             "r_mid": float(tail_tips[1].item()),
             "r_ring": float(tail_tips[2].item()),
             "r_pinky": float(tail_tips[3].item()),
             "tip_gap": tip_gap,
             "angle_deg": angle_deg,
+            **straightness,
+            **outward,
+        }
+        geo.update(
+            self._thumb_geometry(raw_seq, tail, palm_scales, palm_scale_med)
+        )
+        return geo
+
+    def _thumb_geometry(
+        self, raw_seq: torch.Tensor, tail: int, palm_scales: torch.Tensor, palm_scale_med: float
+    ) -> dict[str, float]:
+        """Geometry of the raised-thumb (点赞) evidence track (issue-08).
+
+        s_thumb: bone straightness of the (1, 2, 3, 4) chain, -1.0 when degenerate.
+        r_thumb: thumb-tip-to-wrist distance / palm length.
+        thumb_len_ratio: thumb chord dist(CMC=1, TIP=4) / palm length.
+        thumb_finger_clearance: minimum distance from thumb tip (4) to ALL 16 joints of the four
+        fingers (5..20), normalised by palm length (per-frame min, averaged over tail). In real
+        fists the thumb rests on the index MCP/PIP (clearance 0.04-0.17) even when curled
+        fingertips are far away; in real thumbs-up/down at any viewing angle clearance is >= 0.55.
+        """
+        value = _bone_straightness(raw_seq, THUMB_CHAIN, tail, palm_scale_med)
+        s_thumb = -1.0 if value is None else float(value)
+
+        r_thumb = float(
+            (torch.linalg.norm(raw_seq[:2, -tail:, 4] - raw_seq[:2, -tail:, 0], dim=0) / palm_scales[-tail:])
+            .mean()
+            .item()
+        )
+        thumb_len_ratio = float(
+            (torch.linalg.norm(raw_seq[:2, -tail:, 4] - raw_seq[:2, -tail:, 1], dim=0) / palm_scales[-tail:])
+            .mean()
+            .item()
+        )
+
+        # Measure distance to all 16 four-finger joints (MCP/PIP/DIP/TIP of index..pinky).
+        all_finger_gaps = torch.stack(
+            [
+                torch.linalg.norm(raw_seq[:2, -tail:, 4] - raw_seq[:2, -tail:, j], dim=0)
+                / palm_scales[-tail:]
+                for j in range(5, 21)
+            ],
+            dim=0,
+        )  # (16, tail)
+        thumb_finger_clearance = float(all_finger_gaps.min(dim=0).values.mean(dim=0).item())
+        return {
+            "s_thumb": s_thumb,
+            "r_thumb": r_thumb,
+            "thumb_len_ratio": thumb_len_ratio,
+            "thumb_finger_clearance": thumb_finger_clearance,
         }
 
-    def _is_single_point_pose(self, geo: dict[str, float]) -> bool:
-        """Only the index finger extended, clearly separated from a curled middle finger."""
+    def _is_finger_extended(
+        self, geo: dict[str, float], finger: str, ratio: float | None = None
+    ) -> bool:
+        """Unified "finger extended" test: distance track OR outward-pointing straight-bone track.
+
+        Distance track: fingertip-to-wrist distance / palm length >= nonfist_min_ratio (or caller
+        `ratio`).
+        Bone track: straightness dist(MCP,TIP)/path >= nonfist_min_straightness AND the finger
+        points outward from the palm (out_cos >= nonfist_min_outward_cos, r_f >= 1.05). The
+        outward guard is essential on real front-facing fists where curled fingers project in 2D
+        onto a straight line back toward the wrist (s ~ 0.90-0.94, out_cos ~ -0.98, r ~ 0.50).
+        """
+        min_ratio = self.nonfist_min_ratio if ratio is None else ratio
+        value = geo.get(f"r_{finger}")
+        if value is not None and value >= min_ratio:
+            return True
+        straight = geo.get(f"s_{finger}")
+        if straight is None or straight < self.nonfist_min_straightness:
+            return False
+        if value is not None and value < self.nonfist_min_bone_ratio:
+            return False
+        out_cos = geo.get(f"out_{finger}")
+        if out_cos is not None and out_cos < self.nonfist_min_outward_cos:
+            return False
+        return True
+
+    def _is_thumb_extended(self, geo: dict[str, float]) -> bool:
+        """Thumbs-up / thumbs-down (点赞) test: a straight thumb raised clear of the entire finger mass.
+
+        Three rotation-invariant anatomical gates (works for side 👍, angled 👍, front 👍, and 👎):
+        1. s_thumb >= nonfist_min_straightness -- thumb chain is straight (blocks folded thumb).
+        2. thumb_len_ratio >= thumb_min_length_ratio and r_thumb >= thumb_min_wrist_ratio --
+           thumb is genuinely extended outward, not tucked/foreshortened into the palm.
+        3. thumb_finger_clearance >= thumb_min_finger_clearance -- thumb tip is well clear of ALL
+           16 joints of the four fingers (5..20), blocking real fists where the thumb rests against
+           the index MCP/PIP (real fists: 0.04-0.17; real thumbs-up: 0.65-1.15).
+        """
+        straight = geo.get("s_thumb")
+        clearance = geo.get("thumb_finger_clearance")
+        thumb_len = geo.get("thumb_len_ratio")
+        r_thumb = geo.get("r_thumb")
+        if straight is None or clearance is None or thumb_len is None or r_thumb is None:
+            return False
         return (
-            geo["r_idx"] >= self.single_point_min_index_ratio
+            straight >= self.nonfist_min_straightness
+            and thumb_len >= self.thumb_min_length_ratio
+            and r_thumb >= self.thumb_min_wrist_ratio
+            and clearance >= self.thumb_min_finger_clearance
+        )
+
+    def _is_nonfist_pose(self, geo: dict[str, float]) -> bool:
+        """True when the thumb or ANY of the four fingers is extended -- not a closed fist.
+
+        A real fist has all four fingers curled, so any single extended finger (pinky, ring,
+        middle, index, or any combination of them) proves the hand is not clenching. A
+        thumbs-up curls all four fingers but raises the thumb straight up along the palm
+        axis, clear of the finger mass (issue-08), so a clearly extended thumb proves it too.
+        """
+        return self._is_thumb_extended(geo) or any(
+            self._is_finger_extended(geo, finger) for finger in FINGER_CHAINS
+        )
+
+    def _is_single_point_pose(self, geo: dict[str, float]) -> bool:
+        """Only the index finger extended, clearly separated from a curled middle finger.
+
+        The index finger uses the unified "finger extended" test (distance track OR bone track) so
+        an index seen side-on still counts as extended. The other three fingers must stay inside
+        their calibrated wrist-distance bound AND fail the unified test. The index/middle direction
+        angle is kept so a glued-together index+middle pair is still read as a peace sign rather
+        than a single pointing finger; the tip-gap hard gate is gone because an index finger
+        pointing down along the middle finger's base naturally has a tiny tip gap.
+        """
+        return (
+            self._is_finger_extended(geo, "idx", ratio=self.single_point_min_index_ratio)
+            and not self._is_finger_extended(geo, "mid")
+            and not self._is_finger_extended(geo, "ring")
+            and not self._is_finger_extended(geo, "pinky")
             and geo["r_mid"] <= self.single_point_max_other_ratio
             and geo["r_ring"] <= self.single_point_max_other_ratio
             and geo["r_pinky"] <= self.single_point_max_other_ratio
-            and geo["tip_gap"] >= self.single_point_min_tip_gap
             and geo["angle_deg"] >= self.single_point_min_angle_deg
         )
 
@@ -378,15 +581,17 @@ class GestureRecognizer:
             return False
         if top_label.startswith("dynamic_"):
             # Genuine dynamic motion (even slow/far swipes) is never overridden by static OOD fallback.
-            if motion_energy is None or motion_energy >= 0.030:
+            if motion_energy is None or motion_energy >= 0.055:
                 return False
             # A completely stationary hand (< 0.030 energy) with low/ambiguous grab_close is OOD, not a grab.
             if top_label == "dynamic_grab_close":
-                return self._is_unknown_pose(smoothed)
-            # On a real (non-degenerate) stationary hand, a swipe prediction is a phantom fallback artifact.
+                return motion_energy < 0.030 and self._is_unknown_pose(smoothed)
+            # On a real (non-degenerate) stationary hand with negligible wrist translation, a swipe
+            # prediction is a phantom fallback artifact (especially when static labels were suppressed
+            # in an 11-class production taxonomy that lacks a static_idle head).
             if top_label.startswith("dynamic_swipe"):
                 if raw_seq is None:
-                    return True
+                    return motion_energy < 0.030
                 if raw_seq.shape[2] == 21 and raw_seq.shape[1] >= 4:
                     palm = float(torch.linalg.norm(raw_seq[:2, -1, 9] - raw_seq[:2, -1, 0]).item())
                     wrist_disp = float(torch.linalg.norm(raw_seq[:2, -1, 0] - raw_seq[:2, 0, 0]).item())
@@ -395,6 +600,12 @@ class GestureRecognizer:
                     if palm >= 0.01 and max(wrist_disp, rec_disp) < 0.045:
                         return True
             return False
+        if top_label == "static_fist" and raw_seq is not None:
+            # Final safety net: a static top-1 of fist with ANY extended finger is not a fist.
+            # Report it as unrecognised (static_idle) instead of guessing the runner-up label.
+            if raw_seq.shape[2] == 21 and raw_seq.shape[1] >= 4:
+                if self._is_nonfist_pose(self._finger_geometry(raw_seq)):
+                    return True
         return self._is_unknown_pose(smoothed)
 
     def _single_point_fallback(self, raw_seq: torch.Tensor) -> bool:
@@ -571,34 +782,41 @@ class GestureRecognizer:
             "r_pinky": r_pinky,
             "tip_gap": tip_gap,
             "angle_deg": finger_angle_deg,
+            "s_idx": -1.0,
+            "s_mid": -1.0,
+            "s_ring": -1.0,
+            "s_pinky": -1.0,
         }
-        is_single_point_pose = self._is_single_point_pose(geo)
 
         peace_angle_lo, peace_angle_hi = self.peace_angle_deg
         # Side-angle / back-of-hand peace: curled ring & pinky can project sideways with large
         # wrist-to-tip distance (r_back2 > 1.38), so also detect curling via bone straightness
         # dist(MCP, TIP) / (|MCP-PIP| + |PIP-DIP| + |DIP-TIP|).
-        def _finger_straightness(mcp: int, pip: int, dip: int, tip: int) -> float | None:
-            seg1 = torch.linalg.norm(raw_seq[:2, -tail:, pip] - raw_seq[:2, -tail:, mcp], dim=0)
-            seg2 = torch.linalg.norm(raw_seq[:2, -tail:, dip] - raw_seq[:2, -tail:, pip], dim=0)
-            seg3 = torch.linalg.norm(raw_seq[:2, -tail:, tip] - raw_seq[:2, -tail:, dip], dim=0)
-            path = (seg1 + seg2 + seg3).mean().item()
-            if path < 0.25 * palm_scale_med:
-                return None
-            # Guard against synthetic stubs where intermediate joints (pip/dip) are zeroed out.
-            if float(raw_seq[:2, -tail:, pip].abs().max().item()) < 1e-4:
-                return None
-            chord = float(
-                torch.linalg.norm(raw_seq[:2, -tail:, tip] - raw_seq[:2, -tail:, mcp], dim=0)
-                .mean()
-                .item()
-            )
-            return chord / max(path, 1e-6)
+        s_idx = _bone_straightness(raw_seq, FINGER_CHAINS["idx"], tail, palm_scale_med)
+        s_mid = _bone_straightness(raw_seq, FINGER_CHAINS["mid"], tail, palm_scale_med)
+        s_ring = _bone_straightness(raw_seq, FINGER_CHAINS["ring"], tail, palm_scale_med)
+        s_pinky = _bone_straightness(raw_seq, FINGER_CHAINS["pinky"], tail, palm_scale_med)
+        geo["s_idx"] = -1.0 if s_idx is None else float(s_idx)
+        geo["s_mid"] = -1.0 if s_mid is None else float(s_mid)
+        geo["s_ring"] = -1.0 if s_ring is None else float(s_ring)
+        geo["s_pinky"] = -1.0 if s_pinky is None else float(s_pinky)
+        for name, (mcp, _, _, tip) in FINGER_CHAINS.items():
+            v_finger = (raw_seq[:2, -tail:, tip] - raw_seq[:2, -tail:, mcp]).mean(dim=1)
+            v_palm = (raw_seq[:2, -tail:, mcp] - raw_seq[:2, -tail:, 0]).mean(dim=1)
+            out_cos = torch.dot(v_finger, v_palm) / (
+                torch.linalg.norm(v_finger) * torch.linalg.norm(v_palm)
+            ).clamp(min=1e-6)
+            geo[f"out_{name}"] = float(out_cos.clamp(-1.0, 1.0).item())
+        geo.update(self._thumb_geometry(raw_seq, tail, palm_scales, palm_scale_med))
 
-        s_idx = _finger_straightness(5, 6, 7, 8)
-        s_mid = _finger_straightness(9, 10, 11, 12)
-        s_ring = _finger_straightness(13, 14, 15, 16)
-        s_pinky = _finger_straightness(17, 18, 19, 20)
+        # Both single-point and non-fist tests need the bone track (four s_* values plus the
+        # thumbs-up track), so they are evaluated only after geo is complete.
+        is_single_point_pose = self._is_single_point_pose(geo)
+
+        # Non-fist combination: ANY extended finger OR a raised thumbs-up thumb proves the hand
+        # is not clenching. This is the single gate that keeps "pinky out", "ring out", "middle
+        # out", every mixed combination, and thumbs-up from being read as a fist.
+        is_nonfist_pose = self._is_nonfist_pose(geo)
         is_back2_bent_by_bones = (
             s_idx is not None
             and s_mid is not None
@@ -612,9 +830,17 @@ class GestureRecognizer:
             or is_back2_bent_by_bones
         )
 
-        is_ok_pinch_pose = pinch_dist <= 0.38 and r_three >= 1.38 and (r_three - r_idx) >= 0.18
+        is_ok_pinch_pose = (
+            pinch_dist <= 0.38
+            and r_three >= 1.38
+            and min(r_mid, r_ring, r_pinky) >= 1.25
+            and (r_three - r_idx) >= 0.18
+        )
         is_fist_pose = (
-            open_end <= 1.15 and r_max4 <= 1.32 and r_idx <= self.fist_max_index_ratio
+            open_end <= 1.15
+            and r_max4 <= 1.32
+            and r_idx <= self.fist_max_index_ratio
+            and not is_nonfist_pose
         )
         is_open_palm_pose = open_end >= 1.48 and r_min4 >= 1.25 and pinch_dist >= 0.40 and not is_back2_bent_by_bones
         is_peace_pose = (
@@ -688,8 +914,13 @@ class GestureRecognizer:
                     weights[i] *= 0.01 if is_in_place_finger_flex else 0.06
             elif lbl == "dynamic_grab_close":
                 # Genuine grab must actually close fingers and end relatively closed
-                # ... and must not ride on a clear directional stroke (P0-3) or a peace pose
-                if is_peace_pose or (motion_energy < 0.030 and max_close_drop < 0.14):
+                # ... and must not ride on a clear directional stroke (P0-3) or a peace pose.
+                # An extended finger with no real closing motion (max_close_drop < 0.14) can never
+                # be a grab, so it is suppressed even when the hand is not perfectly stationary --
+                # otherwise the grab label pops up once the fist weight has been pushed down.
+                if is_peace_pose or (
+                    max_close_drop < 0.14 and (motion_energy < 0.030 or is_nonfist_pose)
+                ):
                     weights[i] *= 0.04
                 elif open_end > 1.50 or max_close_drop < 0.14 or is_clear_translation:
                     weights[i] *= 0.12
@@ -700,7 +931,11 @@ class GestureRecognizer:
                 elif not is_strong_translation_or_zoom:
                     weights[i] *= 1.35
             elif lbl == "static_fist":
-                if open_end > 1.28 or is_peace_pose:
+                if is_nonfist_pose:
+                    # Any extended finger means the hand is not clenching: suppress hard and never
+                    # fall through to the x1.35 / x3.0 fist priors below.
+                    weights[i] *= self.nonfist_fist_weight
+                elif open_end > 1.28 or is_peace_pose:
                     weights[i] *= 0.08
                 elif is_fist_pose and not is_strong_translation_or_zoom and disp_xy < 0.6 * palm_scale_med:
                     weights[i] *= 3.0 if is_in_place_finger_flex else 1.35
@@ -734,6 +969,20 @@ class GestureRecognizer:
                 elif lbl == "static_ok_pinch":
                     weights[i] *= 0.10
 
+            # Non-fist combination: the static_fist branch above already collapsed fist to
+            # nonfist_fist_weight. Stack the same factor onto the remaining built-in static labels
+            # whose OWN geometric criterion fails, so a suppressed fist is not simply replaced by
+            # an open-palm / peace / OK-pinch pop-up. Custom static labels and idle labels are left
+            # untouched.
+            if is_nonfist_pose and lbl in ("static_peace", "static_open_palm", "static_ok_pinch"):
+                criterion_met = (
+                    (lbl == "static_peace" and is_peace_pose)
+                    or (lbl == "static_open_palm" and is_open_palm_pose)
+                    or (lbl == "static_ok_pinch" and is_ok_pinch_pose)
+                )
+                if not criterion_met:
+                    weights[i] *= self.nonfist_fist_weight
+
             # During strong translation/zoom, damp static labels so dynamic gestures fire crisply
             custom_kind = getattr(self, "_custom_kinds", {}).get(lbl)
             if (lbl.startswith("static_") or custom_kind == "static") and (
@@ -747,7 +996,13 @@ class GestureRecognizer:
 
             # Suppress dynamic labels when hand is practically stationary
             if (lbl.startswith("dynamic_") or custom_kind == "dynamic") and motion_energy < 0.055 and max_close_drop < 0.18:
-                weights[i] *= 0.15 if (lbl.startswith("dynamic_swipe") and disp_xy < move_thresh) else 0.30
+                if lbl.startswith("dynamic_swipe") and disp_xy < move_thresh:
+                    # Under a stationary non-fist pose (where static labels were pushed down to
+                    # nonfist_fist_weight), keep stationary swipe weights equally low so an 11-class
+                    # taxonomy without static_idle never spills into a phantom swipe.
+                    weights[i] *= self.nonfist_fist_weight if is_nonfist_pose else 0.15
+                else:
+                    weights[i] *= 0.30
 
             # Cross-direction penalty: a stroke with a clear principal axis is ONE
             # direction -- rival swipes must not survive an adversarial prior head start.
@@ -758,6 +1013,8 @@ class GestureRecognizer:
         # During rapid in-place fist <-> open_palm cycling (stationary wrist), ensure the physically
         # observed end pose (fist or open palm) gets a clean floor so raw push/pull softmax saturation
         # from small training sets cannot drown out the true static pose.
+        # Note: static_fist is already gated by `is_fist_pose` (which includes `not is_nonfist_pose`),
+        # so the outer `if` must NOT exclude `is_nonfist_pose` or it would kill the open_palm floor.
         if is_in_place_finger_flex and not is_strong_translation_or_zoom:
             for i, lbl in enumerate(self.labels):
                 if lbl == "static_fist" and is_fist_pose:
