@@ -354,6 +354,13 @@ def create_app(
             headers={"Cache-Control": "no-store"},
         )
 
+    @app.get("/microscope")
+    async def microscope_lab() -> FileResponse:
+        return FileResponse(
+            STATIC_DIR / "microscope_lab.html",
+            headers={"Cache-Control": "no-store"},
+        )
+
     @app.get("/cases")
     @app.get("/hub")
     async def cases_hub() -> FileResponse:

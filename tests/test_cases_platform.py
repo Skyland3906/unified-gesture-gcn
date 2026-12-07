@@ -75,7 +75,7 @@ def test_validate_detects_external_cdn_and_threejs() -> None:
 def test_store_crud_and_deduplication(tmp_path: Path) -> None:
     store = TeachingCaseStore(tmp_path / "cases")
     initial = store.list_cases()
-    assert len(initial) == 2
+    assert len(initial) == 3
     assert all(c["builtin"] for c in initial)
 
     rec1 = store.save_uploaded_case(SAMPLE_CASE_HTML, filename="circuit.html")
@@ -90,7 +90,7 @@ def test_store_crud_and_deduplication(tmp_path: Path) -> None:
     # Search & filters
     assert len(store.list_cases(source="uploaded")) == 2
     assert len(store.list_cases(query="李老师")) == 2
-    assert len(store.list_cases(engine="threejs")) == 1  # builtin solar 3D
+    assert len(store.list_cases(engine="threejs")) == 2  # builtin solar 3D + microscope 3D
 
     # Delete
     assert store.delete_case("simple-circuit") is True
@@ -118,7 +118,24 @@ def test_cases_platform_api_endpoints(tmp_path: Path) -> None:
     # List built-in cases
     r_list = client.get("/api/cases")
     assert r_list.status_code == 200
-    assert r_list.json()["total"] == 2
+    assert r_list.json()["total"] == 3
+
+    # Built-in 3D microscope case loads standalone & inside unified /science lab
+    r_science = client.get("/science")
+    assert r_science.status_code == 200
+    assert "btnSwitchScene" in r_science.text
+    assert "microscopeFrame" in r_science.text
+
+    r_micro = client.get("/microscope")
+    assert r_micro.status_code == 200
+    assert "3D 生物光学显微镜实验室" in r_micro.text
+    micro_manifest = extract_manifest_from_html(r_micro.text)
+    assert micro_manifest["id"] == "builtin-microscope-3d"
+    assert micro_manifest["engine"] == "threejs"
+    micro_checks = validate_case_html(r_micro.text)
+    assert micro_checks["offline_ready"] is True
+    assert micro_checks["gesture_ready"] is True
+    assert micro_checks["warnings"] == []
 
     # Prompt generator API
     r_prompt = client.get("/api/cases/prompt-template", params={"topic": "光的反射", "grade": "小学五年级"})
@@ -144,6 +161,7 @@ def test_cases_platform_api_endpoints(tmp_path: Path) -> None:
     # Built-in protection
     r_del_builtin = client.delete("/api/cases/builtin-solar-3d")
     assert r_del_builtin.status_code == 400
+    assert client.delete("/api/cases/builtin-microscope-3d").status_code == 400
 
     # Delete uploaded case
     r_del = client.delete("/api/cases/simple-circuit")

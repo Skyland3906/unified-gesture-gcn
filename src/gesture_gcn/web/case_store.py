@@ -65,6 +65,33 @@ BUILTIN_CASES: list[dict[str, Any]] = [
         },
         "created_at": 0,
     },
+    {
+        "id": "builtin-microscope-3d",
+        "title": "3D 生物光学显微镜实验室",
+        "emoji": "🔬",
+        "grade": "小学六年级",
+        "subject": "生命科学 · 微小世界",
+        "engine": "threejs",
+        "author": "官方标杆案例",
+        "version": "1.0.0",
+        "summary": "3D 精密光学显微镜实验台：洋葱表皮细胞、叶片气孔、池塘草履虫与人体血细胞，支持 7 类语义手势与离线 MediaPipe 单手转手调焦/张合变倍及明场/荧光成像切换。",
+        "tags": ["显微镜", "洋葱细胞", "气孔", "草履虫", "血细胞", "光学调焦", "3D"],
+        "url": "/science?scene=microscope",
+        "builtin": True,
+        "offline_ready": True,
+        "gesture_ready": True,
+        "warnings": [],
+        "gestures": {
+            "navigate": "左右划切换 4 种生物玻片",
+            "adjust": "上下划旋转准焦螺旋调焦",
+            "zoom": "双手拉开/合拢切换 40×~1000×",
+            "toggle_play": "握拳/张掌定格活体微观运动",
+            "toggle_info": "剪刀手开关细胞标注与原理卡",
+            "confirm": "OK 捏合切换明场/荧光显微",
+            "reset": "双手握拳→张掌复位默认玻片",
+        },
+        "created_at": 0,
+    },
 ]
 
 _EXTERNAL_ASSET_RE = re.compile(

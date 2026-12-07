@@ -33,7 +33,9 @@
       display: grid;
       grid-template-rows: 62px 1fr 84px;
       width: 100vw;
+      max-width: 100vw;
       height: 100vh;
+      overflow: hidden;
       transition: grid-template-rows 0.25s ease;
     }
     body.projection-mode .app {
@@ -93,48 +95,78 @@
       border: 1px solid rgba(56, 189, 248, 0.4);
     }
 
-    .scene-tabs {
-      display: flex;
-      gap: 6px;
-      background: rgba(15, 23, 42, 0.85);
-      padding: 4px;
-      border-radius: 12px;
-      border: 1px solid var(--border);
-    }
-    .scene-tab {
-      border: none;
-      background: transparent;
-      color: var(--muted);
-      padding: 7px 15px;
-      border-radius: 9px;
-      font-size: 13.5px;
-      font-weight: 600;
-      cursor: pointer;
-      transition: all 0.2s ease;
-      display: flex;
+    .scene-cycle-btn {
+      display: inline-flex;
       align-items: center;
-      gap: 6px;
+      gap: 7px;
+      padding: 5px 11px;
+      border-radius: 11px;
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      background: linear-gradient(135deg, rgba(15, 23, 42, 0.92), rgba(30, 41, 59, 0.88));
+      color: var(--text);
+      font-size: 12.5px;
+      font-weight: 700;
+      cursor: pointer;
       white-space: nowrap;
+      transition: all 0.2s ease;
+      box-shadow: 0 4px 16px rgba(14, 165, 233, 0.16);
+      flex-shrink: 0;
     }
-    .scene-tab:hover { color: var(--text); background: rgba(255, 255, 255, 0.06); }
-    .scene-tab.active {
-      color: #0b1120;
+    .scene-cycle-btn:hover {
+      border-color: rgba(56, 189, 248, 0.85);
+      background: linear-gradient(135deg, rgba(30, 41, 59, 0.96), rgba(51, 65, 85, 0.92));
+      transform: translateY(-1px);
+    }
+    .scene-cycle-tag {
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 999px;
       background: linear-gradient(135deg, #38bdf8, #818cf8);
-      box-shadow: 0 4px 16px rgba(56, 189, 248, 0.35);
+      color: #0b1120;
+    }
+    #microscopeFrame {
+      border: none;
+      width: 100%;
+      height: 100%;
+      z-index: 6;
+      background: #070d19;
+    }
+    body.microscope-active .app {
+      grid-template-rows: 62px 1fr 0px;
+    }
+    body.microscope-active.projection-mode .app {
+      grid-template-rows: 0px 1fr 0px;
+    }
+    body.microscope-active .hud-left,
+    body.microscope-active .info-card,
+    body.microscope-active .exit-proj-btn,
+    body.microscope-active .dock {
+      display: none !important;
+    }
+    .tool-btn.micro-only-btn {
+      display: none !important;
+    }
+    body.microscope-active .tool-btn.micro-only-btn {
+      display: inline-flex !important;
+      align-items: center;
+      gap: 4px;
     }
 
     .status-group {
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 6px;
+      flex-shrink: 1;
+      min-width: 0;
     }
     .tool-btn {
       border: 1px solid var(--border);
       background: rgba(30, 41, 59, 0.72);
       color: var(--text);
-      font-size: 12px;
+      font-size: 11.5px;
       font-weight: 600;
-      padding: 6px 11px;
+      padding: 5px 8px;
       border-radius: 9px;
       cursor: pointer;
       display: inline-flex;
@@ -514,20 +546,19 @@
     <!-- Top Navigation Bar -->
     <header class="topbar">
       <div class="brand">
-        <span>🔬 小学科学手势互动实验室</span>
-        <span class="brand-badge">3D 精修版</span>
+        <span>🔬 小学科学互动实验室</span>
+        <span class="brand-badge">3D</span>
       </div>
 
-      <div class="scene-tabs" role="tablist">
-        <button class="scene-tab active" id="tabSolar" data-scene="solar">
-          <span>🌌</span><span>3D 太阳系与四季昼夜</span>
-        </button>
-        <button class="scene-tab" id="tabWater" data-scene="water">
-          <span>💧</span><span>水的三态与水分子</span>
-        </button>
-      </div>
+      <button class="scene-cycle-btn" id="btnSwitchScene" title="点击或做「OK 捏合」循环切换全部教学案例">
+        <span id="sceneCycleIcon">🌌</span>
+        <span id="sceneCycleLabel">3D 太阳系与四季昼夜</span>
+        <span class="scene-cycle-tag" id="sceneCycleTag">切换案例 1/3 ↻</span>
+      </button>
 
       <div class="status-group">
+        <button class="tool-btn micro-only-btn" id="btnMicroView" title="切换「整机 + 目镜双联视图」与「目镜大视野特写」(快捷键 V)">👁️ 目镜特写</button>
+        <button class="tool-btn micro-only-btn" id="btnMicroHand" title="开启本地离线 MediaPipe 单手直驱 (快捷键 H)">🖐️ 自由跟手</button>
         <button class="tool-btn" id="btnChallenge" title="开启课堂手势互动闯关任务">🎯 课堂闯关</button>
         <button class="tool-btn active" id="btnSound" title="开关拟真教学音效">🔊 音效</button>
         <button class="tool-btn" id="btnProjection" title="大屏投影纯净模式 (快捷键 F)">📺 投影</button>
@@ -535,7 +566,7 @@
           <span class="conn-dot"></span>
           <span id="connText">等待手势引擎</span>
         </div>
-        <a class="studio-link" href="/cases">← 返回互动实验室</a>
+        <a class="studio-link" href="/cases">← 案例广场</a>
         <a class="studio-link" href="/" target="_blank" rel="noopener">🎥 识别台</a>
       </div>
     </header>
@@ -548,6 +579,9 @@
 
       <!-- Scene B: High-Fidelity Water States & H2O Physics Canvas -->
       <canvas id="waterCanvas" class="stage-layer hidden-layer"></canvas>
+
+      <!-- Scene C: 3D Compound Biological Microscope Lab (embedded seamlessly) -->
+      <iframe id="microscopeFrame" class="stage-layer hidden-layer" allow="camera" title="3D 生物光学显微镜实验室"></iframe>
 
       <!-- Exit Projection Mode Pill -->
       <button class="exit-proj-btn" id="btnExitProjection">📺 退出投影模式 (F)</button>
@@ -2799,6 +2833,11 @@
       }
 
       document.getElementById("btnChallenge").onclick = () => {
+        if (state.activeScene === "microscope") {
+          postToMicroscope({ type: "toggleChallenge" });
+          SoundFX.playSwitch();
+          return;
+        }
         state.challengeMode = !state.challengeMode;
         document.getElementById("btnChallenge").classList.toggle("active", state.challengeMode);
         challengeDone = false;
@@ -2825,17 +2864,19 @@
         SoundFX.enabled = !SoundFX.enabled;
         btnSound.classList.toggle("active", SoundFX.enabled);
         btnSound.textContent = SoundFX.enabled ? "🔊 音效" : "🔇 静音";
+        postToMicroscope({ type: "setSound", enabled: SoundFX.enabled });
         if (SoundFX.enabled) SoundFX.playSwitch();
       };
 
-      function toggleProjectionMode() {
-        state.projectionMode = !state.projectionMode;
+      function toggleProjectionMode(forceState) {
+        state.projectionMode = typeof forceState === "boolean" ? forceState : !state.projectionMode;
         document.body.classList.toggle("projection-mode", state.projectionMode);
         document.getElementById("btnProjection").classList.toggle("active", state.projectionMode);
+        postToMicroscope({ type: "setProjection", enabled: state.projectionMode });
         setTimeout(resizeAll, 260);
       }
-      document.getElementById("btnProjection").onclick = toggleProjectionMode;
-      document.getElementById("btnExitProjection").onclick = toggleProjectionMode;
+      document.getElementById("btnProjection").onclick = () => toggleProjectionMode();
+      document.getElementById("btnExitProjection").onclick = () => toggleProjectionMode(false);
       window.addEventListener("keydown", (ev) => {
         if (ev.target && /INPUT|TEXTAREA|SELECT/.test(ev.target.tagName)) return;
         if ((ev.key === "f" || ev.key === "F") && !ev.metaKey && !ev.ctrlKey) {
@@ -2995,20 +3036,105 @@
         syncUI();
       }
 
-      function switchScene(sceneName) {
-        state.activeScene = sceneName;
-        const isSolar = sceneName === "solar";
-        document.getElementById("tabSolar").classList.toggle("active", isSolar);
-        document.getElementById("tabWater").classList.toggle("active", !isSolar);
-        solar3dContainer.classList.toggle("hidden-layer", !isSolar);
-        solarHudCanvas.classList.toggle("hidden-layer", !isSolar);
-        waterCanvas.classList.toggle("hidden-layer", isSolar);
-        renderDock();
-        syncUI();
+      const SCENES = [
+        { id: "solar", icon: "🌌", label: "3D 太阳系与四季昼夜" },
+        { id: "water", icon: "💧", label: "水的三态与水分子" },
+        { id: "microscope", icon: "🔬", label: "3D 生物光学显微镜" },
+      ];
+      const microscopeFrame = document.getElementById("microscopeFrame");
+      const btnSwitchScene = document.getElementById("btnSwitchScene");
+      const sceneCycleIcon = document.getElementById("sceneCycleIcon");
+      const sceneCycleLabel = document.getElementById("sceneCycleLabel");
+      const sceneCycleTag = document.getElementById("sceneCycleTag");
+      const btnMicroView = document.getElementById("btnMicroView");
+      const btnMicroHand = document.getElementById("btnMicroHand");
+      let microscopeLoaded = false;
+
+      function postToMicroscope(payload) {
+        if (!microscopeLoaded || !microscopeFrame || !microscopeFrame.contentWindow) return;
+        try {
+          microscopeFrame.contentWindow.postMessage(payload, "*");
+        } catch (_) {}
       }
 
-      document.getElementById("tabSolar").onclick = () => { switchScene("solar"); SoundFX.playSwitch(); };
-      document.getElementById("tabWater").onclick = () => { switchScene("water"); SoundFX.playSwitch(); };
+      function ensureMicroscopeLoaded() {
+        if (microscopeLoaded) return;
+        microscopeLoaded = true;
+        const base = window.location.pathname.includes("/static/")
+          ? "./microscope_lab.html?embed=1"
+          : "/static/microscope_lab.html?embed=1";
+        microscopeFrame.onload = () => {
+          postToMicroscope({ type: "setSound", enabled: SoundFX.enabled });
+          postToMicroscope({ type: "setProjection", enabled: state.projectionMode });
+          postToMicroscope({ type: "setActive", active: state.activeScene === "microscope" });
+        };
+        microscopeFrame.src = base;
+      }
+
+      window.addEventListener("message", (ev) => {
+        const msg = ev.data;
+        if (!msg || typeof msg !== "object") return;
+        if (msg.type === "exitProjection") {
+          toggleProjectionMode(false);
+        } else if (msg.type === "toggleProjection") {
+          toggleProjectionMode();
+        } else if (msg.type === "microscopeState") {
+          btnMicroView.classList.toggle("active", Boolean(msg.eyepieceCloseup));
+          btnMicroView.textContent = msg.eyepieceCloseup ? "🔬 返回整机" : "👁️ 目镜特写";
+          btnMicroHand.classList.toggle("active", Boolean(msg.directHandActive));
+          btnMicroHand.textContent = msg.directHandActive ? "🖐️ 跟手开启中" : "🖐️ 自由跟手";
+          if (state.activeScene === "microscope") {
+            document.getElementById("btnChallenge").classList.toggle("active", Boolean(msg.challengeMode));
+          }
+        }
+      });
+
+      btnMicroView.onclick = () => postToMicroscope({ type: "toggleViewMode" });
+      btnMicroHand.onclick = () => postToMicroscope({ type: "toggleHandDirect" });
+
+      function switchScene(sceneName) {
+        const idx = SCENES.findIndex((s) => s.id === sceneName);
+        const safeScene = idx >= 0 ? SCENES[idx] : SCENES[0];
+        const safeIdx = idx >= 0 ? idx : 0;
+
+        state.activeScene = safeScene.id;
+        const isSolar = safeScene.id === "solar";
+        const isWater = safeScene.id === "water";
+        const isMicro = safeScene.id === "microscope";
+
+        sceneCycleIcon.textContent = safeScene.icon;
+        sceneCycleLabel.textContent = safeScene.label;
+        sceneCycleTag.textContent = `切换案例 ${safeIdx + 1}/${SCENES.length} ↻`;
+
+        document.body.classList.toggle("microscope-active", isMicro);
+        solar3dContainer.classList.toggle("hidden-layer", !isSolar);
+        solarHudCanvas.classList.toggle("hidden-layer", !isSolar);
+        waterCanvas.classList.toggle("hidden-layer", !isWater);
+        microscopeFrame.classList.toggle("hidden-layer", !isMicro);
+
+        if (isMicro) {
+          ensureMicroscopeLoaded();
+          postToMicroscope({ type: "setActive", active: true });
+        } else {
+          postToMicroscope({ type: "setActive", active: false });
+          document.getElementById("btnChallenge").classList.toggle("active", state.challengeMode);
+          renderDock();
+          syncUI();
+          resizeAll();
+        }
+      }
+
+      function cycleNextScene(sourceLabel) {
+        const curIdx = SCENES.findIndex((s) => s.id === state.activeScene);
+        const nextScene = SCENES[(curIdx + 1) % SCENES.length];
+        switchScene(nextScene.id);
+        SoundFX.playSwitch();
+        if (sourceLabel) {
+          showToast(sourceLabel, `${nextScene.icon} 切换至：${nextScene.label}`);
+        }
+      }
+
+      btnSwitchScene.onclick = () => cycleNextScene("切换案例");
 
       // Mouse wheel fallback for smooth zooming
       stageWrap.addEventListener(
@@ -3063,6 +3189,10 @@
 
       ctrl.on("navigate", (ev) => {
         const dir = ev.dir >= 0 ? 1 : -1;
+        if (state.activeScene === "microscope") {
+          postToMicroscope({ type: "gestureAction", action: "navigate", params: { dir }, meta: { source_gesture: ev.source_gesture, source_gesture_zh: ev.source_gesture_zh } });
+          return;
+        }
         pulseDockAction("navigate");
         SoundFX.playSwitch();
         if (state.activeScene === "solar") {
@@ -3088,6 +3218,10 @@
 
       ctrl.on("adjust", (ev) => {
         const delta = ev.delta >= 0 ? 1 : -1;
+        if (state.activeScene === "microscope") {
+          postToMicroscope({ type: "gestureAction", action: "adjust", params: { delta }, meta: { source_gesture: ev.source_gesture, source_gesture_zh: ev.source_gesture_zh } });
+          return;
+        }
         pulseDockAction("adjust");
         if (state.activeScene === "solar") {
           solar.speedScale = Math.max(0.2, Math.min(4.0, +(solar.speedScale + delta * 0.4).toFixed(1)));
@@ -3109,6 +3243,10 @@
 
       ctrl.on("zoom", (ev) => {
         const delta = ev.delta >= 0 ? 1 : -1;
+        if (state.activeScene === "microscope") {
+          postToMicroscope({ type: "gestureAction", action: "zoom", params: { delta }, meta: { source_gesture: ev.source_gesture, source_gesture_zh: ev.source_gesture_zh } });
+          return;
+        }
         pulseDockAction("zoom");
         SoundFX.playZoom(delta);
         if (state.activeScene === "solar") {
@@ -3127,6 +3265,10 @@
       });
 
       ctrl.on("toggle_play", (ev) => {
+        if (state.activeScene === "microscope") {
+          postToMicroscope({ type: "gestureAction", action: "toggle_play", params: { state: ev.state }, meta: { source_gesture: ev.source_gesture, source_gesture_zh: ev.source_gesture_zh } });
+          return;
+        }
         pulseDockAction("toggle_play");
         if (ev.state === "pause") state.paused = true;
         else if (ev.state === "play") state.paused = false;
@@ -3137,6 +3279,10 @@
       });
 
       ctrl.on("toggle_info", (ev) => {
+        if (state.activeScene === "microscope") {
+          postToMicroscope({ type: "gestureAction", action: "toggle_info", params: {}, meta: { source_gesture: ev.source_gesture, source_gesture_zh: ev.source_gesture_zh } });
+          return;
+        }
         pulseDockAction("toggle_info");
         state.showInfo = !state.showInfo;
         SoundFX.playSwitch();
@@ -3146,13 +3292,14 @@
 
       ctrl.on("confirm", (ev) => {
         pulseDockAction("confirm");
-        SoundFX.playSwitch();
-        const nextScene = state.activeScene === "solar" ? "water" : "solar";
-        switchScene(nextScene);
-        showToast(ev.source_gesture_zh, nextScene === "solar" ? "🌌 切换至：3D 太阳系与四季昼夜" : "💧 切换至：水的三态与水分子");
+        cycleNextScene(ev.source_gesture_zh);
       });
 
       ctrl.on("reset", (ev) => {
+        if (state.activeScene === "microscope") {
+          postToMicroscope({ type: "gestureAction", action: "reset", params: {}, meta: { source_gesture: ev.source_gesture, source_gesture_zh: ev.source_gesture_zh } });
+          return;
+        }
         pulseDockAction("reset");
         SoundFX.playSwitch();
         state.paused = false;
@@ -3171,28 +3318,29 @@
         showToast(ev.source_gesture_zh, "🔄 已一键复位实验状态");
       });
 
-      // Boot sequence (supports ?scene=water or ?scene=solar from Teacher Case Hub)
+      // Boot sequence (supports ?scene=solar | ?scene=water | ?scene=microscope from Teacher Case Hub)
       const urlScene = new URLSearchParams(window.location.search).get("scene");
       resizeAll();
       initSolar3D();
       resizeAll();
-      switchScene(urlScene === "water" ? "water" : "solar");
+      switchScene(urlScene === "water" ? "water" : urlScene === "microscope" ? "microscope" : "solar");
       ctrl.connect();
 
       let lastFrame = performance.now();
       function loop(now) {
         const dt = Math.min(0.05, (now - lastFrame) / 1000);
         lastFrame = now;
-        if (!state.paused) state.time += dt;
-
-        if (state.activeScene === "solar") {
-          updateSolar(dt);
-          drawSolar(dt);
-        } else {
-          updateWater(dt);
-          drawWater(dt);
+        if (state.activeScene !== "microscope") {
+          if (!state.paused) state.time += dt;
+          if (state.activeScene === "solar") {
+            updateSolar(dt);
+            drawSolar(dt);
+          } else {
+            updateWater(dt);
+            drawWater(dt);
+          }
+          checkChallengeProgress();
         }
-        checkChallengeProgress();
         requestAnimationFrame(loop);
       }
       requestAnimationFrame(loop);
