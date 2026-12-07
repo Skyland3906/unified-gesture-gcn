@@ -6,6 +6,23 @@
 
 ---
 
+## 2026-12-07
+
+### 2026-12-07 16:01 | `fix`: 优化剪刀手识别判据，消除倾斜/微弯/窄 V 场景下误判为握拳
+- **问题现象**：比出剪刀手（`static_peace`）时，若手指略微朝镜头倾斜产生 2D 透视缩短、指尖略微自然弯曲或双指张角偏窄，有概率被误判为握拳（`static_fist`）。
+- **根因定位**（[src/gesture_gcn/inference/recognizer.py](src/gesture_gcn/inference/recognizer.py)）：
+  1. 倾斜/微弯剪刀手（`r_idx/r_mid ≈ 1.15–1.35`、`s ≈ 0.72–0.84`）同时落空距离轨（`≥ 1.45`）与骨骼轨（`≥ 0.85`），导致 `_is_nonfist_pose` 为 `False`、进而命中 `is_fist_pose` 并被 ×1.35 放大；
+  2. `peace_min_tip_gap = 0.40` 过严（实录 7 条 `static_peace` 中 4 条未命中），且 `is_peace_pose` 前两指未接入骨骼外伸判据、2D 夹角上限 `75°` 易被透视缩短突破；
+  3. 未命中 `is_peace_pose` 但命中 `is_nonfist_pose` 时，`static_peace` 被叠乘 `0.06 × 0.04 = 0.0024` 而 `static_fist` 仅乘 `0.04`，导致 `static_fist` 权重反超 `static_peace` **16.7 倍**。
+- **核心改动**：
+  - 新增 `_is_asymmetric_front2_pose()` 并接入 `_is_nonfist_pose()` 与 `is_peace_pose`：当食指与中指均朝掌外伸展（`out ≥ 0.35`、`min(r_idx, r_mid) ≥ 1.15`、`s ≥ 0.70`）且显著长于收拢的无名指/小指（`r_front2 - r_back2 ≥ 0.38`）时，直接阻断 `static_fist`（含 OOD 兜底）并允许识别为 `static_peace`。
+  - 校准 `is_peace_pose` 门控：`peace_min_tip_gap` 从 `0.40` 调整至 `0.30`（仍稳定拦截并拢双指 `~0.21`），`peace_angle_deg` 上限放宽至 `85.0°`，前两指伸直与后两指弯曲接入统一伸直判据。
+  - 修正权重倒挂：在 `is_peace_pose` 或 `is_asymmetric_front2` 条件下对 `static_fist` 同步叠加 `0.08` 压制因子，消除边界帧 `static_fist` 反超。
+  - 在 [tests/test_inference_and_web.py](tests/test_inference_and_web.py) 补充倾斜微弯剪刀手（含高握拳先验对抗）与窄 V 权重回归测试。
+- **验收**：实录 11 类样本 **48/48（100%）**，7 条 `static_peace` 置信度提升至 `0.998–1.000`（`static_fist` 泄漏概率降至 `0.0000`）；倾斜微弯剪刀手压力测试 **12/12** 全部命中 `static_peace`；`single_point_acceptance_probe.py` 全项 100%、`swipe_regression_probe.py` 576/576、`pytest -q` **30 passed**。
+
+---
+
 ## 2026-12-04
 
 ### 2026-12-04 23:50 | `fix`: 复核并加固 v0.3.0 远距离 ROI 链路与非握拳/点赞识别

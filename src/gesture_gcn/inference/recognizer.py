@@ -141,8 +141,8 @@ class GestureRecognizer:
         single_point_max_other_ratio: float = 1.30,
         single_point_min_tip_gap: float = 1.00,
         single_point_min_angle_deg: float = 35.0,
-        peace_min_tip_gap: float = 0.40,
-        peace_angle_deg: tuple[float, float] = (6.0, 75.0),
+        peace_min_tip_gap: float = 0.30,
+        peace_angle_deg: tuple[float, float] = (6.0, 85.0),
         fist_max_index_ratio: float = 1.30,
         ood_max_confidence: float = 0.60,
         ood_min_margin: float = 0.15,
@@ -519,6 +519,34 @@ class GestureRecognizer:
             and clearance >= self.thumb_min_finger_clearance
         )
 
+    def _is_asymmetric_front2_pose(self, geo: dict[str, float]) -> bool:
+        """True when index & middle clearly protrude outward beyond curled ring & pinky.
+
+        Catches relaxed, slightly curved (s ~ 0.70-0.84), or camera-foreshortened (r ~ 1.15-1.44)
+        peace signs that would otherwise miss both the distance track (r >= 1.45) and the strict
+        straightness track (s >= 0.85) and be misclassified as a closed fist.
+        """
+        r_idx = geo.get("r_idx")
+        r_mid = geo.get("r_mid")
+        r_ring = geo.get("r_ring")
+        r_pinky = geo.get("r_pinky")
+        if r_idx is None or r_mid is None or r_ring is None or r_pinky is None:
+            return False
+        r_front2 = 0.5 * (r_idx + r_mid)
+        r_back2 = 0.5 * (r_ring + r_pinky)
+        s_idx = geo.get("s_idx", -1.0)
+        s_mid = geo.get("s_mid", -1.0)
+        out_idx = geo.get("out_idx", -1.0)
+        out_mid = geo.get("out_mid", -1.0)
+        return (
+            min(r_idx, r_mid) >= 1.15
+            and (r_front2 - r_back2) >= 0.38
+            and out_idx >= 0.35
+            and out_mid >= 0.35
+            and (s_idx < 0.0 or s_idx >= 0.70)
+            and (s_mid < 0.0 or s_mid >= 0.70)
+        )
+
     def _is_nonfist_pose(self, geo: dict[str, float]) -> bool:
         """True when the thumb or ANY of the four fingers is extended -- not a closed fist.
 
@@ -526,9 +554,12 @@ class GestureRecognizer:
         middle, index, or any combination of them) proves the hand is not clenching. A
         thumbs-up curls all four fingers but raises the thumb straight up along the palm
         axis, clear of the finger mass (issue-08), so a clearly extended thumb proves it too.
+        Also catches foreshortened / slightly curved peace signs via `_is_asymmetric_front2_pose`.
         """
-        return self._is_thumb_extended(geo) or any(
-            self._is_finger_extended(geo, finger) for finger in FINGER_CHAINS
+        return (
+            self._is_thumb_extended(geo)
+            or any(self._is_finger_extended(geo, finger) for finger in FINGER_CHAINS)
+            or self._is_asymmetric_front2_pose(geo)
         )
 
     def _is_single_point_pose(self, geo: dict[str, float]) -> bool:
@@ -828,6 +859,12 @@ class GestureRecognizer:
         is_back2_curled = (
             (r_back2 <= 1.38 and (r_front2 - r_back2) >= 0.42)
             or is_back2_bent_by_bones
+            or (
+                not self._is_finger_extended(geo, "ring")
+                and not self._is_finger_extended(geo, "pinky")
+                and r_back2 <= 1.20
+                and (r_front2 - r_back2) >= 0.35
+            )
         )
 
         is_ok_pinch_pose = (
@@ -843,9 +880,17 @@ class GestureRecognizer:
             and not is_nonfist_pose
         )
         is_open_palm_pose = open_end >= 1.48 and r_min4 >= 1.25 and pinch_dist >= 0.40 and not is_back2_bent_by_bones
+        is_asymmetric_front2 = self._is_asymmetric_front2_pose(geo)
+        is_front2_extended = (
+            (r_front2 >= 1.40 and min(r_idx, r_mid) >= 1.32)
+            or (
+                self._is_finger_extended(geo, "idx")
+                and self._is_finger_extended(geo, "mid")
+            )
+            or is_asymmetric_front2
+        )
         is_peace_pose = (
-            r_front2 >= 1.40
-            and min(r_idx, r_mid) >= 1.32
+            is_front2_extended
             and is_back2_curled
             and tip_gap >= self.peace_min_tip_gap
             and (
@@ -933,7 +978,11 @@ class GestureRecognizer:
             elif lbl == "static_fist":
                 if is_nonfist_pose:
                     # Any extended finger means the hand is not clenching: suppress hard and never
-                    # fall through to the x1.35 / x3.0 fist priors below.
+                    # fall through to the x1.35 / x3.0 fist priors below. When the hand is in a
+                    # peace or asymmetric index+middle pose, stack the 0.08 factor so static_fist
+                    # never gains a 16.7x weight advantage over a borderline static_peace.
+                    if is_peace_pose or is_asymmetric_front2:
+                        weights[i] *= 0.08
                     weights[i] *= self.nonfist_fist_weight
                 elif open_end > 1.28 or is_peace_pose:
                     weights[i] *= 0.08

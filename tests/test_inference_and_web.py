@@ -773,6 +773,46 @@ def test_single_point_geometry_and_ood_fallback() -> None:
     out_flex = rec_flex._apply_kinematic_prior(seq_flex, palm_starved, motion_energy=0.04)
     assert int(out_flex.argmax().item()) == 3, out_flex
 
+    # 10. Tilted / slightly curved peace sign (foreshortened r ~ 1.25-1.35, s ~ 0.78 < 0.85)
+    #     must never be misclassified as static_fist and must classify as static_peace even
+    #     under fist-heavy raw probabilities; narrow relaxed V (tip_gap ~ 0.33) must pass
+    #     peace cleanly without double-penalizing peace below fist.
+    tilted_peace_pts = {
+        0: (0.00, 0.00),
+        1: (0.30, 0.28), 2: (0.42, 0.55), 3: (0.28, 0.78), 4: (0.10, 0.82),
+        5: (0.22, 1.00),
+        9: (0.00, 1.00),
+        13: (-0.20, 0.95), 14: (-0.22, 1.05), 15: (-0.18, 0.78), 16: (-0.15, 0.65),
+        17: (-0.40, 0.88), 18: (-0.40, 0.98), 19: (-0.34, 0.74), 20: (-0.30, 0.62),
+    }
+    for (mcp, pip, dip, tip), target in (
+        ((5, 6, 7, 8), (0.43, 1.25)),
+        ((9, 10, 11, 12), (-0.17, 1.29)),
+    ):
+        mx, my = tilted_peace_pts[mcp]
+        vx, vy = target[0] - mx, target[1] - my
+        px, py = -vy, vx
+        tilted_peace_pts[pip] = (mx + 0.38 * vx + 0.40 * px, my + 0.38 * vy + 0.40 * py)
+        tilted_peace_pts[dip] = (mx + 0.72 * vx + 0.20 * px, my + 0.72 * vy + 0.20 * py)
+        tilted_peace_pts[tip] = target
+    seq_tilted_peace = torch.zeros(3, 24, 21)
+    for j, (x, y) in tilted_peace_pts.items():
+        seq_tilted_peace[0, :, j] = x * 0.15 + 0.50
+        seq_tilted_peace[1, :, j] = -y * 0.15 + 0.60
+    geo_tilted = rec._finger_geometry(seq_tilted_peace)
+    assert geo_tilted["r_idx"] < 1.45 and geo_tilted["s_idx"] < 0.85, geo_tilted
+    assert rec._is_nonfist_pose(geo_tilted) is True, geo_tilted
+    # labels = ["static_fist", "static_open_palm", "static_ok_pinch", "static_peace"]
+    fist_heavy_4 = torch.tensor([0.75, 0.05, 0.05, 0.15])
+    out_tilted = rec._apply_kinematic_prior(seq_tilted_peace, fist_heavy_4, motion_energy=0.02)
+    assert int(out_tilted.argmax().item()) == 3, out_tilted
+
+    # Borderline narrow V (tip_gap ~ 0.21, fails is_peace_pose): must NOT penalize peace
+    # 16.7x harder than fist when raw GCN favors peace.
+    peace_heavy_4 = torch.tensor([0.10, 0.05, 0.05, 0.80])
+    out_glued = rec._apply_kinematic_prior(seq_glued, peace_heavy_4, motion_energy=0.02)
+    assert out_glued[3] > out_glued[0], out_glued
+
 
 def test_two_hand_continuous_step_zoom_and_clutch() -> None:
     def make_hand(cx: float, cy: float = 0.5, *, is_fist: bool = False) -> list[list[float]]:
