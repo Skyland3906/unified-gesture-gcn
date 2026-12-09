@@ -150,6 +150,13 @@ def test_cases_platform_api_endpoints(tmp_path: Path) -> None:
     r_micro = client.get("/microscope")
     assert r_micro.status_code == 200
     assert "3D 生物光学显微镜实验室" in r_micro.text
+    micro_manifest = extract_manifest_from_html(r_micro.text)
+    assert micro_manifest["id"] == "builtin-microscope-3d"
+    assert micro_manifest["engine"] == "threejs"
+    micro_checks = validate_case_html(r_micro.text)
+    assert micro_checks["offline_ready"] is True
+    assert micro_checks["gesture_ready"] is True
+    assert micro_checks["warnings"] == []
 
     # 光的反射与折射案例应可通过 /optics 路由访问
     assert "builtin-light-optics" in ids
