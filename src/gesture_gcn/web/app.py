@@ -55,6 +55,18 @@ from gesture_gcn.web.case_store import TeachingCaseStore, build_ai_prompt_templa
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
+# 教师上传案例的同源隔离策略：不给 allow-same-origin，浏览器会把案例页放进「不透明源」
+# （origin = null），因此它无法读取本站 API 响应（/api/cases 等因 CORS 失败）、无法访问
+# localStorage / cookie / IndexedDB，也无法调用摄像头等需要源权限的能力。
+# 保留的沙箱能力都是 ScienceCase v1.1 单文件案例实际用到的：
+#   allow-scripts（canvas 绘制、/static/gesture-sdk.js、/static/vendor/three.min.js）
+#   allow-forms / allow-modals / allow-popups / allow-downloads（CSV 导出）/ allow-top-navigation（返回案例广场）
+# 语义动作仍可工作：SDK 用 location.host 拼 ws://…/ws/actions，WebSocket 不受 CORS 限制，
+# 且 /ws/actions 服务端不校验 Origin。
+UPLOADED_CASE_CSP = (
+    "sandbox allow-scripts allow-forms allow-modals allow-popups allow-downloads allow-top-navigation"
+)
+
 
 class RecordSampleRequest(BaseModel):
     label: str = Field(..., min_length=1, max_length=48)
@@ -398,7 +410,12 @@ def create_app(
         return FileResponse(
             html_path,
             media_type="text/html; charset=utf-8",
-            headers={"Cache-Control": "no-store"},
+            headers={
+                "Cache-Control": "no-store",
+                "Content-Security-Policy": UPLOADED_CASE_CSP,
+                "X-Content-Type-Options": "nosniff",
+                "Referrer-Policy": "no-referrer",
+            },
         )
 
     @app.get("/api/cases")

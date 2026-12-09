@@ -3744,12 +3744,26 @@
         }
       }
 
+      function solarAdjustHint() {
+        // 上下划在太阳系里是「一 gesture 两义」：未聚焦地球调公转流速，聚焦地球拨节气。
+        // 手势坞文案按当前状态显示，避免把两种含义并列写在同一张卡上让老师猜。
+        return solar.selectedIdx === 3
+          ? "拨地球节气 ±15° (↑/↓)"
+          : "调公转流速 ±0.4x (↑/↓)";
+      }
+
+      function syncDockHint() {
+        if (state.activeScene !== "solar") return;
+        const el = gestureDock.querySelector('[data-action="adjust"] .g-hint');
+        if (el) el.textContent = solarAdjustHint();
+      }
+
       function renderDock() {
         const items =
           state.activeScene === "solar"
             ? [
                 { action: "navigate", params: { dir: 1 }, icon: "👈👉", title: "左右划", hint: "切换 3D 行星 (←/→)" },
-                { action: "adjust", params: { delta: 1 }, icon: "👆👇", title: "上下划", hint: "流速 / 地球节气 (↑/↓)" },
+                { action: "adjust", params: { delta: 1 }, icon: "👆👇", title: "上下划", hint: solarAdjustHint() },
                 { action: "zoom", params: { delta: 1 }, icon: "🙌", title: "双手拉开/合拢", hint: "缩放特写 (+/-)" },
                 { action: "fine_tune", params: { delta: 1 }, icon: "👉👈", title: "前推 / 后拉", hint: "环绕视角 ([/])" },
                 { action: "toggle_play", params: { state: "toggle" }, icon: "✊🖐", title: "握拳 / 张掌", hint: "暂停 / 继续 (Space)" },
@@ -3809,6 +3823,7 @@
       function syncUI() {
         infoCard.classList.toggle("hidden", !state.showInfo);
         syncHudText();
+        syncDockHint();
 
         if (state.activeScene === "solar") {
           const p = PLANETS[solar.selectedIdx];
