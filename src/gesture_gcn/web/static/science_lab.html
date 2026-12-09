@@ -3605,11 +3605,14 @@
 
       function pushRecord(rec) {
         state.recSeq += 1;
-        state.records.push({ no: state.recSeq, t: Date.now(), ...rec });
+        const entry = { no: state.recSeq, t: Date.now(), ...rec };
+        state.records.push(entry);
+        let evicted = false;
         if (state.records.length > RECORD_LIMIT) {
           state.records.shift();
-          showToast("实验记录", `记录已满 ${RECORD_LIMIT} 条，已挤出最早一条`);
+          evicted = true;
         }
+        return { rec: entry, evicted };
       }
 
       function renderRecords() {
@@ -3652,6 +3655,11 @@
           .join("");
       }
 
+      function csvCell(val) {
+        const s = String(val ?? "");
+        return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+      }
+
       function exportRecords() {
         const head = "序号,时间,场景,观测值,备注\n";
         const body = state.records
@@ -3662,27 +3670,39 @@
               r.scene === "solar" ? "太阳系" : "水的三态",
               r.label,
               r.sub,
-            ].join(",")
+            ]
+              .map(csvCell)
+              .join(",")
           )
           .join("\n");
         const blob = new Blob(["\uFEFF" + head + body], { type: "text/csv;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
         const a = document.createElement("a");
-        a.href = URL.createObjectURL(blob);
+        a.href = url;
         a.download = `实验记录_${new Date().toISOString().slice(0, 10)}.csv`;
         a.click();
-        URL.revokeObjectURL(a.href);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
       }
 
-      document.getElementById("btnClearRecords").onclick = () => {
+      document.getElementById("btnClearRecords").onclick = (ev) => {
+        if (ev.currentTarget) ev.currentTarget.blur();
         const scene = state.activeScene;
         state.records = state.records.filter((r) => r.scene !== scene);
-        if (scene === "solar") solar.marks.length = 0;
-        else if (scene === "water") water.marks.length = 0;
+        if (scene === "solar") {
+          solar.marks.length = 0;
+          solar.markSeq = 0;
+        } else if (scene === "water") {
+          water.marks.length = 0;
+          water.markSeq = 0;
+        }
         syncUI();
         showToast("实验记录", "已清空当前场景的实验记录");
       };
 
-      document.getElementById("btnExportRecords").onclick = exportRecords;
+      document.getElementById("btnExportRecords").onclick = (ev) => {
+        if (ev.currentTarget) ev.currentTarget.blur();
+        exportRecords();
+      };
 
       function renderPresets() {
         presetStrip.innerHTML = "";
@@ -4103,23 +4123,25 @@
         SoundFX.playSuccess();
         if (state.activeScene === "solar") {
           const season = getEarthSeasonInfo(solar.angles[3]);
-          solar.markSeq += 1;
+          const orbitDeg = ((season.angle * 180) / Math.PI).toFixed(1);
+          const { rec, evicted } = pushRecord({
+            scene: "solar",
+            label: season.name.split(" · ")[0],
+            sub: `公转角 ${orbitDeg}°`,
+            tone: "info",
+          });
+          solar.markSeq = rec.no;
           solar.marks.push({
-            seq: solar.markSeq,
+            seq: rec.no,
             angle: solar.angles[3],
             shortName: season.name.split(" · ")[0],
           });
           if (solar.marks.length > 6) solar.marks.shift();
-          pushRecord({
-            scene: "solar",
-            label: season.name.split(" · ")[0],
-            sub: `公转角 ${solar.angles[3].toFixed(1)}°`,
-            tone: "info",
-          });
           syncUI();
+          const evictNote = evicted ? `（已满 ${RECORD_LIMIT} 条，挤出最早一条）` : "";
           showToast(
             ev.source_gesture_zh,
-            `🚩 已在地球轨道标记 #${solar.markSeq}：${season.name}（${solar.marks.length}/6）`
+            `🚩 已在地球轨道标记 #${rec.no}：${season.name} · ${orbitDeg}°${evictNote}`
           );
         } else {
           const info = getWaterPhaseInfo(water.temp);
@@ -4131,25 +4153,26 @@
               : info.phase === "liquid"
               ? "液态"
               : "气态";
-          water.markSeq += 1;
-          water.marks.push({
-            seq: water.markSeq,
-            temp: water.temp,
-            phaseShort,
-            sampleIdx: water.sampleCounter,
-          });
-          if (water.marks.length > 8) water.marks.shift();
-          pushRecord({
+          const { rec, evicted } = pushRecord({
             scene: "water",
             label: `${Math.round(water.temp)}℃`,
             sub: phaseShort,
             tone: info.phase === "melting" || info.phase === "gas" ? "warn" : "ok",
           });
+          water.markSeq = rec.no;
+          water.marks.push({
+            seq: rec.no,
+            temp: water.temp,
+            phaseShort,
+            sampleIdx: water.sampleCounter,
+          });
+          if (water.marks.length > 8) water.marks.shift();
           water.viewMode = 2; // 自动平滑切至曲线视图展示刚记录的点
           syncUI();
+          const evictNote = evicted ? `（已满 ${RECORD_LIMIT} 条，挤出最早一条）` : "";
           showToast(
             ev.source_gesture_zh,
-            `📌 曲线已记录 #${water.markSeq}：${Math.round(water.temp)}℃（${phaseShort}）`
+            `📌 曲线已记录 #${rec.no}：${Math.round(water.temp)}℃（${phaseShort}）${evictNote}`
           );
         }
       });

@@ -8,6 +8,12 @@
 
 ## 2026-12-09
 
+### 2026-12-09 16:48 | `fix`: 修正 PR #7 太阳系公转角弧度单位、全反射粒子方向与实验记录编号/CSV 细节
+- **`science_lab.html` 太阳系公转角单位修正**（[src/gesture_gcn/web/static/science_lab.html](src/gesture_gcn/web/static/science_lab.html)）：由直接显示未归一化弧度 `solar.angles[3].toFixed(1)` 改为基于 `season.angle` 换算 `0.0°–359.9°` 真实角度（`((season.angle * 180) / Math.PI).toFixed(1)`）。
+- **`optics_lab.html` 全反射粒子方向修正**（[src/gesture_gcn/web/static/optics_lab.html](src/gesture_gcn/web/static/optics_lab.html)）：由固定写死 `dir: -Math.PI * 0.25`（误向空气侧上方喷发）改为动态沿真实反射光线方向 `Math.atan2(geo.reflected.y, geo.reflected.x)` 扇形喷发。
+- **记录编号、满限提示与 CSV 健壮性**（[src/gesture_gcn/web/static/science_lab.html](src/gesture_gcn/web/static/science_lab.html)）：画布旗标/曲线红点与 toast 统一复用 `pushRecord()` 返回的跨场景序号 `rec.no`，清空按钮同步重置 `markSeq` 并主动 `.blur()` 防止按键误重触发；超限挤出提示并入 `confirm` toast 避免被覆盖；`exportRecords()` 补充 CSV 单元格引号转义并延迟 1s 释放 `ObjectURL`。
+- **文档与测试**：清理 [docs/UPDATES.md](docs/UPDATES.md) 夹带的 `\r` 换行符，并在 [tests/test_cases_platform.py](tests/test_cases_platform.py) 补充公转角换算与全反射粒子方向回归断言。
+
 ### 2026-12-09 15:29 | `feat`: 光学实验室补齐隔空粒子反馈，太阳系/水三态新增实验记录面板与 CSV 导出
 - **`/optics` 粒子与庆祝反馈**（[src/gesture_gcn/web/static/optics_lab.html](src/gesture_gcn/web/static/optics_lab.html)，+98 行，零 CSS 改动）：
   - 新增 `state.particles` / `state.tirFlashed` 与 `spawnBurst(x, y, opts)` / `updateParticles(dt)` / `drawParticles()` 三个函数（照 `lens_lab.html` 同款结构）。

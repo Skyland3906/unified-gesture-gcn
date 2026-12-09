@@ -1327,12 +1327,13 @@
       const wasTir = state.tirFlashed;
       state.tirFlashed = state.tirBlend > 0.6;
       if (!wasTir && state.tirFlashed) {
+        const reflDir = Math.atan2(geo.reflected.y, geo.reflected.x);
         spawnBurst(cx, cy, {
           count: 22,
           colors: ["#f87171", "#fca5a5"],
           speed: 260,
-          spread: Math.PI * 1.1,
-          dir: -Math.PI * 0.25,
+          spread: Math.PI * 0.55,
+          dir: reflDir,
           gravity: 380,
         });
       }
