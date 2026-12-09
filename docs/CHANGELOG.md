@@ -18,6 +18,11 @@
 - **修复案例广场与元数据一致性**（[src/gesture_gcn/web/static/cases_hub.html](src/gesture_gcn/web/static/cases_hub.html)、[src/gesture_gcn/web/case_store.py](src/gesture_gcn/web/case_store.py)）：`GESTURE_LABELS` 补齐 `fine_tune: "👉👈 前推/后拉"`，`.grid` 增加 `align-items: start` 防止展开单卡手势抽屉时拉伸同排卡片；`builtin-microscope-3d` 入口恢复 `/science?scene=microscope`（`/microscope` 独立路由同步保留），太阳系/水三态升级 `2.1.0` 八手势描述，`build_ai_prompt_template()` 同步升级至 `ScienceCase v1.1`（8 类语义动作与 `schemaVersion: "1.1"`）。
 - **回归测试补强**（[tests/test_cases_platform.py](tests/test_cases_platform.py)、[tests/test_inference_and_web.py](tests/test_inference_and_web.py)）：补回 `/science` 单按钮切换/内嵌显微镜/`fine_tune` 断言、`builtin-microscope-3d` 删除保护、`microscope_lab.html` 圆角路径防回退、`cases_hub.html` `fine_tune` 标签、AI 提示词 v1.1 与 `dynamic_push -> fine_tune` 翻译断言。
 
+### 2026-12-09 10:56 | `feat`: 六个教学案例界面统一新视觉体系 + 案例广场改版（合并自 `feat/lab-ui-revamp` / PR #6）
+- **案例广场全面改版**（[src/gesture_gcn/web/static/cases_hub.html](src/gesture_gcn/web/static/cases_hub.html)）：顶栏渐变与 SVG 品牌标、hero 与三步流程条、筛选胶囊、玻璃拟态案例卡与顶部高光线、上传弹窗与 toast 统一视觉语言。
+- **既有实验室视觉统一**（[src/gesture_gcn/web/static/science_lab.html](src/gesture_gcn/web/static/science_lab.html)、[src/gesture_gcn/web/static/microscope_lab.html](src/gesture_gcn/web/static/microscope_lab.html)）：太阳系与水的三态改用胶囊标注（`hudPill`）与玻璃卡片（`hudCard`）、去 `shadowBlur` 等价柔和发光与离屏网格缓存、1280×720 矮窗口防遮挡；显微镜自定义 range 滑块与每帧进度同步、3D 结构圆角胶囊标注及 ≤1380px 自动隐藏手势坞副标题。
+- **透镜实验室矮屏适配**（[src/gesture_gcn/web/static/lens_lab.html](src/gesture_gcn/web/static/lens_lab.html)）：矮窗口下状态提示条与透镜标注重叠时自动切换短文案并微调位置。
+
 ---
 
 ## 2026-12-08
