@@ -40,9 +40,14 @@ wsl .venv/bin/python scripts/run_web.py --host 0.0.0.0 --port %PORT% %*
 goto :END
 
 :RUN_WIN_VENV
-echo [2/2] 检测到 Windows 虚拟环境 [.venv\Scripts\python.exe]，正在启动...
+echo [2/2] 检测到 Windows 虚拟环境 [.venv\Scripts\python.exe]，正在自检并启动...
 echo.
 set "PYTHONPATH=src"
+".venv\Scripts\python.exe" scripts\preflight_check.py --port %PORT% --quiet
+if not exist "src\gesture_gcn\web\static\mediapipe\hands\hands.js" (
+    echo [准备] 检测到离线 MediaPipe 资源缺失，正在自动补全下载...
+    ".venv\Scripts\python.exe" scripts\download_assets.py
+)
 ".venv\Scripts\python.exe" scripts\run_web.py --host 127.0.0.1 --port %PORT% %*
 goto :END
 
@@ -50,6 +55,11 @@ goto :END
 echo [2/2] 使用系统 Python 启动...
 echo.
 set "PYTHONPATH=src"
+python scripts\preflight_check.py --port %PORT% --quiet
+if not exist "src\gesture_gcn\web\static\mediapipe\hands\hands.js" (
+    echo [准备] 检测到离线 MediaPipe 资源缺失，正在自动补全下载...
+    python scripts\download_assets.py
+)
 python scripts\run_web.py --host 127.0.0.1 --port %PORT% %*
 goto :END
 

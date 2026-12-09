@@ -8,6 +8,18 @@
 
 ## 2026-12-09
 
+### 2026-12-09 11:32 | `feat`: 跨平台一键全套启动、演示软件自动适配、量化基准评测体系与 AI 协作验收规范
+- **跨平台控机与悬浮窗增强**（[scripts/pc_controller.py](scripts/pc_controller.py)、[configs/pc_control.yaml](configs/pc_control.yaml)、[scripts/gesture_overlay.py](scripts/gesture_overlay.py)）：
+  - 新增 `presentation_app: "auto"` 配置（支持 `auto` / `powerpoint` / `wps` / `keynote`），Windows/macOS 控机端自动识别前台演示软件并切换对应快捷键，同步补全 `F1`–`F12` 键位映射。
+  - Windows 悬浮窗新增 Per-Monitor DPI 适配（`_enable_win32_dpi_awareness`）与全屏 PPT/WPS 防抢焦置顶强化（`_enforce_win32_topmost`）。
+- **一键全套启动与启动前环境自检**（[scripts/preflight_check.py](scripts/preflight_check.py)、[launchers/macos/start_all.sh](launchers/macos/start_all.sh)、[launchers/windows/start_all.bat](launchers/windows/start_all.bat)、[launchers/windows/start_web.bat](launchers/windows/start_web.bat)、[launchers/windows/start_pc_controller.bat](launchers/windows/start_pc_controller.bat)、[launchers/windows/start_overlay.bat](launchers/windows/start_overlay.bat)）：
+  - 新增跨平台 `preflight_check.py` 环境自检（校验 Python 版本、PyTorch/算力设备、预训练权重、5 项离线资源、端口占用与系统权限）。
+  - 新增 macOS / Windows 一键全套拉起脚本 `start_all.sh` / `start_all.bat`（自动自检、补全离线资源并同步启动 Web Studio + 控机端 + 桌面悬浮球），Windows 单组件启动脚本同步接入自检与自动补资源。
+- **量化基准评测体系与基线沉淀**（[src/gesture_gcn/evaluation/benchmark.py](src/gesture_gcn/evaluation/benchmark.py)、[scripts/eval_benchmark.py](scripts/eval_benchmark.py)、[docs/benchmarks/BENCHMARK_GUIDE.md](docs/benchmarks/BENCHMARK_GUIDE.md)、[docs/benchmarks/BENCHMARK_REPORT.md](docs/benchmarks/BENCHMARK_REPORT.md)、[docs/benchmarks/benchmark_results.json](docs/benchmarks/benchmark_results.json)）：
+  - 实现标准化防误触对比（60 秒自然演讲干扰流误触发率 ↓ 70%）、端到端全链路延迟拆解（单手 5.86ms / 双手 11.44ms / 本地 WS 6.36ms）与 0.5m/1.5m/2.5m 多距离准确率评测（100% / 99.22% / 99.22%）。
+- **AI 协作自动验收规范与回归测试**（[AGENTS.md](AGENTS.md)、[CLAUDE.md](CLAUDE.md)、[tests/test_cross_platform_and_benchmark.py](tests/test_cross_platform_and_benchmark.py)）：
+  - 在仓库根目录沉淀分层验收规范，新增 4 项跨平台控制、DPI/置顶辅助函数、自检与量化基准自动化单元测试；全量 `pytest -q` **34 passed**。
+
 ### 2026-12-09 11:22 | `fix`: 修复教学案例视觉改版分支缺陷并恢复 `/science` 内嵌 3D 显微镜与 v1.1 八手势闭环
 - **恢复 `/science` 统一单按钮切换与内嵌显微镜**（[src/gesture_gcn/web/static/science_lab.html](src/gesture_gcn/web/static/science_lab.html)）：保留新视觉体系的同时恢复 `#btnSwitchScene`（3 场景循环切换：太阳系 / 水的三态 / 3D 显微镜）、`#microscopeFrame` 内嵌视图、`?scene=microscope` 启动参数及 `btnMicroView` / `btnMicroHand` 工具按钮，并将包括 `fine_tune` 与 `confirm` 在内的全部 8 类语义手势透传给内嵌显微镜。
 - **补齐 `science_lab.html` v1.1 八手势与教学交互**：

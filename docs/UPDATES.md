@@ -6,6 +6,15 @@
 
 ---
 
+## 2026-12-09｜跨平台一键全套启动、演示软件自动适配与量化基准评测
+
+### 上手与演示体验升级
+- **一键全套启动（macOS / Windows）**：新增 `launchers/macos/start_all.sh` 与 `launchers/windows/start_all.bat`，双击或一条命令自动完成环境自检、离线资源补全，并同步拉起 Web 识别台、控机端与圆形桌面悬浮球（按 `Ctrl+C` 一键全部停止）。
+- **PowerPoint / WPS / Keynote 自动适配**：控机端新增 `presentation_app: "auto"`，可自动识别当前前台演示软件切换放映/翻页快捷键，并补齐 `F1`–`F12` 功能键支持；Windows 圆形悬浮球新增高分屏 DPI 适配与全屏放映防抢焦置顶。
+- **启动前自检与标准化量化评测**：新增 `scripts/preflight_check.py` 启动自检工具，以及 `scripts/eval_benchmark.py` 量化评测流水线（自动输出防误触率、端到端毫秒级延迟与 0.5m/1.5m/2.5m 多距离准确率报告至 `docs/benchmarks/BENCHMARK_REPORT.md`）。
+
+---
+
 ## 2026-12-08｜新增第六个官方案例：凸透镜成像光学实验台
 
 ### 新案例

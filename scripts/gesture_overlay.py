@@ -185,8 +185,60 @@ def build_circle_liquid_polygon(
     return coords
 
 
+def _enable_win32_dpi_awareness() -> bool:
+    """Enable per-monitor/system DPI awareness on Windows for crisp circular orb rendering."""
+    if sys.platform != "win32":
+        return False
+    try:
+        import ctypes
+
+        # Prefer Per-Monitor v2 (Windows 10 1703+), fall back to shcore / user32
+        try:
+            ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
+            return True
+        except (AttributeError, OSError):
+            pass
+        try:
+            ctypes.windll.shcore.SetProcessDpiAwareness(1)
+            return True
+        except (AttributeError, OSError):
+            pass
+        ctypes.windll.user32.SetProcessDPIAware()
+        return True
+    except (AttributeError, OSError):
+        return False
+
+
+def _enforce_win32_topmost(hwnd: int) -> bool:
+    """Keep the Windows overlay above full-screen PowerPoint / WPS without stealing focus."""
+    if sys.platform != "win32" or not hwnd:
+        return False
+    try:
+        import ctypes
+
+        hwnd_topmost = -1
+        swp_nosize = 0x0001
+        swp_nomove = 0x0002
+        swp_noactivate = 0x0010
+        swp_showwindow = 0x0040
+        return bool(
+            ctypes.windll.user32.SetWindowPos(
+                hwnd,
+                hwnd_topmost,
+                0,
+                0,
+                0,
+                0,
+                swp_nomove | swp_nosize | swp_noactivate | swp_showwindow,
+            )
+        )
+    except (AttributeError, OSError):
+        return False
+
+
 def run_tk_overlay(ws_url: str) -> None:
     """Pure-Python Tkinter + websockets translucent single-orb split floating window."""
+    _enable_win32_dpi_awareness()
     import tkinter as tk
 
     import websockets
@@ -316,11 +368,13 @@ def run_tk_overlay(ws_url: str) -> None:
     scr_w = root.winfo_screenwidth()
     root.geometry(f"{win_w}x{win_h}+{max(20, scr_w - win_w - 26)}+36")
 
+    hwnd = 0
     if sys.platform == "win32":
         try:
             import ctypes
 
-            hwnd = ctypes.windll.user32.GetParent(root.winfo_id())
+            root.update_idletasks()
+            hwnd = ctypes.windll.user32.GetParent(root.winfo_id()) or root.winfo_id()
             gwl_exstyle = -20
             ws_ex_noactivate = 0x08000000
             ws_ex_toolwindow = 0x00000080
@@ -328,6 +382,7 @@ def run_tk_overlay(ws_url: str) -> None:
             ctypes.windll.user32.SetWindowLongW(
                 hwnd, gwl_exstyle, cur_style | ws_ex_noactivate | ws_ex_toolwindow
             )
+            _enforce_win32_topmost(hwnd)
         except (AttributeError, OSError):
             hwnd = 0
 
@@ -395,14 +450,18 @@ def run_tk_overlay(ws_url: str) -> None:
 
     phase = 0.0
     last_ts = time.perf_counter()
+    last_topmost_ts = 0.0
 
     def render_tick() -> None:
-        nonlocal phase, last_ts
+        nonlocal phase, last_ts, last_topmost_ts
         if stop_evt.is_set():
             return
         now = time.perf_counter()
         dt = min(0.1, max(0.005, now - last_ts))
         last_ts = now
+        if sys.platform == "win32" and hwnd and (now - last_topmost_ts) >= 1.2:
+            _enforce_win32_topmost(hwnd)
+            last_topmost_ts = now
 
         with state_lock:
             conn = state["connected"]

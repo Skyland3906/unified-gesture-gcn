@@ -5,6 +5,11 @@
 ws_url: "ws://127.0.0.1:8000/ws/events"
 dry_run: false
 
+# Presentation software shortcut profile:
+#   "auto" (default: auto-detects foreground PowerPoint / WPS / Keynote)
+#   "powerpoint" | "wps" | "keynote"
+presentation_app: "auto"
+
 # Zoom implementation:
 #   Windows: "ctrl_wheel" (Ctrl + Mouse Wheel) | "ctrl_plus_minus" (Ctrl + '+' / '-')
 #   macOS:   automatically uses Cmd + '+' / Cmd + '-' (works across Chrome, Safari, Preview, PPT, Keynote)
