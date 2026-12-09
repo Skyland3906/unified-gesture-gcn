@@ -8,6 +8,12 @@
 
 ## 2026-12-09
 
+### 2026-12-09 11:40 | `docs`: 同步更新 README、ROADMAP 与 AGENT 的待办进度、6 大案例与新工具速查，并同步 GitHub Issues 状态
+- **待解决问题状态对齐**（[README.md](README.md)、[docs/ROADMAP.md](docs/ROADMAP.md)、[docs/AGENT.md](docs/AGENT.md)）：
+  - 将已落地闭环的 `#3`（小学基础科学 6 大官方案例 + `/cases` 平台）、`#4`（自定义多角度手势录入与热绑定）与 `#5`（远距离 ROI 增强，1.5m/2.5m 基准 99.22%）更新为已完成；
+  - 保留 `#1`（误触发已降 70% 至 6 次/分，待补唤醒/ROI 门控）与 `#2`（定位至动态滑窗起手延迟 ~671ms）为进行中，并补齐量化基线数据链接。
+- **文档内容补全**：同步 [docs/ROADMAP.md](docs/ROADMAP.md) 至 v1.1 八手势协议、6 个官方标杆教学案例与跨平台一键启动/量化评测能力；同步 [README.md](README.md) 目录与脚本速查表（补齐 `start_all`、`preflight_check.py`、`eval_benchmark.py`、`docs/benchmarks/`、`AGENTS.md`）。
+
 ### 2026-12-09 11:32 | `feat`: 跨平台一键全套启动、演示软件自动适配、量化基准评测体系与 AI 协作验收规范
 - **跨平台控机与悬浮窗增强**（[scripts/pc_controller.py](scripts/pc_controller.py)、[configs/pc_control.yaml](configs/pc_control.yaml)、[scripts/gesture_overlay.py](scripts/gesture_overlay.py)）：
   - 新增 `presentation_app: "auto"` 配置（支持 `auto` / `powerpoint` / `wps` / `keynote`），Windows/macOS 控机端自动识别前台演示软件并切换对应快捷键，同步补全 `F1`–`F12` 键位映射。

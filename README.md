@@ -17,13 +17,13 @@
 
 ## 待解决问题与后续优化
 
-> 完整项目功能层级（手势识别 / 人机交互 / 场景应用）及详细规划请见 👉 **[docs/ROADMAP.md（功能层级与待解决问题）](docs/ROADMAP.md)**
+> 完整项目功能层级（手势识别 / 人机交互 / 场景应用）及详细规划请见 👉 **[docs/ROADMAP.md（功能层级与待解决问题）](docs/ROADMAP.md)** ｜ 最新量化基线请见 👉 **[docs/benchmarks/BENCHMARK_REPORT.md](docs/benchmarks/BENCHMARK_REPORT.md)**
 
-- [ ] **误触发问题（不想触发功能时意外触发）**：日常演讲或手部自然经过镜头时易误触发翻页/缩放，需优化智能唤醒门控与意图过滤机制。
-- [ ] **PPT 控制跟手度不足**：翻页与缩放的响应流畅度与即时性仍不够跟手，需进一步降低触发延迟并优化动态起止点与防抖参数。
-- [ ] **具体课程教学场景深度定制（小学基础科学场景）**：针对小学基础科学教学场景进行优化，例如制作可交互的科学 HTML 页面，根据课程内容展示对应科学模型（如太阳系、简单电路、杠杆滑轮等）并支持手势交互控制。
-- [ ] **是否可以增加一个录入手势的功能**：评估并完善面向普通用户的自定义手势录入体验（引导式录制、少样本快速生效，并与控制动作映射无缝联动）。
-- [ ] **远距离识别精度问题**：解决手部距离摄像头较远（画面占比小）时关键点抖动、漏检及识别率下降的问题，提升讲台/大屏隔空操控稳定性。
+- [ ] **误触发问题（不想触发功能时意外触发，#1 进行中）**：已通过运动学先验、单指/多指/点赞/剪刀手防误判与双手防串扰将 60 秒演讲干扰流误触发率降低 **70%**（`20.0 → 6.0 次/分`）；仍需补充主动唤醒手势与有效交互 ROI 门控，将误触发进一步压低。
+- [ ] **PPT 控制跟手度不足（#2 进行中）**：单手推理已优化至 `5.86ms`、本地 WS 往返 `6.36ms`，并新增 PowerPoint / WPS / Keynote 自动适配；量化基线定位到主要瓶颈为动态挥手滑窗起手触发延迟（均值 `~20.1 帧 / 671ms`，触发率 `7/12`），后续将重点优化动态起止点与早期触发判定。
+- [x] **具体课程教学场景深度定制（小学基础科学场景，#3 已完成）**：已上线「🔬 互动实验室」案例共享与上传平台（`/cases`，支持 `ScienceCase v1.1` 八手势协议、AI 提示词生成与拖拽上传 HTML），并建成 **6 个官方标杆案例**（3D 太阳系、水的三态、3D 生物光学显微镜、光的反射与折射、单摆的秘密、凸透镜成像），统一视觉体系并打通 8 类语义手势。
+- [x] **面向用户的自定义手势录入与动作绑定（#4 已完成）**：Web Studio 已上线多角度引导式录制（静态 6 秒慢转 4 视角 / 动态 3 条防回手连录）、3D 视角增强与左右手镜像、秒级原型试测 + 热启动增量融合微调，支持免重启热绑定 PPT 快捷键与科学实验语义动作。
+- [x] **远距离识别精度问题（#5 核心已解决）**：已上线远距离小手候选定位与 192px 滑窗 ROI 扫描（手占画面低至 2% 仍可检出）；多距离基准测试达 **0.5m 100% / 1.5m 99.22% / 2.5m 99.22%**，后续可按需结合真实大教室逆光样本继续微调。
 
 ---
 
@@ -55,19 +55,21 @@
 | :--- | :--- |
 | [`checkpoints/`](checkpoints/) | 默认 11 类静态+动态手势预训练权重（`unified_gesture_gcn.pt`，默认启用相对形状分支） |
 | [`configs/`](configs/) | 模型/训练配置（[`default.yaml`](configs/default.yaml)）与手势控电脑按键映射（[`pc_control.yaml`](configs/pc_control.yaml)） |
-| [`docs/`](docs/) | 项目文档集合：普通更新日志（[`UPDATES.md`](docs/UPDATES.md)）、开发日志（[`CHANGELOG.md`](docs/CHANGELOG.md)）、功能规划（[`ROADMAP.md`](docs/ROADMAP.md)）与部署运维指南（[`AGENT.md`](docs/AGENT.md)、[`AGENT_DEPLOY.md`](docs/AGENT_DEPLOY.md)） |
-| [`launchers/`](launchers/) | 跨平台一键启动脚本：macOS·Linux（[`launchers/macos/`](launchers/macos/)）与 Windows（[`launchers/windows/`](launchers/windows/)） |
-| [`src/gesture_gcn/`](src/gesture_gcn/) | 核心源码：骨架预处理（`data/`）、GCN + 相对形状分支网络（`models/`）、训练引擎（`engine/`）、实时推理与事件防抖（`inference/`）、半透明圆形悬浮窗（`overlay/`）、Web Studio 界面与接口（`web/`） |
-| [`scripts/`](scripts/) | 命令行脚本：下载本地 MediaPipe 资源（`download_assets.py`）、启动网页端（`run_web.py`）、手势控电脑客户端（`pc_controller.py`）、圆形状态悬浮窗（`gesture_overlay.py`）、基准演示（`run_demo.py`）与回归探针（[`probes/`](scripts/probes/)） |
-| [`tests/`](tests/) | 自动化测试套件（模型消融、相对形状分支、TorchScript 编译、Web/WebSocket 与控制器单测） |
+| [`docs/`](docs/) | 项目文档集合：普通更新日志（[`UPDATES.md`](docs/UPDATES.md)）、开发日志（[`CHANGELOG.md`](docs/CHANGELOG.md)）、功能规划（[`ROADMAP.md`](docs/ROADMAP.md)）、量化评测报告（[`benchmarks/`](docs/benchmarks/)）与部署运维指南（[`AGENT.md`](docs/AGENT.md)、[`AGENT_DEPLOY.md`](docs/AGENT_DEPLOY.md)） |
+| [`launchers/`](launchers/) | 跨平台一键启动脚本：macOS·Linux（[`launchers/macos/`](launchers/macos/)）与 Windows（[`launchers/windows/`](launchers/windows/)），含一键全套拉起 `start_all` |
+| [`src/gesture_gcn/`](src/gesture_gcn/) | 核心源码：骨架预处理（`data/`）、GCN + 相对形状分支网络（`models/`）、训练引擎（`engine/`）、实时推理与语义动作（`inference/`）、量化评测（`evaluation/`）、桌面圆形悬浮窗（`overlay/`）、Web Studio 与 6 大教学案例（`web/`） |
+| [`scripts/`](scripts/) | 命令行脚本：环境自检（`preflight_check.py`）、量化评测（`eval_benchmark.py`）、下载本地 MediaPipe 资源（`download_assets.py`）、启动网页端（`run_web.py`）、手势控电脑客户端（`pc_controller.py`）、圆形状态悬浮窗（`gesture_overlay.py`）、基准演示（`run_demo.py`）与回归探针（[`probes/`](scripts/probes/)） |
+| [`tests/`](tests/) | 自动化测试套件（模型消融、相对形状分支、自定义录入、案例平台、跨平台控制与量化基准等 34 项单测） |
 
 ### 一键启动与项目文件
 
 | 文件 | 功能说明 |
 | :--- | :--- |
-| [`launchers/macos/start_web.sh`](launchers/macos/start_web.sh) / [`launchers/windows/start_web.bat`](launchers/windows/start_web.bat) | macOS·Linux / Windows 一键启动实时摄像头手势识别 Web Studio |
-| [`launchers/macos/start_pc_controller.sh`](launchers/macos/start_pc_controller.sh) / [`launchers/windows/start_pc_controller.bat`](launchers/windows/start_pc_controller.bat) | macOS·Linux / Windows 一键启动手势操控电脑客户端（PPT 翻页、缩放、音量等） |
+| [`launchers/macos/start_all.sh`](launchers/macos/start_all.sh) / [`launchers/windows/start_all.bat`](launchers/windows/start_all.bat) | macOS·Linux / Windows 一键全套拉起（环境自检 + 离线资源补全 + Web Studio + 控机端 + 桌面悬浮球） |
+| [`launchers/macos/start_web.sh`](launchers/macos/start_web.sh) / [`launchers/windows/start_web.bat`](launchers/windows/start_web.bat) | macOS·Linux / Windows 一键启动实时摄像头手势识别 Web Studio（含 `/cases` 互动实验室案例平台） |
+| [`launchers/macos/start_pc_controller.sh`](launchers/macos/start_pc_controller.sh) / [`launchers/windows/start_pc_controller.bat`](launchers/windows/start_pc_controller.bat) | macOS·Linux / Windows 一键启动手势操控电脑客户端（自动适配 PowerPoint / WPS / Keynote） |
 | [`launchers/macos/start_overlay.sh`](launchers/macos/start_overlay.sh) / [`launchers/windows/start_overlay.bat`](launchers/windows/start_overlay.bat) | macOS·Linux / Windows 一键启动桌面半透明圆形液体状态悬浮窗（也可在网页端一键开启） |
+| [`AGENTS.md`](AGENTS.md) / [`CLAUDE.md`](CLAUDE.md) | AI 编程助手协作与改动后自动验收规范（`pytest` + `preflight_check.py` + `eval_benchmark.py`） |
 | [`README.md`](README.md) | 项目首页说明、功能速查与本地/云端快速上手指南 |
 | [`pyproject.toml`](pyproject.toml) | Python 项目元数据、依赖清单以及 `pytest` / `ruff` 工具配置 |
 | [`Dockerfile`](Dockerfile) / [`.dockerignore`](.dockerignore) | Docker 容器化构建配置（支持 Hugging Face Spaces / Render 一键云端部署） |
