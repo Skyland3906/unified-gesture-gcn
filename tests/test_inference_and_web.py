@@ -1068,6 +1068,18 @@ def test_semantic_actions_api_and_science_lab(tmp_path: Path) -> None:
     assert evt["action"] == "zoom"
     assert evt["params"] == {"delta": 1}
     assert evt["source_gesture"] == "combo_two_hand_zoom_in"
+    evt_ft = translate_gesture_event(
+        {
+            "event": "gesture_triggered",
+            "hand": "Right",
+            "gesture": "dynamic_push",
+            "confidence": 0.91,
+            "timestamp": 1235.0,
+        }
+    )
+    assert evt_ft is not None
+    assert evt_ft["action"] == "fine_tune"
+    assert evt_ft["params"] == {"delta": 1}
     assert translate_gesture_event({"event": "connected"}) is None
 
     app = create_app(
@@ -1080,9 +1092,10 @@ def test_semantic_actions_api_and_science_lab(tmp_path: Path) -> None:
     actions_res = client.get("/api/actions")
     assert actions_res.status_code == 200
     schema = actions_res.json()
+    assert schema["protocol_version"] == "1.1"
     assert schema["ws_endpoint"] == "/ws/actions"
     action_names = {a["action"] for a in schema["actions"]}
-    assert {"navigate", "adjust", "zoom", "toggle_play", "toggle_info", "confirm", "reset"}.issubset(
+    assert {"navigate", "adjust", "zoom", "fine_tune", "toggle_play", "toggle_info", "confirm", "reset"}.issubset(
         action_names
     )
 

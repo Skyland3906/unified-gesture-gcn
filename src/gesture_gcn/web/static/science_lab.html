@@ -6,16 +6,21 @@
   <title>小学科学手势互动实验室 · 3D 精修版</title>
   <style>
     :root {
-      --bg: #050914;
-      --bg-panel: rgba(11, 19, 38, 0.84);
-      --border: rgba(148, 163, 184, 0.22);
-      --text: #f1f5f9;
+      --bg: #050912;
+      --bg-panel: rgba(12, 21, 40, 0.84);
+      --border: rgba(148, 163, 184, 0.16);
+      --border-strong: rgba(148, 163, 184, 0.30);
+      --text: #eef2f8;
       --muted: #94a3b8;
+      --faint: #64748b;
       --accent: #38bdf8;
       --accent-2: #a78bfa;
-      --warm: #fb923c;
       --ok: #34d399;
+      --warm: #fbbf24;
       --danger: #f87171;
+      --radius-lg: 16px;
+      --shadow-card: 0 22px 46px -24px rgba(2, 6, 23, 0.95), 0 2px 10px rgba(2, 6, 23, 0.35);
+      --font: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -25,17 +30,16 @@
       overflow: hidden;
       background: var(--bg);
       color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+      font-family: var(--font);
+      -webkit-font-smoothing: antialiased;
       user-select: none;
     }
 
     .app {
       display: grid;
-      grid-template-rows: 62px 1fr 84px;
+      grid-template-rows: 60px 1fr 88px;
       width: 100vw;
-      max-width: 100vw;
       height: 100vh;
-      overflow: hidden;
       transition: grid-template-rows 0.25s ease;
     }
     body.projection-mode .app {
@@ -50,90 +54,122 @@
       padding: 0;
     }
     body.projection-mode .hud-chip {
-      font-size: 16px;
-      padding: 12px 18px;
+      padding: 10px 16px;
+      font-size: 15px;
     }
     body.projection-mode .hud-chip strong {
-      font-size: 19px;
+      font-size: 18px;
+    }
+    body.projection-mode .hud-sub {
+      font-size: 13.5px;
     }
     body.projection-mode .info-card {
-      width: 360px;
+      width: 356px;
     }
     body.projection-mode .info-card p {
-      font-size: 15px;
+      font-size: 14.5px;
     }
 
     /* ---------- Top Bar ---------- */
     .topbar {
+      position: relative;
       display: flex;
       align-items: center;
       justify-content: space-between;
       padding: 0 18px;
-      background: rgba(8, 14, 30, 0.94);
-      border-bottom: 1px solid var(--border);
-      backdrop-filter: blur(14px);
+      gap: 12px;
       z-index: 25;
-      gap: 10px;
+      background: linear-gradient(180deg, rgba(17, 29, 54, 0.94), rgba(8, 14, 28, 0.95));
+      border-bottom: 1px solid var(--border);
       transition: opacity 0.22s ease;
+    }
+    .topbar::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: -1px;
+      height: 1px;
+      pointer-events: none;
+      background: linear-gradient(90deg, transparent 0%, rgba(56, 189, 248, 0.55) 24%, rgba(251, 191, 36, 0.42) 58%, transparent 100%);
+      opacity: 0.8;
     }
     .brand {
       display: flex;
       align-items: center;
-      gap: 9px;
+      gap: 11px;
       font-weight: 700;
       font-size: 15.5px;
-      letter-spacing: 0.3px;
+      letter-spacing: 0.02em;
       white-space: nowrap;
     }
+    .brand-logo {
+      width: 30px;
+      height: 30px;
+      border-radius: 9px;
+      display: grid;
+      place-items: center;
+      flex: none;
+      background: linear-gradient(135deg, rgba(251, 191, 36, 0.22), rgba(56, 189, 248, 0.22));
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 8px 18px -10px rgba(56, 189, 248, 0.75);
+    }
+    .brand-logo svg { width: 18px; height: 18px; display: block; }
     .brand-badge {
       font-size: 11px;
       font-weight: 700;
-      padding: 2px 8px;
+      padding: 3px 9px;
       border-radius: 999px;
-      background: linear-gradient(135deg, rgba(56, 189, 248, 0.22), rgba(167, 139, 250, 0.22));
-      color: #7dd3fc;
-      border: 1px solid rgba(56, 189, 248, 0.4);
+      letter-spacing: 0.04em;
+      background: linear-gradient(180deg, rgba(251, 191, 36, 0.24), rgba(251, 191, 36, 0.10));
+      color: #fcd34d;
+      border: 1px solid rgba(251, 191, 36, 0.38);
     }
 
     .scene-cycle-btn {
       display: inline-flex;
       align-items: center;
-      gap: 7px;
-      padding: 5px 11px;
-      border-radius: 11px;
-      border: 1px solid rgba(56, 189, 248, 0.45);
-      background: linear-gradient(135deg, rgba(15, 23, 42, 0.92), rgba(30, 41, 59, 0.88));
+      gap: 8px;
+      height: 36px;
+      padding: 0 10px 0 13px;
+      border-radius: 12px;
+      border: 1px solid rgba(56, 189, 248, 0.42);
+      background: linear-gradient(180deg, rgba(22, 37, 66, 0.92), rgba(11, 20, 38, 0.92));
       color: var(--text);
-      font-size: 12.5px;
+      font-family: inherit;
+      font-size: 13px;
       font-weight: 700;
       cursor: pointer;
       white-space: nowrap;
-      transition: all 0.2s ease;
-      box-shadow: 0 4px 16px rgba(14, 165, 233, 0.16);
       flex-shrink: 0;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 10px 22px -14px rgba(56, 189, 248, 0.75);
+      transition: transform 0.18s ease, border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
     }
     .scene-cycle-btn:hover {
-      border-color: rgba(56, 189, 248, 0.85);
-      background: linear-gradient(135deg, rgba(30, 41, 59, 0.96), rgba(51, 65, 85, 0.92));
+      border-color: rgba(125, 211, 252, 0.8);
+      background: linear-gradient(180deg, rgba(30, 48, 84, 0.96), rgba(15, 27, 50, 0.94));
       transform: translateY(-1px);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 14px 26px -14px rgba(56, 189, 248, 0.95);
     }
+    .scene-cycle-btn:active { transform: scale(0.98); }
     .scene-cycle-tag {
       font-size: 10.5px;
       font-weight: 700;
-      padding: 2px 7px;
+      padding: 3px 8px;
       border-radius: 999px;
-      background: linear-gradient(135deg, #38bdf8, #818cf8);
-      color: #0b1120;
+      background: linear-gradient(180deg, #7dd3fc 0%, #38bdf8 55%, #60a5fa 100%);
+      color: #06121f;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42);
     }
     #microscopeFrame {
       border: none;
       width: 100%;
       height: 100%;
       z-index: 6;
-      background: #070d19;
+      background: var(--bg);
     }
     body.microscope-active .app {
-      grid-template-rows: 62px 1fr 0px;
+      grid-template-rows: 60px 1fr 0px;
     }
     body.microscope-active.projection-mode .app {
       grid-template-rows: 0px 1fr 0px;
@@ -150,85 +186,94 @@
     body.microscope-active .tool-btn.micro-only-btn {
       display: inline-flex !important;
       align-items: center;
-      gap: 4px;
+      gap: 5px;
     }
 
     .status-group {
       display: flex;
       align-items: center;
-      gap: 6px;
-      flex-shrink: 1;
-      min-width: 0;
+      gap: 8px;
+      flex-wrap: nowrap;
     }
     .tool-btn {
-      border: 1px solid var(--border);
-      background: rgba(30, 41, 59, 0.72);
-      color: var(--text);
-      font-size: 11.5px;
-      font-weight: 600;
-      padding: 5px 8px;
-      border-radius: 9px;
-      cursor: pointer;
       display: inline-flex;
       align-items: center;
-      gap: 5px;
-      transition: all 0.18s;
+      gap: 6px;
+      height: 32px;
+      padding: 0 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      cursor: pointer;
       white-space: nowrap;
+      background: linear-gradient(180deg, rgba(30, 41, 59, 0.78), rgba(15, 23, 42, 0.78));
+      color: #dbe4f0;
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 600;
+      transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease, color 0.16s ease;
     }
     .tool-btn:hover {
-      background: rgba(56, 189, 248, 0.16);
       border-color: rgba(56, 189, 248, 0.45);
+      color: #ffffff;
+      transform: translateY(-1px);
+      box-shadow: 0 10px 20px -14px rgba(56, 189, 248, 0.85);
     }
+    .tool-btn:active { transform: scale(0.98); }
     .tool-btn.active {
-      background: rgba(52, 211, 153, 0.2);
-      border-color: rgba(52, 211, 153, 0.55);
       color: #6ee7b7;
+      border-color: rgba(52, 211, 153, 0.5);
+      background: linear-gradient(180deg, rgba(16, 185, 129, 0.26), rgba(16, 185, 129, 0.10));
+      box-shadow: 0 0 0 1px rgba(52, 211, 153, 0.10), 0 12px 24px -16px rgba(52, 211, 153, 0.95);
     }
 
     .conn-pill {
       display: flex;
       align-items: center;
       gap: 7px;
-      padding: 6px 11px;
+      height: 32px;
+      padding: 0 13px;
       border-radius: 999px;
-      font-size: 12px;
-      font-weight: 600;
-      background: rgba(30, 41, 59, 0.85);
-      border: 1px solid var(--border);
+      font-size: 11.5px;
+      color: var(--muted);
       white-space: nowrap;
+      border: 1px solid var(--border);
+      background: rgba(15, 23, 42, 0.72);
+      transition: border-color 0.25s ease, color 0.25s ease;
     }
     .conn-dot {
-      width: 8px;
-      height: 8px;
+      width: 7px;
+      height: 7px;
       border-radius: 50%;
-      background: var(--warm);
-      box-shadow: 0 0 8px var(--warm);
+      background: #64748b;
+      flex: none;
+      transition: background 0.25s ease, box-shadow 0.25s ease;
     }
+    .conn-pill.connected { border-color: rgba(52, 211, 153, 0.4); color: #a7f3d0; }
     .conn-pill.connected .conn-dot {
       background: var(--ok);
-      box-shadow: 0 0 10px var(--ok);
+      box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.16), 0 0 10px rgba(52, 211, 153, 0.9);
     }
+    .conn-pill.paused { border-color: rgba(251, 191, 36, 0.4); color: #fde68a; }
     .conn-pill.paused .conn-dot {
-      background: var(--danger);
-      box-shadow: 0 0 8px var(--danger);
+      background: var(--warm);
+      box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.16), 0 0 10px rgba(251, 191, 36, 0.8);
     }
     .studio-link,
     .studio-link:link,
     .studio-link:visited {
-      text-decoration: none;
-      color: var(--text);
       font-size: 12px;
-      font-weight: 600;
-      padding: 6px 11px;
+      color: var(--muted);
+      text-decoration: none;
+      padding: 6px 10px;
       border-radius: 9px;
-      border: 1px solid var(--border);
-      background: rgba(255, 255, 255, 0.06);
-      transition: background 0.18s, border-color 0.18s;
+      border: 1px solid transparent;
       white-space: nowrap;
+      transition: all 0.18s ease;
     }
     .studio-link:hover {
-      background: rgba(56, 189, 248, 0.16);
-      border-color: rgba(56, 189, 248, 0.45);
+      color: var(--accent);
+      border-color: rgba(56, 189, 248, 0.35);
+      background: rgba(56, 189, 248, 0.08);
     }
 
     /* ---------- Main Stage ---------- */
@@ -237,7 +282,7 @@
       width: 100%;
       height: 100%;
       overflow: hidden;
-      background: #040712;
+      background: radial-gradient(ellipse at 50% 42%, #0c1a33 0%, #070f20 55%, #040812 100%);
     }
     .stage-layer {
       position: absolute;
@@ -271,14 +316,17 @@
       display: none;
       padding: 8px 14px;
       border-radius: 999px;
-      background: rgba(15, 23, 42, 0.85);
-      border: 1px solid rgba(56, 189, 248, 0.45);
+      background: rgba(9, 16, 31, 0.9);
+      border: 1px solid rgba(56, 189, 248, 0.4);
       color: #e2e8f0;
+      font-family: inherit;
       font-size: 12.5px;
       font-weight: 600;
       cursor: pointer;
       backdrop-filter: blur(10px);
+      transition: all 0.16s ease;
     }
+    .exit-proj-btn:hover { border-color: rgba(56, 189, 248, 0.75); color: #ffffff; }
     body.projection-mode .exit-proj-btn {
       display: inline-flex;
       align-items: center;
@@ -289,29 +337,49 @@
     .hud-left {
       position: absolute;
       top: 14px;
-      left: 16px;
+      left: 18px;
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 9px;
       pointer-events: none;
       z-index: 10;
+      max-width: min(580px, calc(100% - 360px));
     }
     .hud-chip {
+      --dot: var(--accent);
       pointer-events: auto;
       display: inline-flex;
       align-items: center;
-      gap: 10px;
-      padding: 9px 14px;
+      gap: 9px;
+      min-height: 36px;
+      padding: 6px 14px 6px 12px;
       border-radius: 12px;
-      background: var(--bg-panel);
+      background: rgba(9, 16, 31, 0.74);
       border: 1px solid var(--border);
-      backdrop-filter: blur(12px);
-      font-size: 13px;
+      backdrop-filter: blur(10px) saturate(140%);
+      font-size: 12.5px;
+      color: var(--muted);
       width: fit-content;
-      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.32);
+      white-space: nowrap;
+      box-shadow: 0 12px 26px -18px rgba(2, 6, 23, 0.95);
+      transition: border-color 0.2s ease, background 0.2s ease;
     }
-    .hud-chip strong { color: var(--accent); font-size: 15px; }
-    .hud-sub { color: var(--muted); font-size: 12px; }
+    .hud-chip::before {
+      content: "";
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      flex: none;
+      background: var(--dot);
+      box-shadow: 0 0 8px var(--dot);
+    }
+    .hud-chip strong {
+      color: #bae6fd;
+      font-size: 14.5px;
+      font-weight: 700;
+      letter-spacing: 0;
+    }
+    .hud-sub { color: var(--muted); font-size: 11.5px; }
 
     /* Preset quick pills */
     .preset-strip {
@@ -319,26 +387,34 @@
       display: flex;
       flex-wrap: wrap;
       gap: 6px;
-      max-width: 560px;
+      max-width: 580px;
     }
     .preset-btn {
-      border: 1px solid var(--border);
-      background: rgba(15, 23, 42, 0.72);
-      color: var(--muted);
-      padding: 5px 11px;
+      height: 28px;
+      padding: 0 12px;
       border-radius: 999px;
-      font-size: 12px;
+      border: 1px solid var(--border);
+      background: rgba(9, 16, 31, 0.72);
+      color: #cbd5e1;
+      font-family: inherit;
+      font-size: 11.5px;
       font-weight: 600;
       cursor: pointer;
-      transition: all 0.18s;
-      backdrop-filter: blur(6px);
+      white-space: nowrap;
+      backdrop-filter: blur(8px);
+      transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
     }
-    .preset-btn:hover { color: var(--text); border-color: rgba(56, 189, 248, 0.5); }
+    .preset-btn:hover {
+      color: #ffffff;
+      border-color: rgba(56, 189, 248, 0.5);
+      transform: translateY(-1px);
+    }
+    .preset-btn:active { transform: scale(0.97); }
     .preset-btn.active {
-      color: #0b1120;
-      background: linear-gradient(135deg, #38bdf8, #60a5fa);
-      border-color: #38bdf8;
-      box-shadow: 0 2px 12px rgba(56, 189, 248, 0.4);
+      color: #06121f;
+      border-color: rgba(125, 211, 252, 0.7);
+      background: linear-gradient(180deg, #7dd3fc 0%, #38bdf8 100%);
+      box-shadow: 0 10px 20px -12px rgba(56, 189, 248, 0.95), inset 0 1px 0 rgba(255, 255, 255, 0.4);
     }
 
     /* Classroom Challenge Banner (stacked cleanly inside hud-left, never overlaps!) */
@@ -349,81 +425,102 @@
       gap: 10px;
       padding: 9px 14px;
       border-radius: 13px;
-      background: rgba(15, 23, 42, 0.92);
-      border: 1px solid rgba(167, 139, 250, 0.55);
-      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
-      backdrop-filter: blur(12px);
-      max-width: min(460px, calc(100vw - 400px));
+      background: linear-gradient(180deg, rgba(40, 30, 10, 0.92), rgba(20, 16, 10, 0.92));
+      border: 1px solid rgba(251, 191, 36, 0.42);
+      box-shadow: 0 20px 42px -22px rgba(2, 6, 23, 0.95), 0 0 24px -12px rgba(251, 191, 36, 0.55);
+      backdrop-filter: blur(10px);
+      max-width: min(470px, calc(100vw - 400px));
     }
     .challenge-bar.visible { display: flex; }
     .challenge-bar.completed {
-      border-color: rgba(52, 211, 153, 0.8);
-      background: rgba(6, 78, 59, 0.9);
+      border-color: rgba(52, 211, 153, 0.55);
+      background: linear-gradient(180deg, rgba(8, 42, 32, 0.92), rgba(6, 22, 18, 0.92));
+      box-shadow: 0 20px 42px -22px rgba(2, 6, 23, 0.95), 0 0 24px -12px rgba(52, 211, 153, 0.6);
     }
     .challenge-badge {
       font-size: 11px;
       font-weight: 700;
       padding: 3px 9px;
       border-radius: 999px;
-      background: rgba(167, 139, 250, 0.22);
-      color: #ddd6fe;
+      background: rgba(251, 191, 36, 0.2);
+      color: #fde68a;
+      border: 1px solid rgba(251, 191, 36, 0.35);
       white-space: nowrap;
     }
     .challenge-bar.completed .challenge-badge {
-      background: rgba(52, 211, 153, 0.25);
+      background: rgba(52, 211, 153, 0.2);
       color: #a7f3d0;
+      border-color: rgba(52, 211, 153, 0.4);
     }
     .challenge-text {
       font-size: 13px;
-      line-height: 1.4;
+      line-height: 1.45;
       color: #f1f5f9;
       font-weight: 500;
     }
     .challenge-next {
-      border: 1px solid rgba(255, 255, 255, 0.22);
+      border: 1px solid rgba(255, 255, 255, 0.2);
       background: rgba(255, 255, 255, 0.08);
       color: #f8fafc;
+      font-family: inherit;
       font-size: 11.5px;
       font-weight: 600;
       padding: 4px 10px;
       border-radius: 8px;
       cursor: pointer;
       white-space: nowrap;
+      transition: background 0.16s ease, border-color 0.16s ease;
     }
-    .challenge-next:hover { background: rgba(255, 255, 255, 0.16); }
+    .challenge-next:hover {
+      background: rgba(255, 255, 255, 0.16);
+      border-color: rgba(255, 255, 255, 0.35);
+    }
 
     /* Right Science Knowledge Card */
     .info-card {
       position: absolute;
       top: 14px;
       right: 16px;
-      width: 316px;
+      width: 318px;
       max-height: calc(100% - 28px);
       overflow-y: auto;
-      background: var(--bg-panel);
-      border: 1px solid rgba(56, 189, 248, 0.32);
-      border-radius: 16px;
-      padding: 16px 18px;
-      backdrop-filter: blur(14px);
-      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
+      background: linear-gradient(180deg, rgba(19, 32, 58, 0.88), rgba(10, 18, 34, 0.88));
+      border: 1px solid var(--border);
+      border-radius: var(--radius-lg);
+      padding: 16px 18px 15px;
+      backdrop-filter: blur(14px) saturate(140%);
+      box-shadow: var(--shadow-card);
       transition: transform 0.28s ease, opacity 0.28s ease;
       z-index: 12;
+    }
+    .info-card::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 16px;
+      right: 16px;
+      height: 1px;
+      pointer-events: none;
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.24), transparent);
     }
     .info-card.hidden {
       transform: translateX(360px);
       opacity: 0;
       pointer-events: none;
     }
+    .info-card::-webkit-scrollbar { width: 5px; }
+    .info-card::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.3); border-radius: 4px; }
     .info-tag {
       display: inline-block;
       font-size: 11px;
       font-weight: 700;
-      padding: 2px 9px;
+      padding: 3px 10px;
       border-radius: 999px;
-      background: rgba(52, 211, 153, 0.16);
-      color: var(--ok);
-      border: 1px solid rgba(52, 211, 153, 0.35);
-      margin-bottom: 8px;
+      background: rgba(52, 211, 153, 0.14);
+      color: #6ee7b7;
+      border: 1px solid rgba(52, 211, 153, 0.32);
+      margin-bottom: 9px;
+      letter-spacing: 0.02em;
     }
     .info-card h2 {
       font-size: 18px;
@@ -431,10 +528,11 @@
       display: flex;
       align-items: center;
       gap: 8px;
+      letter-spacing: 0.01em;
     }
     .info-card p {
       font-size: 13.5px;
-      line-height: 1.65;
+      line-height: 1.7;
       color: #cbd5e1;
       margin-bottom: 10px;
     }
@@ -442,48 +540,79 @@
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 8px;
-      margin: 10px 0 12px;
+      margin: 11px 0 12px;
     }
     .metric-box {
-      background: rgba(15, 23, 42, 0.72);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 8px 10px;
+      --box-accent: rgba(56, 189, 248, 0.6);
+      position: relative;
+      overflow: hidden;
+      border-radius: 11px;
+      padding: 8px 10px 9px 14px;
+      background: linear-gradient(180deg, rgba(15, 23, 42, 0.78), rgba(15, 23, 42, 0.56));
+      border: 1px solid rgba(148, 163, 184, 0.13);
     }
-    .metric-label { font-size: 11px; color: var(--muted); }
-    .metric-val { font-size: 13px; font-weight: 700; color: var(--text); margin-top: 2px; }
+    .metric-box::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 9px;
+      bottom: 9px;
+      width: 3px;
+      border-radius: 0 3px 3px 0;
+      background: var(--box-accent);
+      box-shadow: 0 0 10px var(--box-accent);
+      opacity: 0.9;
+    }
+    .metric-box:nth-child(2n) { --box-accent: rgba(167, 139, 250, 0.65); }
+    .metric-box:nth-child(3n) { --box-accent: rgba(251, 191, 36, 0.65); }
+    .metric-box:nth-child(4n) { --box-accent: rgba(52, 211, 153, 0.65); }
+    .metric-label { font-size: 10.5px; color: var(--muted); margin-bottom: 3px; letter-spacing: 0.02em; }
+    .metric-val { font-size: 13px; font-weight: 700; color: var(--text); margin-top: 2px; line-height: 1.35; }
     .quiz-box {
-      background: rgba(129, 140, 248, 0.12);
-      border: 1px solid rgba(129, 140, 248, 0.3);
-      border-radius: 10px;
-      padding: 10px 12px;
+      position: relative;
+      border-radius: 11px;
+      padding: 10px 12px 10px 14px;
       font-size: 12.5px;
-      line-height: 1.55;
+      line-height: 1.6;
       color: #e2e8f0;
+      background: linear-gradient(180deg, rgba(129, 140, 248, 0.16), rgba(129, 140, 248, 0.07));
+      border: 1px solid rgba(129, 140, 248, 0.3);
+    }
+    .quiz-box::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 9px;
+      bottom: 9px;
+      width: 3px;
+      border-radius: 0 3px 3px 0;
+      background: rgba(167, 139, 250, 0.8);
+      box-shadow: 0 0 10px rgba(167, 139, 250, 0.6);
     }
     .quiz-box strong { color: #c4b5fd; display: block; margin-bottom: 3px; }
 
     /* Action Toast */
     .action-toast {
       position: absolute;
-      top: 72px;
+      top: 74px;
       left: 50%;
-      transform: translateX(-50%) translateY(-16px);
+      transform: translateX(-50%) translateY(-14px);
       opacity: 0;
       pointer-events: none;
-      padding: 8px 16px;
-      border-radius: 999px;
-      background: rgba(15, 23, 42, 0.94);
-      border: 1px solid rgba(56, 189, 248, 0.55);
-      box-shadow: 0 8px 28px rgba(56, 189, 248, 0.25);
-      font-size: 13.5px;
-      font-weight: 600;
       display: flex;
       align-items: center;
-      gap: 9px;
-      transition: all 0.24s cubic-bezier(0.22, 1, 0.36, 1);
-      z-index: 16;
+      gap: 10px;
+      padding: 8px 16px 8px 8px;
+      border-radius: 14px;
+      background: rgba(9, 16, 31, 0.92);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      box-shadow: 0 24px 48px -20px rgba(2, 6, 23, 0.95), 0 0 0 1px rgba(2, 6, 23, 0.35);
+      backdrop-filter: blur(12px) saturate(140%);
+      font-size: 13px;
+      font-weight: 600;
       white-space: nowrap;
+      transition: opacity 0.24s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+      z-index: 16;
     }
     .action-toast.show {
       opacity: 1;
@@ -491,54 +620,111 @@
     }
     .toast-pill {
       font-size: 11px;
-      padding: 2px 8px;
-      border-radius: 999px;
-      background: rgba(56, 189, 248, 0.2);
-      color: var(--accent);
+      font-weight: 700;
+      padding: 4px 9px;
+      border-radius: 8px;
+      white-space: nowrap;
+      background: linear-gradient(180deg, rgba(56, 189, 248, 0.26), rgba(56, 189, 248, 0.12));
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      color: #bae6fd;
     }
 
     /* ---------- Bottom Gesture Dock ---------- */
     .dock {
+      position: relative;
       display: flex;
       align-items: center;
-      justify-content: center;
-      gap: 9px;
-      padding: 10px 16px;
-      background: rgba(8, 14, 30, 0.95);
+      justify-content: flex-start;
+      gap: 8px;
+      padding: 0 14px;
+      background: linear-gradient(0deg, rgba(17, 29, 54, 0.94), rgba(8, 14, 28, 0.95));
       border-top: 1px solid var(--border);
       overflow-x: auto;
       z-index: 25;
       transition: opacity 0.22s ease;
     }
+    /* 用自动外边距实现居中：宽度不够时可以完整滚动，不会把两侧的按键裁掉 */
+    .dock > .gesture-key:first-child { margin-left: auto; }
+    .dock > .gesture-key:last-child { margin-right: auto; }
+    .dock::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: -1px;
+      height: 1px;
+      pointer-events: none;
+      background: linear-gradient(90deg, transparent 0%, rgba(56, 189, 248, 0.5) 26%, rgba(167, 139, 250, 0.42) 62%, transparent 100%);
+      opacity: 0.75;
+    }
+    .dock::-webkit-scrollbar { height: 0; }
     .gesture-key {
+      position: relative;
       display: flex;
       align-items: center;
       gap: 9px;
-      padding: 8px 12px;
-      border-radius: 12px;
-      background: rgba(30, 41, 59, 0.65);
+      padding: 6px 12px 6px 7px;
+      border-radius: 13px;
       border: 1px solid var(--border);
+      background: linear-gradient(180deg, rgba(30, 41, 59, 0.66), rgba(15, 23, 42, 0.66));
       color: var(--text);
+      font-family: inherit;
       cursor: pointer;
-      transition: all 0.16s ease;
-      min-width: 138px;
+      white-space: nowrap;
+      flex: none;
       text-align: left;
+      transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
     }
     .gesture-key:hover {
-      background: rgba(51, 65, 85, 0.85);
-      border-color: rgba(56, 189, 248, 0.45);
-      transform: translateY(-1px);
+      border-color: rgba(56, 189, 248, 0.5);
+      transform: translateY(-2px);
+      background: linear-gradient(180deg, rgba(38, 52, 76, 0.9), rgba(20, 30, 52, 0.9));
+      box-shadow: 0 14px 24px -16px rgba(56, 189, 248, 0.9);
     }
+    .gesture-key:active { transform: scale(0.97); }
     .gesture-key.pulse {
-      border-color: #38bdf8;
-      background: rgba(56, 189, 248, 0.24);
-      box-shadow: 0 0 18px rgba(56, 189, 248, 0.45);
+      border-color: var(--accent);
+      background: linear-gradient(180deg, rgba(56, 189, 248, 0.28), rgba(56, 189, 248, 0.12));
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.25), 0 0 22px rgba(56, 189, 248, 0.35);
       transform: translateY(-2px);
     }
-    .g-icon { font-size: 19px; line-height: 1; }
-    .g-meta { display: flex; flex-direction: column; gap: 2px; }
+    .g-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      display: grid;
+      place-items: center;
+      flex: none;
+      font-size: 15px;
+      line-height: 1;
+      background: rgba(56, 189, 248, 0.10);
+      border: 1px solid rgba(56, 189, 248, 0.18);
+    }
+    .g-meta { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
     .g-title { font-size: 12.5px; font-weight: 700; color: var(--text); }
-    .g-hint { font-size: 11px; color: var(--muted); }
+    .g-hint { font-size: 10px; color: var(--muted); }
+
+    @media (max-width: 1380px) {
+      .g-hint { display: none; }
+    }
+    @media (max-width: 1240px) {
+      .brand-badge { display: none; }
+      .scene-cycle-btn { padding: 0 8px 0 10px; font-size: 12.5px; }
+      .tool-btn { padding: 0 9px; }
+      .studio-link { padding: 6px 6px; }
+    }
+    @media (max-width: 1120px) {
+      .info-card { width: 268px; }
+      .hud-left { max-width: calc(100% - 310px); }
+      .gesture-key { padding: 6px 9px 6px 6px; }
+      .g-hint { display: none; }
+      .brand span:not(.brand-logo) { font-size: 14px; }
+    }
+    @media (max-width: 900px) {
+      .info-card { width: 224px; }
+      .studio-link { display: none; }
+      #sceneCycleLabel { display: none; }
+    }
   </style>
 </head>
 <body>
@@ -546,11 +732,18 @@
     <!-- Top Navigation Bar -->
     <header class="topbar">
       <div class="brand">
-        <span>🔬 小学科学互动实验室</span>
-        <span class="brand-badge">3D</span>
+        <span class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke-linecap="round">
+            <circle cx="12" cy="12" r="4.4" fill="#fbbf24" />
+            <ellipse cx="12" cy="12" rx="9.4" ry="3.7" transform="rotate(-22 12 12)" stroke="#38bdf8" stroke-width="1.6" />
+            <circle cx="19.4" cy="8.1" r="1.3" fill="#a78bfa" />
+          </svg>
+        </span>
+        <span>小学科学手势互动实验室</span>
+        <span class="brand-badge">3D 精修版</span>
       </div>
 
-      <button class="scene-cycle-btn" id="btnSwitchScene" title="点击或做「OK 捏合」循环切换全部教学案例">
+      <button class="scene-cycle-btn" id="btnSwitchScene" title="点击循环切换全部 3 个内置实验场景（太阳系 / 水的三态 / 3D 显微镜）">
         <span id="sceneCycleIcon">🌌</span>
         <span id="sceneCycleLabel">3D 太阳系与四季昼夜</span>
         <span class="scene-cycle-tag" id="sceneCycleTag">切换案例 1/3 ↻</span>
@@ -595,7 +788,7 @@
         <div class="preset-strip" id="presetStrip"></div>
         <!-- Classroom Challenge Banner (cleanly stacked below presets) -->
         <div class="challenge-bar" id="challengeBar">
-          <span class="challenge-badge" id="challengeBadge">任务 1/4</span>
+          <span class="challenge-badge" id="challengeBadge">任务 1/6</span>
           <span class="challenge-text" id="challengeText"></span>
           <button class="challenge-next" id="btnNextChallenge">换一题 →</button>
         </div>
@@ -785,6 +978,112 @@
         c.arcTo(x, y + h, x, y, r);
         c.arcTo(x, y, x + w, y, r);
         c.closePath();
+      }
+
+      /** 带圆角底的文字胶囊：让标注压在星空/光路上也清晰可读 */
+      function hudPill(c, text, x, y, opt = {}) {
+        const font = opt.font || "600 11.5px sans-serif";
+        const padX = opt.padX === undefined ? 8 : opt.padX;
+        const h = opt.height || 21;
+        c.save();
+        c.font = font;
+        c.textBaseline = "middle";
+        c.textAlign = "left";
+        const tw = c.measureText(text).width;
+        const dotSpace = opt.dot ? 12 : 0;
+        const w = tw + padX * 2 + dotSpace;
+        let left = x - w / 2;
+        if (opt.align === "left") left = x;
+        else if (opt.align === "right") left = x - w;
+        roundRect(c, left, y - h / 2, w, h, opt.radius === undefined ? h / 2 : opt.radius);
+        c.fillStyle = opt.bg || "rgba(6, 11, 22, 0.72)";
+        c.fill();
+        if (opt.glow) {
+          // 外发光用加宽的半透明描边实现（不用 shadowBlur，避免每帧模糊）
+          c.strokeStyle = opt.glow;
+          c.lineWidth = 5;
+          c.globalAlpha = 0.3;
+          c.stroke();
+          c.globalAlpha = 1;
+        }
+        if (opt.border) {
+          c.strokeStyle = opt.border;
+          c.lineWidth = opt.borderWidth || 1;
+          c.stroke();
+        }
+        if (opt.dot) {
+          c.beginPath();
+          c.fillStyle = opt.dot;
+          c.arc(left + padX + 3, y, 3, 0, Math.PI * 2);
+          c.fill();
+        }
+        c.fillStyle = opt.color || "#e2e8f0";
+        c.fillText(text, left + padX + dotSpace, y + 0.5);
+        c.restore();
+      }
+
+      /** 玻璃质感信息卡：渐变底 + 投影 + 顶部高光线 */
+      function hudCard(c, x, y, w, h, opt = {}) {
+        const r = opt.radius || 14;
+        c.save();
+        // 阶梯式柔和投影（不用 shadowBlur，避免每帧模糊拖慢帧率）
+        for (let i = 4; i >= 1; i--) {
+          roundRect(c, x - i * 1.5, y - i * 1.5 + 8, w + i * 3, h + i * 3, r + i * 1.5);
+          c.fillStyle = "rgba(2, 6, 23, 0.11)";
+          c.fill();
+        }
+        const g = c.createLinearGradient(0, y, 0, y + h);
+        g.addColorStop(0, "rgba(19, 32, 58, 0.93)");
+        g.addColorStop(1, "rgba(9, 16, 31, 0.93)");
+        roundRect(c, x, y, w, h, r);
+        c.fillStyle = g;
+        c.fill();
+        c.strokeStyle = opt.border || "rgba(148, 163, 184, 0.2)";
+        c.lineWidth = 1;
+        c.stroke();
+        const hg = c.createLinearGradient(x + 14, 0, x + w - 14, 0);
+        hg.addColorStop(0, "rgba(255, 255, 255, 0)");
+        hg.addColorStop(0.5, "rgba(255, 255, 255, 0.32)");
+        hg.addColorStop(1, "rgba(255, 255, 255, 0)");
+        c.strokeStyle = hg;
+        c.lineWidth = 1;
+        c.beginPath();
+        c.moveTo(x + 14, y + 0.5);
+        c.lineTo(x + w - 14, y + 0.5);
+        c.stroke();
+        c.restore();
+      }
+
+      /** 水的场景：细网格 + 四角压暗，缓存成离屏图（尺寸变化时才重绘） */
+      let _waterGrid = null;
+      function getWaterGridLayer(w, h, dpr) {
+        const pw = Math.round(w * dpr);
+        const ph = Math.round(h * dpr);
+        if (!_waterGrid) _waterGrid = document.createElement("canvas");
+        if (_waterGrid.width !== pw || _waterGrid.height !== ph) {
+          _waterGrid.width = pw;
+          _waterGrid.height = ph;
+          const c = _waterGrid.getContext("2d");
+          c.setTransform(dpr, 0, 0, dpr, 0, 0);
+          c.lineWidth = 1;
+          c.strokeStyle = "rgba(148, 163, 184, 0.05)";
+          c.beginPath();
+          for (let gx = (w % 46) / 2; gx < w; gx += 46) {
+            c.moveTo(gx + 0.5, 0);
+            c.lineTo(gx + 0.5, h);
+          }
+          for (let gy = (h % 46) / 2; gy < h; gy += 46) {
+            c.moveTo(0, gy + 0.5);
+            c.lineTo(w, gy + 0.5);
+          }
+          c.stroke();
+          const vg = c.createRadialGradient(w / 2, h * 0.5, Math.min(w, h) * 0.32, w / 2, h * 0.5, Math.max(w, h) * 0.78);
+          vg.addColorStop(0, "rgba(2, 6, 23, 0)");
+          vg.addColorStop(1, "rgba(2, 6, 23, 0.55)");
+          c.fillStyle = vg;
+          c.fillRect(0, 0, w, h);
+        }
+        return _waterGrid;
       }
 
       // =========================================================================
@@ -992,6 +1291,9 @@
         dragging: false,
         dragStartX: 0,
         dragStartY: 0,
+        // v1.1: OK 捏合在地球公转轨道钉金色节气观察点旗标（上限 6，投影纯净模式可见）
+        marks: [],
+        markSeq: 0,
         // Three.js objects
         ready: false,
         renderer: null,
@@ -1703,14 +2005,17 @@
             { label: "冬至（12月）", pos: new THREE.Vector3(eo + 3.6, 0.5, 0) },
             { label: "春分（3月）", pos: new THREE.Vector3(0, 0.5, -eo - 3.6) },
           ];
-          ctx.font = "600 12px sans-serif";
-          ctx.textAlign = "center";
-          ctx.textBaseline = "middle";
-          ctx.fillStyle = "rgba(52, 211, 153, 0.9)";
           for (const sp of seasonPts) {
             const sc = project3DToScreen(sp.pos);
             if (sc.visible && sc.x > 20 && sc.x < w - 20 && sc.y > 20 && sc.y < h - 20) {
-              ctx.fillText(sp.label, sc.x, sc.y);
+              hudPill(ctx, sp.label, sc.x, sc.y, {
+                font: "600 11.5px sans-serif",
+                color: "#a7f3d0",
+                dot: "#34d399",
+                bg: "rgba(6, 18, 18, 0.74)",
+                border: "rgba(52, 211, 153, 0.42)",
+                height: 22,
+              });
             }
           }
         }
@@ -1725,10 +2030,15 @@
           const sc = project3DToScreen(labelPos);
           if (!sc.visible || sc.x < -30 || sc.x > w + 30 || sc.y < -20 || sc.y > h + 20) continue;
 
-          ctx.font = isSel ? "700 13.5px sans-serif" : "600 12px sans-serif";
-          ctx.textAlign = "center";
-          ctx.fillStyle = isSel ? "#38bdf8" : "rgba(226, 232, 240, 0.88)";
-          ctx.fillText(p.id === "earth" ? "地球" : p.name, sc.x, sc.y + 8);
+          hudPill(ctx, p.id === "earth" ? "地球" : p.name, sc.x, sc.y + 9, {
+            font: isSel ? "700 12.5px sans-serif" : "600 11.5px sans-serif",
+            color: isSel ? "#bae6fd" : "#e2e8f0",
+            dot: p.color,
+            bg: isSel ? "rgba(8, 28, 48, 0.88)" : "rgba(6, 11, 22, 0.68)",
+            border: isSel ? "rgba(56, 189, 248, 0.72)" : "rgba(148, 163, 184, 0.26)",
+            glow: isSel ? "rgba(56, 189, 248, 0.55)" : null,
+            height: isSel ? 23 : 21,
+          });
 
           // North Pole label when Earth is focused
           if (p.id === "earth" && (isSel || solar.zoom > 1.7) && state.showInfo) {
@@ -1736,10 +2046,55 @@
             node.tiltGroup.localToWorld(poleWorld);
             const pSc = project3DToScreen(poleWorld);
             if (pSc.visible) {
-              ctx.font = "600 11.5px sans-serif";
-              ctx.fillStyle = "#fef08a";
-              ctx.fillText("★ 地轴 23.5° → 北极星", pSc.x, pSc.y - 6);
+              hudPill(ctx, "★ 地轴 23.5° → 北极星", pSc.x, pSc.y - 11, {
+                font: "600 11px sans-serif",
+                color: "#fef08a",
+                bg: "rgba(24, 20, 6, 0.76)",
+                border: "rgba(250, 204, 21, 0.42)",
+                height: 21,
+              });
             }
+          }
+        }
+
+        // v1.1: 地球公转轨道上的金色节气观察点旗标（投影纯净模式依然可见）
+        if (solar.marks.length > 0) {
+          const eo = PLANETS[3].orbit;
+          for (const mk of solar.marks) {
+            const baseWorld = new THREE.Vector3(Math.cos(mk.angle) * eo, 0.0, -Math.sin(mk.angle) * eo);
+            const tipWorld = new THREE.Vector3(Math.cos(mk.angle) * eo, 2.6, -Math.sin(mk.angle) * eo);
+            const bSc = project3DToScreen(baseWorld);
+            const tSc = project3DToScreen(tipWorld);
+            if (!bSc.visible || !tSc.visible) continue;
+            if (tSc.x < -40 || tSc.x > w + 40 || tSc.y < -30 || tSc.y > h + 30) continue;
+
+            ctx.save();
+            ctx.strokeStyle = "#fbbf24";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(bSc.x, bSc.y);
+            ctx.lineTo(tSc.x, tSc.y);
+            ctx.stroke();
+
+            ctx.fillStyle = "rgba(251, 191, 36, 0.28)";
+            ctx.beginPath();
+            ctx.arc(bSc.x, bSc.y, 7, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = "#fde047";
+            ctx.beginPath();
+            ctx.arc(bSc.x, bSc.y, 3.2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+
+            hudPill(ctx, `🚩 #${mk.seq} ${mk.shortName}`, tSc.x, tSc.y - 11, {
+              font: "700 11px sans-serif",
+              color: "#fef08a",
+              bg: "rgba(38, 26, 6, 0.88)",
+              border: "rgba(251, 191, 36, 0.72)",
+              glow: "rgba(251, 191, 36, 0.45)",
+              height: 22,
+              padX: 9,
+            });
           }
         }
 
@@ -1762,12 +2117,7 @@
         const by = h - boxH - 16;
 
         ctx.save();
-        ctx.fillStyle = "rgba(11, 19, 38, 0.88)";
-        ctx.strokeStyle = "rgba(52, 211, 153, 0.5)";
-        ctx.lineWidth = 1.4;
-        roundRect(ctx, bx, by, boxW, boxH, 14);
-        ctx.fill();
-        ctx.stroke();
+        hudCard(ctx, bx, by, boxW, boxH, { border: "rgba(52, 211, 153, 0.36)" });
 
         ctx.font = "700 12.5px sans-serif";
         ctx.fillStyle = "#34d399";
@@ -1849,12 +2199,7 @@
         const mBoxH = 128;
         const mx = bx + boxW + 12;
         const my = by;
-        ctx.fillStyle = "rgba(11, 19, 38, 0.88)";
-        ctx.strokeStyle = "rgba(167, 139, 250, 0.5)";
-        ctx.lineWidth = 1.4;
-        roundRect(ctx, mx, my, mBoxW, mBoxH, 14);
-        ctx.fill();
-        ctx.stroke();
+        hudCard(ctx, mx, my, mBoxW, mBoxH, { border: "rgba(167, 139, 250, 0.36)" });
 
         ctx.font = "700 12.5px sans-serif";
         ctx.fillStyle = "#c4b5fd";
@@ -1912,6 +2257,12 @@
         { name: "💧 常温液态水 (25℃)", temp: 25 },
         { name: "♨️ 沸腾水蒸气 (108℃)", temp: 108 },
       ];
+      const WATER_VIEWS = [
+        { id: "macro", name: "🧪 宏观烧杯", short: "宏观烧杯" },
+        { id: "micro", name: "🔬 微观分子", short: "微观分子" },
+        { id: "curve", name: "📈 温度曲线", short: "温度曲线" },
+      ];
+      const WATER_SPEED_STEPS = [0.25, 1, 4];
 
       const MOLECULE_COUNT = 36;
       const water = {
@@ -1922,6 +2273,15 @@
         lastDirection: 0,
         heatFlash: 0,
         coolFlash: 0,
+        // v1.1: 三视图平滑切换、时间流速档位、相变软停、曲线实验点记录
+        viewMode: 0, // 0=macro, 1=micro, 2=curve
+        viewBlend: [1, 0, 0],
+        speedIdx: 1, // 0->0.25x, 1->1x, 2->4x
+        softStopHit: null,
+        softStopFlash: 0,
+        marks: [],
+        markSeq: 0,
+        sampleCounter: 120,
         history: Array.from({ length: 120 }, () => 25),
         historyTimer: 0,
         molecules: [],
@@ -2050,22 +2410,97 @@
         };
       }
 
+      function stepWaterTemp(desiredTemp, dir, sourceZh) {
+        const cur = Math.round(water.targetTemp);
+        const clamped = Math.max(-20, Math.min(120, Math.round(desiredTemp)));
+        let next = clamped;
+        let stoppedAt = null;
+
+        if (dir > 0) {
+          if (cur < 0 && clamped >= 0) {
+            next = 0;
+            stoppedAt = 0;
+          } else if (cur < 100 && clamped >= 100) {
+            next = 100;
+            stoppedAt = 100;
+          }
+        } else if (dir < 0) {
+          if (cur > 100 && clamped <= 100) {
+            next = 100;
+            stoppedAt = 100;
+          } else if (cur > 0 && clamped <= 0) {
+            next = 0;
+            stoppedAt = 0;
+          }
+        }
+
+        water.lastDirection = dir;
+        water.targetTemp = next;
+        if (dir > 0) {
+          water.heatFlash = 1.0;
+          SoundFX.playHeat();
+        } else {
+          water.coolFlash = 1.0;
+          SoundFX.playCool();
+        }
+
+        if (stoppedAt !== null) {
+          water.softStopHit = stoppedAt;
+          water.softStopFlash = 1.0;
+          const phaseWord =
+            stoppedAt === 0
+              ? dir > 0
+                ? "0℃ 熔化观察点"
+                : "0℃ 凝固观察点"
+              : dir > 0
+              ? "100℃ 沸腾观察点"
+              : "100℃ 液化观察点";
+          syncUI();
+          showToast(
+            sourceZh || "相变软停",
+            `✨ 已到达 ${phaseWord}（同向再操作一次越过）`
+          );
+          return true;
+        }
+
+        water.softStopHit = null;
+        syncUI();
+        if (sourceZh) {
+          showToast(
+            sourceZh,
+            `${dir > 0 ? "🔥 隔空加热" : "❄️ 隔空制冷"} → ${Math.round(water.targetTemp)}℃`
+          );
+        }
+        return false;
+      }
+
       function updateWater(dt) {
+        const speedScale = WATER_SPEED_STEPS[water.speedIdx] || 1;
+        const dtSim = dt * speedScale;
         // Latent heat thermal inertia: slow down slightly when crossing 0°C or 100°C for realistic plateau curve
         const nearPhase = Math.abs(water.temp - 0) < 2.5 || Math.abs(water.temp - 100) < 2.5;
-        const rate = nearPhase ? 1.85 : 4.8;
+        const rate = (nearPhase ? 1.85 : 4.8) * Math.max(0.5, Math.min(2.0, speedScale));
         water.temp += (water.targetTemp - water.temp) * Math.min(1, dt * rate);
         water.zoom += (water.targetZoom - water.zoom) * Math.min(1, dt * 6.0);
         water.heatFlash = Math.max(0, water.heatFlash - dt * 1.25);
         water.coolFlash = Math.max(0, water.coolFlash - dt * 1.25);
+        water.softStopFlash = Math.max(0, water.softStopFlash - dt * 0.95);
+
+        // Smooth view transition blend across macro / micro / curve
+        const blendRate = Math.min(1, dt * 6.5);
+        for (let i = 0; i < 3; i++) {
+          const target = water.viewMode === i ? 1 : 0;
+          water.viewBlend[i] += (target - water.viewBlend[i]) * blendRate;
+        }
 
         if (state.paused) return;
 
-        // Record Temperature-Time Curve history (~8 samples/sec)
-        water.historyTimer += dt;
+        // Record Temperature-Time Curve history (~8 samples/sec scaled by speedScale)
+        water.historyTimer += dtSim;
         if (water.historyTimer >= 0.12) {
           water.historyTimer = 0;
           water.history.push(water.temp);
+          water.sampleCounter += 1;
           if (water.history.length > 140) water.history.shift();
         }
 
@@ -2073,7 +2508,7 @@
         // Bubbles & surface burst ripples
         const bubbleSpeed = t >= 95 ? 1.85 : t > 50 ? 0.75 : 0.2;
         for (const b of water.bubbles) {
-          b.y -= dt * b.speed * bubbleSpeed;
+          b.y -= dtSim * b.speed * bubbleSpeed;
           if (b.y < 0) {
             if (t >= 95 && Math.random() < 0.55) {
               water.ripples.push({ x: b.x, r: 2, alpha: 0.85 });
@@ -2084,23 +2519,23 @@
         }
         for (let i = water.ripples.length - 1; i >= 0; i--) {
           const rp = water.ripples[i];
-          rp.r += dt * 36;
-          rp.alpha -= dt * 1.9;
+          rp.r += dtSim * 36;
+          rp.alpha -= dtSim * 1.9;
           if (rp.alpha <= 0) water.ripples.splice(i, 1);
         }
 
         // Steam & heating embers
         const steamSpeed = t >= 95 ? 1.45 : 0.55;
         for (const v of water.vapors) {
-          v.y -= dt * v.speed * steamSpeed;
-          v.x += dt * v.drift * 0.3;
+          v.y -= dtSim * v.speed * steamSpeed;
+          v.x += dtSim * v.drift * 0.3;
           if (v.y < 0) {
             v.y = 1;
             v.x = 0.14 + Math.random() * 0.72;
           }
         }
         for (const em of water.embers) {
-          em.y += dt * em.vy;
+          em.y += dtSim * em.vy;
           if (em.y > 110) {
             em.y = 0;
             em.x = (Math.random() - 0.5) * 140;
@@ -2116,13 +2551,13 @@
         for (const m of mols) {
           if (isSolid) {
             const jitter = 0.012 + Math.max(0, (t + 20) / 20) * 0.018;
-            const tx = m.lx + Math.sin(state.time * 15 + m.phase) * jitter;
-            const ty = m.ly + Math.cos(state.time * 14 + m.phase) * jitter;
-            m.x += (tx - m.x) * Math.min(1, dt * 8.5);
-            m.y += (ty - m.y) * Math.min(1, dt * 8.5);
+            const tx = m.lx + Math.sin(state.time * 15 * speedScale + m.phase) * jitter;
+            const ty = m.ly + Math.cos(state.time * 14 * speedScale + m.phase) * jitter;
+            m.x += (tx - m.x) * Math.min(1, dtSim * 8.5);
+            m.y += (ty - m.y) * Math.min(1, dtSim * 8.5);
             m.vx *= 0.8;
             m.vy *= 0.8;
-            m.rot += Math.sin(state.time * 8 + m.phase) * dt * 0.7;
+            m.rot += Math.sin(state.time * 8 * speedScale + m.phase) * dtSim * 0.7;
             m.trail.length = 0;
           } else if (!isGas) {
             // Liquid (0°C .. 98°C): thermostat-driven thermal motion + rising convection + gradual evaporation
@@ -2133,8 +2568,8 @@
             // Thermal agitation + gentle thermal convection (hot bottom rises in center, cooler edges sink)
             const convectY = t > 35 ? (Math.abs(m.x) < 0.42 ? -0.85 : 0.55) * heatNorm : 0;
             const grav = 0.45 * (1 - heatNorm * 0.82);
-            m.vx += (Math.random() - 0.5) * dt * 4.2 * speedMul;
-            m.vy += ((Math.random() - 0.5) * 4.2 * speedMul + grav + convectY) * dt;
+            m.vx += (Math.random() - 0.5) * dtSim * 4.2 * speedMul;
+            m.vy += ((Math.random() - 0.5) * 4.2 * speedMul + grav + convectY) * dtSim;
 
             // Berendsen-style thermostat: smoothly regulate speed to match temperature so molecules never jam/freeze
             const curSpd = Math.hypot(m.vx, m.vy);
@@ -2143,14 +2578,14 @@
               m.vx = Math.cos(ang) * targetSpd;
               m.vy = Math.sin(ang) * targetSpd;
             } else {
-              const scale = 1 + (targetSpd / curSpd - 1) * Math.min(1, dt * 4.5);
+              const scale = 1 + (targetSpd / curSpd - 1) * Math.min(1, dtSim * 4.5);
               m.vx *= scale;
               m.vy *= scale;
             }
 
-            m.x += m.vx * dt;
-            m.y += m.vy * dt;
-            m.rot += m.vrot * dt * speedMul;
+            m.x += m.vx * dtSim;
+            m.y += m.vy * dtSim;
+            m.rot += m.vrot * dtSim * speedMul;
 
             // Surface ceiling rises gradually with temperature (evaporation into upper headspace as water heats!)
             const surfaceY = -0.12 - Math.pow(heatNorm, 1.6) * 0.70;
@@ -2184,9 +2619,9 @@
               m.vx = Math.cos(ang) * gasSpeed;
               m.vy = Math.sin(ang) * gasSpeed;
             }
-            m.x += m.vx * dt;
-            m.y += m.vy * dt;
-            m.rot += m.vrot * dt * 3.2;
+            m.x += m.vx * dtSim;
+            m.y += m.vy * dtSim;
+            m.rot += m.vrot * dtSim * 3.2;
 
             const dist = Math.hypot(m.x, m.y);
             if (dist > 0.86) {
@@ -2312,6 +2747,9 @@
         ctx.fillStyle = bgGrad;
         ctx.fillRect(0, 0, w, h);
 
+        // 实验室细网格 + 四角压暗（缓存成离屏图，尺寸变化时才重绘）
+        ctx.drawImage(getWaterGridLayer(w, h, state.dpr), 0, 0, w, h);
+
         // Subtle gesture frost / heat vignette flash
         if (water.coolFlash > 0.01) {
           const fg = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.25, w / 2, h / 2, Math.max(w, h) * 0.65);
@@ -2329,13 +2767,18 @@
         }
 
         const zoomNorm = Math.max(0, Math.min(1, (water.zoom - 1.0) / 1.5));
+        const vMacro = water.viewBlend[0];
+        const vMicro = water.viewBlend[1];
+        const vCurve = water.viewBlend[2];
+        const microFocus = Math.max(zoomNorm, vMicro);
         const availW = state.showInfo ? w - 336 : w;
         const centerX = availW * 0.5;
-        const centerY = state.challengeMode ? h * 0.56 : h * 0.51;
+        // 矮窗口下把实验整体上移，保证烧杯底座不被左下角的温度曲线卡片挡住
+        const centerY = Math.min(state.challengeMode ? h * 0.56 : h * 0.51, h - 302);
 
         // ---- 1. Macro Borosilicate Beaker Experiment ----
-        const beakerAlpha = 1 - zoomNorm * 0.7;
-        const beakerX = centerX - availW * 0.21 - zoomNorm * 65;
+        const beakerAlpha = Math.max(0.06, (1 - microFocus * 0.78) * (1 - vCurve * 0.88));
+        const beakerX = centerX - availW * 0.21 - microFocus * 65;
         const beakerY = centerY + 12;
         const bw = 206;
         const bh = 232;
@@ -2418,10 +2861,13 @@
             ctx.fill();
           }
           if (state.showInfo) {
-            ctx.font = "600 11.5px sans-serif";
-            ctx.fillStyle = "#bae6fd";
-            ctx.textAlign = "center";
-            ctx.fillText("冷玻璃片：水蒸气遇冷液化成小水珠", beakerX, plateY - 10);
+            hudPill(ctx, "冷玻璃片：水蒸气遇冷液化成小水珠", beakerX, plateY - 13, {
+              font: "600 11.5px sans-serif",
+              color: "#bae6fd",
+              bg: "rgba(6, 14, 26, 0.78)",
+              border: "rgba(125, 211, 252, 0.34)",
+              height: 22,
+            });
           }
         }
 
@@ -2543,10 +2989,26 @@
         }
         ctx.restore();
 
-        // Borosilicate glass outline + specular highlights + mL ticks
-        ctx.strokeStyle = "rgba(226, 232, 240, 0.78)";
-        ctx.lineWidth = 3;
+        // Borosilicate glass body tint + glowing outline + rim highlight + mL ticks
+        const glassGrad = ctx.createLinearGradient(left, top, left + bw, top + bh);
+        glassGrad.addColorStop(0, "rgba(226, 232, 240, 0.11)");
+        glassGrad.addColorStop(0.5, "rgba(226, 232, 240, 0.03)");
+        glassGrad.addColorStop(1, "rgba(56, 189, 248, 0.09)");
         roundRect(ctx, left, top, bw, bh, 14);
+        ctx.fillStyle = glassGrad;
+        ctx.fill();
+        // 外圈柔光：加宽的半透明描边代替 shadowBlur
+        ctx.strokeStyle = "rgba(125, 211, 252, 0.16)";
+        ctx.lineWidth = 9;
+        ctx.stroke();
+        ctx.strokeStyle = "rgba(226, 232, 240, 0.84)";
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.34)";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(left + 18, top + 1.6);
+        ctx.lineTo(left + bw - 18, top + 1.6);
         ctx.stroke();
 
         // Left & right glass specular reflection strips
@@ -2574,10 +3036,14 @@
 
         // Volume expansion callout when frozen
         if (t <= -2 && state.showInfo) {
-          ctx.fillStyle = "#7dd3fc";
-          ctx.font = "700 11.5px sans-serif";
-          ctx.textAlign = "right";
-          ctx.fillText("↑ 结冰体积膨胀 ~9%", left + bw - 8, liquidTop - 8);
+          hudPill(ctx, "↑ 结冰体积膨胀 ~9%", left + bw - 6, liquidTop - 12, {
+            font: "700 11px sans-serif",
+            color: "#bae6fd",
+            bg: "rgba(6, 14, 26, 0.78)",
+            border: "rgba(125, 211, 252, 0.34)",
+            align: "right",
+            height: 21,
+          });
         }
 
         // Thermometer next to beaker
@@ -2601,19 +3067,28 @@
         ctx.fill();
 
         ctx.font = "700 18px sans-serif";
-        ctx.fillStyle = "#f8fafc";
+        if (water.softStopFlash > 0.02) {
+          ctx.fillStyle = `rgba(251, 191, 36, ${(water.softStopFlash * 0.32).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(tx, tyTop - 22, 26 + (1 - water.softStopFlash) * 10, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#fde047";
+        } else {
+          ctx.fillStyle = t <= 0 ? "#bae6fd" : t >= 98 ? "#fed7aa" : "#f8fafc";
+        }
         ctx.textAlign = "center";
         ctx.fillText(`${Math.round(t)}℃`, tx, tyTop - 16);
         ctx.restore();
 
         // ---- 2. Microscopic H2O Molecule Loupe ----
-        const microR = Math.min(availW * 0.25, h * 0.34) * (0.82 + zoomNorm * 0.46);
-        const microX = (centerX + availW * 0.21) * (1 - zoomNorm) + centerX * zoomNorm;
+        const microAlpha = Math.max(0.08, 1 - vCurve * 0.86);
+        const microR = Math.min(availW * 0.25, h * (h < 660 ? 0.32 : 0.34)) * (0.82 + microFocus * 0.44);
+        const microX = (centerX + availW * 0.21) * (1 - microFocus) + centerX * microFocus;
         const microY = centerY + 2;
 
-        if (zoomNorm < 0.7) {
+        if (microFocus < 0.7 && vCurve < 0.5) {
           ctx.save();
-          ctx.globalAlpha = (1 - zoomNorm / 0.7) * 0.55;
+          ctx.globalAlpha = (1 - microFocus / 0.7) * (1 - vCurve * 2) * 0.55;
           ctx.strokeStyle = "#38bdf8";
           ctx.lineWidth = 1.6;
           ctx.setLineDash([6, 5]);
@@ -2627,6 +3102,7 @@
         }
 
         ctx.save();
+        ctx.globalAlpha = microAlpha;
         ctx.beginPath();
         ctx.arc(microX, microY, microR, 0, Math.PI * 2);
         const mBg = ctx.createRadialGradient(microX, microY, microR * 0.1, microX, microY, microR);
@@ -2685,58 +3161,108 @@
         }
         ctx.restore();
 
-        // Microscope glowing bezel
+        // Microscope glowing bezel：外发光主圈 + 外侧细圈 + 内侧高光圈
+        ctx.save();
+        ctx.globalAlpha = microAlpha;
+        const rimColor = t <= 0 ? "#7dd3fc" : t >= 98 ? "#fb923c" : "#38bdf8";
+        // 外发光：径向渐变环形（不用 shadowBlur）
+        const rimRGB = rimColor === "#fb923c" ? "251, 146, 60" : rimColor === "#7dd3fc" ? "125, 211, 252" : "56, 189, 248";
+        const rimGlow = ctx.createRadialGradient(microX, microY, Math.max(1, microR - 1), microX, microY, microR + 30);
+        rimGlow.addColorStop(0, `rgba(${rimRGB}, 0.5)`);
+        rimGlow.addColorStop(0.42, `rgba(${rimRGB}, 0.16)`);
+        rimGlow.addColorStop(1, `rgba(${rimRGB}, 0)`);
+        ctx.fillStyle = rimGlow;
+        ctx.beginPath();
+        ctx.arc(microX, microY, microR + 30, 0, Math.PI * 2);
+        ctx.arc(microX, microY, Math.max(1, microR - 1), 0, Math.PI * 2, true);
+        ctx.fill();
         ctx.beginPath();
         ctx.arc(microX, microY, microR, 0, Math.PI * 2);
-        ctx.strokeStyle = t <= 0 ? "#7dd3fc" : t >= 98 ? "#fb923c" : "#38bdf8";
-        ctx.lineWidth = 3.5;
+        ctx.strokeStyle = rimColor;
+        ctx.lineWidth = 3.2;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(microX, microY, microR + 7, 0, Math.PI * 2);
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.24)";
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(microX, microY, microR - 5, 0, Math.PI * 2);
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.10)";
+        ctx.lineWidth = 1;
         ctx.stroke();
 
-        ctx.font = "700 14px sans-serif";
-        ctx.fillStyle = "#e2e8f0";
-        ctx.textAlign = "center";
-        ctx.fillText(
-          `🔍 微观水分子（H₂O）视野 · 放大 ${water.zoom.toFixed(1)}x`,
-          microX,
-          microY - microR - 14
-        );
+        hudPill(ctx, `🔍 微观水分子（H₂O）视野 · 放大 ${water.zoom.toFixed(1)}x`, microX, microY - microR - 17, {
+          font: "700 12.5px sans-serif",
+          color: "#e2e8f0",
+          dot: rimColor,
+          bg: "rgba(6, 11, 22, 0.8)",
+          border: "rgba(148, 163, 184, 0.28)",
+          height: 26,
+          padX: 12,
+        });
+        ctx.restore();
 
-        // ---- 3. Real-time Temperature-Time Curve Inset (Bottom-Left) ----
-        drawTempTimeCurve(ctx, w, h);
+        // ---- 3. Real-time Temperature-Time Curve (Inset -> Centered Main View in Curve Mode) ----
+        drawTempTimeCurve(ctx, w, h, availW, centerX, centerY, vCurve);
 
         updateAndDrawSharedFx(ctx, dt);
       }
 
-      function drawTempTimeCurve(ctx, w, h) {
-        const cw = 268;
-        const ch = 108;
-        const cx = 18;
-        const cy = h - ch - 14;
+      function drawTempTimeCurve(ctx, w, h, availW, centerX, centerY, curveFocus = 0) {
+        const smallW = 268;
+        const smallH = 108;
+        const smallX = 18;
+        const smallY = h - smallH - 14;
+
+        const bigW = Math.max(380, Math.min(availW - 64, 620));
+        const bigH = Math.max(220, Math.min(h - 190, 340));
+        const bigX = Math.max(20, centerX - bigW * 0.5);
+        const bigY = Math.max(106, centerY - bigH * 0.46);
+
+        const cw = smallW + (bigW - smallW) * curveFocus;
+        const ch = smallH + (bigH - smallH) * curveFocus;
+        const cx = smallX + (bigX - smallX) * curveFocus;
+        const cy = smallY + (bigY - smallY) * curveFocus;
 
         ctx.save();
-        ctx.fillStyle = "rgba(11, 19, 38, 0.88)";
-        ctx.strokeStyle = "rgba(56, 189, 248, 0.42)";
-        ctx.lineWidth = 1.2;
-        roundRect(ctx, cx, cy, cw, ch, 12);
-        ctx.fill();
-        ctx.stroke();
+        hudCard(ctx, cx, cy, cw, ch, {
+          border: curveFocus > 0.5 ? "rgba(56, 189, 248, 0.52)" : "rgba(56, 189, 248, 0.32)",
+        });
 
-        ctx.font = "700 11.5px sans-serif";
+        ctx.font = curveFocus > 0.5 ? "700 13.5px sans-serif" : "700 11.5px sans-serif";
         ctx.fillStyle = "#7dd3fc";
         ctx.textAlign = "left";
-        ctx.fillText("📈 实时温度—时间曲线（0℃ 熔点 / 100℃ 沸点）", cx + 10, cy + 17);
+        const markSuffix = water.marks.length ? ` · 📌 已记录 ${water.marks.length}/8` : "";
+        ctx.fillText(
+          `📈 实时温度—时间曲线（0℃ 熔点 / 100℃ 沸点）${markSuffix}`,
+          cx + 14,
+          cy + (curveFocus > 0.5 ? 24 : 18)
+        );
 
-        const gx = cx + 32;
-        const gy = cy + 26;
-        const gw = cw - 44;
-        const gh = ch - 38;
+        const gx = cx + (curveFocus > 0.5 ? 44 : 32);
+        const gy = cy + (curveFocus > 0.5 ? 38 : 26);
+        const gw = cw - (curveFocus > 0.5 ? 60 : 44);
+        const gh = ch - (curveFocus > 0.5 ? 56 : 38);
 
         const mapY = (temp) => gy + gh * (1 - (Math.max(-20, Math.min(120, temp)) + 20) / 140);
 
-        // Reference dashed lines at 100°C and 0°C
+        // Reference dashed lines (extra grid ticks when expanded into Curve main view)
         ctx.setLineDash([3, 3]);
         ctx.lineWidth = 1;
-        for (const [val, col] of [[100, "rgba(251, 146, 60, 0.65)"], [0, "rgba(125, 211, 252, 0.65)"]]) {
+        const refLines =
+          curveFocus > 0.45
+            ? [
+                [100, "rgba(251, 146, 60, 0.72)"],
+                [50, "rgba(148, 163, 184, 0.25)"],
+                [0, "rgba(125, 211, 252, 0.72)"],
+                [-20, "rgba(148, 163, 184, 0.22)"],
+              ]
+            : [
+                [100, "rgba(251, 146, 60, 0.65)"],
+                [0, "rgba(125, 211, 252, 0.65)"],
+              ];
+        for (const [val, col] of refLines) {
           const yy = mapY(val);
           ctx.strokeStyle = col;
           ctx.beginPath();
@@ -2744,17 +3270,21 @@
           ctx.lineTo(gx + gw, yy);
           ctx.stroke();
           ctx.fillStyle = col;
-          ctx.font = "600 9.5px sans-serif";
+          ctx.font = curveFocus > 0.5 ? "600 10.5px sans-serif" : "600 9.5px sans-serif";
           ctx.textAlign = "right";
-          ctx.fillText(`${val}℃`, gx - 4, yy + 3);
+          ctx.fillText(`${val}℃`, gx - 5, yy + 3);
         }
         ctx.setLineDash([]);
 
         // Plot live temperature curve
         const hist = water.history;
         if (hist.length > 1) {
-          ctx.strokeStyle = water.temp >= 98 ? "#fb923c" : water.temp <= 0 ? "#7dd3fc" : "#38bdf8";
-          ctx.lineWidth = 2.2;
+          const lineColor = water.temp >= 98 ? "#fb923c" : water.temp <= 0 ? "#7dd3fc" : "#38bdf8";
+          const fillTop =
+            lineColor === "#fb923c" ? "rgba(251, 146, 60, 0.24)" : lineColor === "#7dd3fc" ? "rgba(125, 211, 252, 0.24)" : "rgba(56, 189, 248, 0.24)";
+
+          // 曲线下方渐变面积
+          ctx.save();
           ctx.beginPath();
           hist.forEach((val, i) => {
             const px = gx + (i / (hist.length - 1)) * gw;
@@ -2762,14 +3292,86 @@
             if (i === 0) ctx.moveTo(px, py);
             else ctx.lineTo(px, py);
           });
+          ctx.lineTo(gx + gw, gy + gh);
+          ctx.lineTo(gx, gy + gh);
+          ctx.closePath();
+          const ag = ctx.createLinearGradient(0, gy, 0, gy + gh);
+          ag.addColorStop(0, fillTop);
+          ag.addColorStop(1, "rgba(2, 6, 23, 0)");
+          ctx.fillStyle = ag;
+          ctx.fill();
+          ctx.restore();
+
+          // 发光曲线：先画一层加宽的半透明描边，再画主线（不用 shadowBlur）
+          ctx.save();
+          ctx.lineJoin = "round";
+          ctx.beginPath();
+          hist.forEach((val, i) => {
+            const px = gx + (i / (hist.length - 1)) * gw;
+            const py = mapY(val);
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          });
+          ctx.strokeStyle = lineColor === "#fb923c" ? "rgba(251, 146, 60, 0.22)" : lineColor === "#7dd3fc" ? "rgba(125, 211, 252, 0.22)" : "rgba(56, 189, 248, 0.22)";
+          ctx.lineWidth = 7;
           ctx.stroke();
+          ctx.strokeStyle = lineColor;
+          ctx.lineWidth = curveFocus > 0.5 ? 2.6 : 2.2;
+          ctx.stroke();
+          ctx.restore();
+
+          // v1.1: OK 捏合记录的红色实验点（随曲线窗口滚动）
+          for (const mk of water.marks) {
+            const age = water.sampleCounter - mk.sampleIdx;
+            const idx = hist.length - 1 - age;
+            if (idx < 0 || idx >= hist.length) continue;
+            const mx = gx + (idx / (hist.length - 1)) * gw;
+            const my = mapY(mk.temp);
+
+            ctx.fillStyle = "rgba(248, 113, 113, 0.25)";
+            ctx.beginPath();
+            ctx.arc(mx, my, curveFocus > 0.45 ? 9 : 6.5, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.strokeStyle = "#f87171";
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.arc(mx, my, curveFocus > 0.45 ? 6.5 : 5, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.fillStyle = "#ef4444";
+            ctx.beginPath();
+            ctx.arc(mx, my, 3.2, 0, Math.PI * 2);
+            ctx.fill();
+
+            if (curveFocus > 0.35) {
+              const labelY = my > gy + 26 ? my - 17 : my + 17;
+              hudPill(ctx, `#${mk.seq} ${Math.round(mk.temp)}℃ ${mk.phaseShort}`, mx, labelY, {
+                font: "700 10.5px sans-serif",
+                color: "#fecaca",
+                bg: "rgba(38, 10, 14, 0.9)",
+                border: "rgba(248, 113, 113, 0.65)",
+                height: 20,
+                padX: 7,
+              });
+            }
+          }
 
           // Live dot at tip
           const lastY = mapY(hist[hist.length - 1]);
+          ctx.fillStyle = lineColor === "#fb923c" ? "rgba(251, 146, 60, 0.25)" : lineColor === "#7dd3fc" ? "rgba(125, 211, 252, 0.25)" : "rgba(56, 189, 248, 0.25)";
+          ctx.beginPath();
+          ctx.arc(gx + gw, lastY, 8, 0, Math.PI * 2);
+          ctx.fill();
           ctx.fillStyle = "#f8fafc";
           ctx.beginPath();
-          ctx.arc(gx + gw, lastY, 3.2, 0, Math.PI * 2);
+          ctx.arc(gx + gw, lastY, 3.4, 0, Math.PI * 2);
           ctx.fill();
+          ctx.strokeStyle = lineColor;
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.arc(gx + gw, lastY, 6.6, 0, Math.PI * 2);
+          ctx.stroke();
         }
         ctx.restore();
       }
@@ -2793,6 +3395,11 @@
             getEarthSeasonInfo(solar.angles[3]).name.includes("夏至"),
         },
         {
+          scene: "solar",
+          text: "用「OK 捏合」在地球公转轨道上标记至少 1 枚金色节气观察点旗标！",
+          check: () => state.activeScene === "solar" && solar.marks.length >= 1,
+        },
+        {
           scene: "water",
           text: "切换到「水的三态」，用「向上划」隔空加热至【100℃ 沸腾】观察气泡变大与冷玻璃片液化！",
           check: () => state.activeScene === "water" && water.temp >= 98,
@@ -2801,6 +3408,11 @@
           scene: "water",
           text: "用「向下划」降温至【0℃ 以下结冰】，再「双手拉开」放大观察六边形中空冰晶！",
           check: () => state.activeScene === "water" && water.temp <= -2 && water.targetZoom >= 1.6,
+        },
+        {
+          scene: "water",
+          text: "用「OK 捏合」在温度—时间曲线上记录至少 1 个实验数据点！",
+          check: () => state.activeScene === "water" && water.marks.length >= 1,
         },
       ];
       let challengeIdx = 0;
@@ -2937,17 +3549,25 @@
           });
         } else {
           WATER_PRESETS.forEach((wp) => {
-            const isNear = Math.abs(water.targetTemp - wp.temp) <= 8;
+            const isNear = Math.abs(water.targetTemp - wp.temp) <= 4;
             const btn = document.createElement("button");
             btn.className = "preset-btn" + (isNear ? " active" : "");
             btn.textContent = wp.name;
             btn.onclick = () => {
               const dir = wp.temp >= water.targetTemp ? 1 : -1;
-              water.lastDirection = dir;
-              water.targetTemp = wp.temp;
-              if (dir > 0) { water.heatFlash = 1.0; SoundFX.playHeat(); }
-              else { water.coolFlash = 1.0; SoundFX.playCool(); }
+              stepWaterTemp(wp.temp, dir, "快捷预设");
+            };
+            presetStrip.appendChild(btn);
+          });
+          WATER_VIEWS.forEach((vw, idx) => {
+            const btn = document.createElement("button");
+            btn.className = "preset-btn" + (water.viewMode === idx ? " active" : "");
+            btn.textContent = vw.name;
+            btn.onclick = () => {
+              water.viewMode = idx;
+              SoundFX.playSwitch();
               syncUI();
+              showToast("切换视图", `当前视图：${vw.name}`);
             };
             presetStrip.appendChild(btn);
           });
@@ -2958,22 +3578,24 @@
         const items =
           state.activeScene === "solar"
             ? [
-                { action: "navigate", params: { dir: 1 }, icon: "👈👉", title: "左右划", hint: "切换 3D 行星" },
-                { action: "zoom", params: { delta: 1 }, icon: "🙌", title: "双手拉开/合拢", hint: "缩放行星特写" },
-                { action: "adjust", params: { delta: 1 }, icon: "👆👇", title: "上下划", hint: "调节公转流速" },
-                { action: "toggle_play", params: { state: "toggle" }, icon: "✊🖐", title: "握拳 / 张掌", hint: "暂停 / 继续" },
-                { action: "toggle_info", params: {}, icon: "✌️", title: "剪刀手", hint: "科学标注开关" },
-                { action: "confirm", params: {}, icon: "👌", title: "OK 捏合", hint: "切换水的三态" },
-                { action: "reset", params: {}, icon: "🔄", title: "双手握拳→张掌", hint: "全景复位" },
+                { action: "navigate", params: { dir: 1 }, icon: "👈👉", title: "左右划", hint: "切换 3D 行星 (←/→)" },
+                { action: "adjust", params: { delta: 1 }, icon: "👆👇", title: "上下划", hint: "流速 / 地球节气 (↑/↓)" },
+                { action: "zoom", params: { delta: 1 }, icon: "🙌", title: "双手拉开/合拢", hint: "缩放特写 (+/-)" },
+                { action: "fine_tune", params: { delta: 1 }, icon: "👉👈", title: "前推 / 后拉", hint: "环绕视角 ([/])" },
+                { action: "toggle_play", params: { state: "toggle" }, icon: "✊🖐", title: "握拳 / 张掌", hint: "暂停 / 继续 (Space)" },
+                { action: "toggle_info", params: {}, icon: "✌️", title: "剪刀手", hint: "科学标注开关 (I)" },
+                { action: "confirm", params: {}, icon: "👌", title: "OK 捏合", hint: "标记节气旗标 (Enter)" },
+                { action: "reset", params: {}, icon: "🔄", title: "双手握拳→张掌", hint: "全景复位 (R)" },
               ]
             : [
-                { action: "adjust", params: { delta: 1 }, icon: "👆👇", title: "向上/向下划", hint: "隔空升温 / 降温" },
-                { action: "zoom", params: { delta: 1 }, icon: "🙌", title: "双手拉开/合拢", hint: "放大微观水分子" },
-                { action: "navigate", params: { dir: 1 }, icon: "👈👉", title: "左右划", hint: "切换冰/水/汽" },
-                { action: "toggle_play", params: { state: "toggle" }, icon: "✊🖐", title: "握拳 / 张掌", hint: "定格 / 继续" },
-                { action: "toggle_info", params: {}, icon: "✌️", title: "剪刀手", hint: "科学原理卡片" },
-                { action: "confirm", params: {}, icon: "👌", title: "OK 捏合", hint: "切换 3D 太阳系" },
-                { action: "reset", params: {}, icon: "🔄", title: "双手握拳→张掌", hint: "复位 25℃ 常温" },
+                { action: "navigate", params: { dir: 1 }, icon: "👈👉", title: "左右划", hint: "宏观/微观/曲线 (←/→)" },
+                { action: "adjust", params: { delta: 1 }, icon: "👆👇", title: "向上/向下划", hint: "±5℃ 相变软停 (↑/↓)" },
+                { action: "zoom", params: { delta: 1 }, icon: "🙌", title: "双手拉开/合拢", hint: "缩放微观分子 (+/-)" },
+                { action: "fine_tune", params: { delta: 1 }, icon: "👉👈", title: "前推 / 后拉", hint: "时间流速 ([/])" },
+                { action: "toggle_play", params: { state: "toggle" }, icon: "✊🖐", title: "握拳 / 张掌", hint: "定格 / 继续 (Space)" },
+                { action: "toggle_info", params: {}, icon: "✌️", title: "剪刀手", hint: "科学原理卡片 (I)" },
+                { action: "confirm", params: {}, icon: "👌", title: "OK 捏合", hint: "曲线记录实验点 (Enter)" },
+                { action: "reset", params: {}, icon: "🔄", title: "双手握拳→张掌", hint: "复位默认状态 (R)" },
               ];
 
         gestureDock.innerHTML = "";
@@ -2992,15 +3614,34 @@
         }
       }
 
+      function syncHudText() {
+        if (state.activeScene === "solar") {
+          const p = PLANETS[solar.selectedIdx];
+          const seasonTag =
+            solar.selectedIdx === 3 ? ` · ${getEarthSeasonInfo(solar.angles[3]).name}` : "";
+          const markTag = solar.marks.length ? ` · 🚩${solar.marks.length}/6` : "";
+          hudMain.textContent = `${p.emoji} ${p.name}${seasonTag}`;
+          hudSub.textContent = `3D 缩放 ${solar.targetZoom.toFixed(1)}x · 流速 ${solar.speedScale.toFixed(1)}x${markTag} · ${
+            state.paused ? "已暂停" : "运行中"
+          }`;
+        } else if (state.activeScene === "water") {
+          const info = getWaterPhaseInfo(water.temp);
+          const viewLabel = WATER_VIEWS[water.viewMode].short;
+          const spd = WATER_SPEED_STEPS[water.speedIdx];
+          const markTag = water.marks.length ? ` · 📌${water.marks.length}/8` : "";
+          hudMain.textContent = `${info.title} (${Math.round(water.temp)}℃)`;
+          hudSub.textContent = `${viewLabel} · 流速 ${spd}x · 放大 ${water.targetZoom.toFixed(1)}x${markTag} · ${
+            state.paused ? "已定格" : "模拟中"
+          }`;
+        }
+      }
+
       function syncUI() {
         infoCard.classList.toggle("hidden", !state.showInfo);
+        syncHudText();
 
         if (state.activeScene === "solar") {
           const p = PLANETS[solar.selectedIdx];
-          hudMain.textContent = `${p.emoji} ${p.name}`;
-          hudSub.textContent = `3D 缩放 ${solar.targetZoom.toFixed(1)}x · 流速 ${solar.speedScale.toFixed(1)}x · ${
-            state.paused ? "已暂停" : "运行中"
-          }`;
           infoTag.textContent = p.tag;
           infoTitle.textContent = `${p.emoji} ${p.name}`;
           infoDesc.textContent = p.desc;
@@ -3008,10 +3649,8 @@
             .map(([k, v]) => `<div class="metric-box"><div class="metric-label">${k}</div><div class="metric-val">${v}</div></div>`)
             .join("");
           infoQuiz.innerHTML = `<strong>💡 课堂互动提示</strong>${p.quiz}`;
-        } else {
+        } else if (state.activeScene === "water") {
           const info = getWaterPhaseInfo(water.targetTemp);
-          hudMain.textContent = `${info.title} (${Math.round(water.targetTemp)}℃)`;
-          hudSub.textContent = `微观放大 ${water.targetZoom.toFixed(1)}x · ${state.paused ? "分子已定格" : "碰撞物理模拟中"}`;
           infoTag.textContent = info.tag;
           infoTitle.textContent = info.title;
           infoDesc.textContent = info.desc;
@@ -3134,12 +3773,16 @@
         }
       }
 
-      btnSwitchScene.onclick = () => cycleNextScene("切换案例");
+      btnSwitchScene.onclick = () => {
+        btnSwitchScene.blur();
+        cycleNextScene("切换案例");
+      };
 
       // Mouse wheel fallback for smooth zooming
       stageWrap.addEventListener(
         "wheel",
         (ev) => {
+          if (state.activeScene === "microscope") return;
           ev.preventDefault();
           const delta = ev.deltaY < 0 ? 1 : -1;
           ctrl.emitAction("zoom", { delta }, { source_gesture: "ui_button", source_gesture_zh: "滚轮缩放" });
@@ -3199,20 +3842,9 @@
           selectPlanet(solar.selectedIdx + dir);
           showToast(ev.source_gesture_zh, `聚焦观察：${PLANETS[solar.selectedIdx].name}`);
         } else {
-          let nearest = 0;
-          let minDiff = Infinity;
-          WATER_PRESETS.forEach((wp, i) => {
-            const d = Math.abs(water.targetTemp - wp.temp);
-            if (d < minDiff) { minDiff = d; nearest = i; }
-          });
-          const nextIdx = (nearest + dir + WATER_PRESETS.length) % WATER_PRESETS.length;
-          const nextTemp = WATER_PRESETS[nextIdx].temp;
-          water.lastDirection = nextTemp >= water.targetTemp ? 1 : -1;
-          water.targetTemp = nextTemp;
-          if (water.lastDirection > 0) water.heatFlash = 1.0;
-          else water.coolFlash = 1.0;
+          water.viewMode = (water.viewMode + dir + WATER_VIEWS.length) % WATER_VIEWS.length;
           syncUI();
-          showToast(ev.source_gesture_zh, `切换实验状态：${WATER_PRESETS[nextIdx].name}`);
+          showToast(ev.source_gesture_zh, `切换观察视图：${WATER_VIEWS[water.viewMode].name}`);
         }
       });
 
@@ -3224,20 +3856,20 @@
         }
         pulseDockAction("adjust");
         if (state.activeScene === "solar") {
-          solar.speedScale = Math.max(0.2, Math.min(4.0, +(solar.speedScale + delta * 0.4).toFixed(1)));
-          SoundFX.playZoom(delta);
-          syncUI();
-          showToast(ev.source_gesture_zh, `公转时间流速：${solar.speedScale.toFixed(1)}x`);
+          if (solar.selectedIdx === 3) {
+            solar.angles[3] += delta * (Math.PI / 12);
+            SoundFX.playSwitch();
+            const season = getEarthSeasonInfo(solar.angles[3]);
+            syncUI();
+            showToast(ev.source_gesture_zh, `🌍 地球公转 ${delta > 0 ? "+15°" : "-15°"} · ${season.name}`);
+          } else {
+            solar.speedScale = Math.max(0.2, Math.min(4.0, +(solar.speedScale + delta * 0.4).toFixed(1)));
+            SoundFX.playZoom(delta);
+            syncUI();
+            showToast(ev.source_gesture_zh, `公转时间流速：${solar.speedScale.toFixed(1)}x`);
+          }
         } else {
-          water.lastDirection = delta;
-          water.targetTemp = Math.max(-20, Math.min(120, water.targetTemp + delta * 15));
-          if (delta > 0) { water.heatFlash = 1.0; SoundFX.playHeat(); }
-          else { water.coolFlash = 1.0; SoundFX.playCool(); }
-          syncUI();
-          showToast(
-            ev.source_gesture_zh,
-            `${delta > 0 ? "🔥 隔空加热" : "❄️ 隔空制冷"} → ${Math.round(water.targetTemp)}℃`
-          );
+          stepWaterTemp(water.targetTemp + delta * 5, delta, ev.source_gesture_zh);
         }
       });
 
@@ -3261,6 +3893,27 @@
             ev.source_gesture_zh,
             delta > 0 ? `🔍 放大微观水分子 (${water.targetZoom.toFixed(1)}x)` : `🔭 返回宏观烧杯 (${water.targetZoom.toFixed(1)}x)`
           );
+        }
+      });
+
+      ctrl.on("fine_tune", (ev) => {
+        const delta = ev.delta >= 0 ? 1 : -1;
+        if (state.activeScene === "microscope") {
+          postToMicroscope({ type: "gestureAction", action: "fine_tune", params: { delta }, meta: { source_gesture: ev.source_gesture, source_gesture_zh: ev.source_gesture_zh } });
+          return;
+        }
+        pulseDockAction("fine_tune");
+        if (state.activeScene === "solar") {
+          solar.targetCamYaw += delta * 0.31;
+          SoundFX.playZoom(delta);
+          syncUI();
+          showToast(ev.source_gesture_zh, `🧭 环绕观察视角 ${delta > 0 ? "+18°" : "-18°"}`);
+        } else {
+          const nextIdx = Math.max(0, Math.min(WATER_SPEED_STEPS.length - 1, water.speedIdx + delta));
+          water.speedIdx = nextIdx;
+          SoundFX.playZoom(delta);
+          syncUI();
+          showToast(ev.source_gesture_zh, `⏱️ 模拟时间流速：${WATER_SPEED_STEPS[water.speedIdx]}x`);
         }
       });
 
@@ -3291,8 +3944,51 @@
       });
 
       ctrl.on("confirm", (ev) => {
+        if (state.activeScene === "microscope") {
+          postToMicroscope({ type: "gestureAction", action: "confirm", params: {}, meta: { source_gesture: ev.source_gesture, source_gesture_zh: ev.source_gesture_zh } });
+          return;
+        }
         pulseDockAction("confirm");
-        cycleNextScene(ev.source_gesture_zh);
+        SoundFX.playSuccess();
+        if (state.activeScene === "solar") {
+          const season = getEarthSeasonInfo(solar.angles[3]);
+          solar.markSeq += 1;
+          solar.marks.push({
+            seq: solar.markSeq,
+            angle: solar.angles[3],
+            shortName: season.name.split(" · ")[0],
+          });
+          if (solar.marks.length > 6) solar.marks.shift();
+          syncUI();
+          showToast(
+            ev.source_gesture_zh,
+            `🚩 已在地球轨道标记 #${solar.markSeq}：${season.name}（${solar.marks.length}/6）`
+          );
+        } else {
+          const info = getWaterPhaseInfo(water.temp);
+          const phaseShort =
+            info.phase === "solid"
+              ? "固态"
+              : info.phase === "melting"
+              ? "固液共存"
+              : info.phase === "liquid"
+              ? "液态"
+              : "气态";
+          water.markSeq += 1;
+          water.marks.push({
+            seq: water.markSeq,
+            temp: water.temp,
+            phaseShort,
+            sampleIdx: water.sampleCounter,
+          });
+          if (water.marks.length > 8) water.marks.shift();
+          water.viewMode = 2; // 自动平滑切至曲线视图展示刚记录的点
+          syncUI();
+          showToast(
+            ev.source_gesture_zh,
+            `📌 曲线已记录 #${water.markSeq}：${Math.round(water.temp)}℃（${phaseShort}）`
+          );
+        }
       });
 
       ctrl.on("reset", (ev) => {
@@ -3309,10 +4005,18 @@
           solar.speedScale = 1.0;
           solar.targetCamYaw = 0.18;
           solar.targetCamPitch = 0.56;
+          solar.marks = [];
+          solar.markSeq = 0;
         } else {
           water.targetTemp = 25;
           water.targetZoom = 1.0;
           water.lastDirection = 0;
+          water.viewMode = 0;
+          water.speedIdx = 1;
+          water.softStopHit = null;
+          water.softStopFlash = 0;
+          water.marks = [];
+          water.markSeq = 0;
         }
         syncUI();
         showToast(ev.source_gesture_zh, "🔄 已一键复位实验状态");
@@ -3327,6 +4031,7 @@
       ctrl.connect();
 
       let lastFrame = performance.now();
+      let hudRefreshTimer = 0;
       function loop(now) {
         const dt = Math.min(0.05, (now - lastFrame) / 1000);
         lastFrame = now;
@@ -3338,6 +4043,11 @@
           } else {
             updateWater(dt);
             drawWater(dt);
+          }
+          hudRefreshTimer += dt;
+          if (hudRefreshTimer >= 0.25) {
+            hudRefreshTimer = 0;
+            syncHudText();
           }
           checkChallengeProgress();
         }

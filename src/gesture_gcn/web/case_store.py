@@ -19,7 +19,7 @@ BUILTIN_CASES: list[dict[str, Any]] = [
         "subject": "地球与宇宙科学",
         "engine": "threejs",
         "author": "官方标杆案例",
-        "version": "2.0.0",
+        "version": "2.1.0",
         "summary": "离线 Three.js 真 3D 太阳系与八大行星、小行星带、23.5° 地轴倾角、操场立竿见影与实时月相联动。",
         "tags": ["太阳系", "四季", "昼夜交替", "月相", "3D"],
         "url": "/science?scene=solar",
@@ -29,11 +29,12 @@ BUILTIN_CASES: list[dict[str, Any]] = [
         "warnings": [],
         "gestures": {
             "navigate": "左右划切换 3D 行星",
-            "adjust": "上下划调节公转流速",
+            "adjust": "上下划调节公转流速（聚焦地球时 ±15° 精调节气）",
             "zoom": "双手拉开/合拢缩放特写",
+            "fine_tune": "前推/后拉环绕观察视角（±18°）",
             "toggle_play": "握拳/张掌定格与继续",
             "toggle_info": "剪刀手开关科学标注",
-            "confirm": "OK 捏合切换至水的三态",
+            "confirm": "OK 捏合在地球轨道标记节气观察点",
             "reset": "双手握拳→张掌全景复位",
         },
         "created_at": 0,
@@ -46,7 +47,7 @@ BUILTIN_CASES: list[dict[str, Any]] = [
         "subject": "物质科学 · 物态变化",
         "engine": "canvas2d",
         "author": "官方标杆案例",
-        "version": "2.0.0",
+        "version": "2.1.0",
         "summary": "宏观烧杯结冰膨胀与沸腾气泡变化 + 36 个微观 H₂O 分子六角晶格、弹性碰撞物理模拟及实时温度—时间曲线。",
         "tags": ["三态变化", "水分子", "沸腾", "结冰膨胀", "物态"],
         "url": "/science?scene=water",
@@ -55,13 +56,14 @@ BUILTIN_CASES: list[dict[str, Any]] = [
         "gesture_ready": True,
         "warnings": [],
         "gestures": {
-            "navigate": "左右划切换冰/水/汽预设",
-            "adjust": "上下划隔空升温 / 降温",
-            "zoom": "双手拉开放大微观水分子",
+            "navigate": "左右划切换宏观 / 微观 / 温度曲线三视图",
+            "adjust": "上下划 ±5℃ 升温/降温（0℃/100℃ 相变软停）",
+            "zoom": "双手拉开/合拢缩放微观水分子",
+            "fine_tune": "前推/后拉切换时间流速（0.25x / 1x / 4x）",
             "toggle_play": "握拳/张掌定格分子运动",
             "toggle_info": "剪刀手开关原理卡片",
-            "confirm": "OK 捏合切换至太阳系",
-            "reset": "双手握拳→张掌复位 25℃",
+            "confirm": "OK 捏合在温度曲线记录实验点",
+            "reset": "双手握拳→张掌复位默认状态",
         },
         "created_at": 0,
     },
@@ -73,8 +75,11 @@ BUILTIN_CASES: list[dict[str, Any]] = [
         "subject": "生命科学 · 微小世界",
         "engine": "threejs",
         "author": "官方标杆案例",
-        "version": "1.0.0",
-        "summary": "3D 精密光学显微镜实验台：洋葱表皮细胞、叶片气孔、池塘草履虫与人体血细胞，支持 7 类语义手势与离线 MediaPipe 单手转手调焦/张合变倍及明场/荧光成像切换。",
+        "version": "2.0.0",
+        "summary": (
+            "全 3D 机械联动光学显微镜实体模型 + 实时目镜活体成像：旋转粗/细准焦螺旋驱动载物台升降、"
+            "转动转换器切换 4×/10×/40×/100× DIN 色环物镜，观察洋葱表皮细胞、叶片气孔、池塘草履虫与人体血细胞。"
+        ),
         "tags": ["显微镜", "洋葱细胞", "气孔", "草履虫", "血细胞", "光学调焦", "3D"],
         "url": "/science?scene=microscope",
         "builtin": True,
@@ -83,12 +88,106 @@ BUILTIN_CASES: list[dict[str, Any]] = [
         "warnings": [],
         "gestures": {
             "navigate": "左右划切换 4 种生物玻片",
-            "adjust": "上下划旋转准焦螺旋调焦",
-            "zoom": "双手拉开/合拢切换 40×~1000×",
+            "adjust": "上下划旋转粗准焦螺旋升降载物台",
+            "zoom": "双手拉开/合拢转动转换器换物镜",
+            "fine_tune": "前推/后拉微调细准焦螺旋，精确对焦",
             "toggle_play": "握拳/张掌定格活体微观运动",
-            "toggle_info": "剪刀手开关细胞标注与原理卡",
-            "confirm": "OK 捏合切换明场/荧光显微",
-            "reset": "双手握拳→张掌复位默认玻片",
+            "toggle_info": "剪刀手开关构造标注与原理卡",
+            "confirm": "OK 捏合切换明场/荧光照明",
+            "reset": "双手握拳→张掌复位默认状态",
+        },
+        "created_at": 0,
+    },
+    {
+        "id": "builtin-light-optics",
+        "title": "光的反射与折射光学实验室",
+        "emoji": "🔭",
+        "grade": "小学六年级 / 初中物理",
+        "subject": "物质科学 · 光现象",
+        "engine": "canvas2d",
+        "author": "官方标杆案例",
+        "version": "1.0.0",
+        "summary": (
+            "两种透明介质的水平分界面 + 实时入射/反射/折射三条光线：左右划调入射角、上下划切换水/玻璃/钻石、"
+            "前推后拉反转光路验证可逆性、临界角自动软停、越过临界角自然发生全反射。"
+        ),
+        "tags": ["反射", "折射", "斯涅耳定律", "临界角", "全反射", "光路可逆"],
+        "url": "/optics",
+        "builtin": True,
+        "offline_ready": True,
+        "gesture_ready": True,
+        "warnings": [],
+        "gestures": {
+            "navigate": "左右划调整入射角（每次 5°，0°～89°）",
+            "adjust": "上下划切换下方介质（水 / 玻璃 / 钻石）",
+            "fine_tune": "前推/后拉反转光路方向（空气→介质 / 介质→空气）",
+            "zoom": "双手拉开/合拢缩放分界面观察视野",
+            "toggle_play": "握拳/张掌定格与继续光线传播",
+            "toggle_info": "剪刀手显示/隐藏科学标注",
+            "confirm": "OK 捏合记录当前实验结果",
+            "reset": "双手握拳→张掌恢复默认状态（记录保留）",
+        },
+        "created_at": 0,
+    },
+    {
+        "id": "builtin-pendulum",
+        "title": "单摆的秘密",
+        "emoji": "🕰️",
+        "grade": "小学五年级",
+        "subject": "物质科学 · 运动与力",
+        "engine": "canvas2d",
+        "author": "官方标杆案例",
+        "version": "1.0.0",
+        "summary": (
+            "侧视实验台 + 真实单摆数值积分：左右划调摆长、上下划换摆球质量、前推后拉调释放摆幅，"
+            "自动测量 10 次全振动求平均周期，用控制变量法验证“周期只跟摆长有关、与质量无关”。"
+        ),
+        "tags": ["单摆", "周期", "摆长", "控制变量", "运动与力"],
+        "url": "/pendulum",
+        "builtin": True,
+        "offline_ready": True,
+        "gesture_ready": True,
+        "warnings": [],
+        "gestures": {
+            "navigate": "左右划缩短 / 增大摆长（每次 10 cm，20～100 cm）",
+            "adjust": "上下划增大 / 减小摆球质量（50 / 100 / 200 g）",
+            "fine_tune": "前推 / 后拉增大 / 减小释放摆幅（每次 5°，5°～30°）",
+            "zoom": "双手拉开 / 合拢缩放实验台观察视野",
+            "toggle_play": "握拳 / 张掌定格与继续摆动",
+            "toggle_info": "剪刀手显示 / 隐藏角度盘、周期公式与标注",
+            "confirm": "OK 捏合记录当前实验数据",
+            "reset": "双手握拳→张掌恢复默认状态（记录保留）",
+        },
+        "created_at": 0,
+    },
+    {
+        "id": "builtin-convex-lens",
+        "title": "凸透镜成像",
+        "emoji": "🔍",
+        "grade": "小学六年级 / 初中物理",
+        "subject": "物质科学 · 光现象",
+        "engine": "canvas2d",
+        "author": "官方标杆案例",
+        "version": "1.0.0",
+        "summary": (
+            "水平光具座 + 薄透镜成像：左右划移动蜡烛调物距、上下划切换焦距、前推后拉移动光屏对焦，"
+            "三条典型光线严格交于公式像点，F/2F 与清晰像距自动软停，观察实像、虚像与五种成像区间。"
+        ),
+        "tags": ["凸透镜", "焦距", "物距", "像距", "放大率", "实像", "虚像"],
+        "url": "/lens",
+        "builtin": True,
+        "offline_ready": True,
+        "gesture_ready": True,
+        "warnings": [],
+        "gestures": {
+            "navigate": "左右划移动蜡烛（物距 ∓5 cm，5～60 cm，F/2F 自动软停）",
+            "adjust": "上下划切换焦距（5 / 10 / 15 cm）",
+            "fine_tune": "前推 / 后拉移动光屏（跨过清晰像距时自动软停）",
+            "zoom": "双手拉开 / 合拢缩放光具座观察视野",
+            "toggle_play": "握拳 / 张掌定格与继续烛光与光路动画",
+            "toggle_info": "剪刀手显示 / 隐藏主光轴刻度、F/2F 与光线名称",
+            "confirm": "OK 捏合记录当前成像结果",
+            "reset": "双手握拳→张掌恢复默认状态（记录保留）",
         },
         "created_at": 0,
     },
@@ -202,22 +301,23 @@ def build_ai_prompt_template(topic: str, grade: str = "小学科学") -> str:
 - 课程主题：{clean_topic}
 - 适用年级：{clean_grade}
 
-请严格遵守以下规范（ScienceCase v1.0）：
+请严格遵守以下规范（ScienceCase v1.1）：
 1. **100% 离线单文件 HTML**：禁止引入任何外部 CDN、网络图片或外部音频文件。
    - 若为 2D 物理/实验模型，直接使用高分屏 HTML5 Canvas 2D；
    - 若为 3D 空间模型，引入本地 `/static/vendor/three.min.js` 并用 Canvas 程序化生成材质。
-2. **接入统一手势交互 SDK**：引入 `<script src="/static/gesture-sdk.js"></script>`，实例化 `new GestureControlClient({{ enableKeyboardFallback: true }})`，完整映射 7 类语义动作：
-   - `navigate`（左右划）：切换 3~4 个核心教学预设状态
-   - `adjust`（上下划）：连续调节最核心的物理参数
-   - `zoom`（双手拉开/合拢）：放大观察局部细节或微观原理
+2. **接入统一手势交互 SDK**：引入 `<script src="/static/gesture-sdk.js"></script>`，实例化 `new GestureControlClient({{ enableKeyboardFallback: true }})`，完整映射 8 类语义动作：
+   - `navigate`（左右划）：切换 3~4 个核心教学预设状态或观察视图
+   - `adjust`（上下划）：调节最核心的物理参数（推荐离散步进 + 关键点软停）
+   - `zoom`（双手拉开/合拢）：放大观察局部细节或缩小回到全局视图
+   - `fine_tune`（前推/后拉）：独立精细调节（观察视角、时间流速或微调焦距，与缩放解绑）
    - `toggle_play`（握拳/张掌）：定格或继续动态模拟
    - `toggle_info`（剪刀手）：开关科学标注与右侧知识卡片
-   - `confirm`（OK 捏合）：切换实验模式或触发关键开关
+   - `confirm`（OK 捏合）：案例内确认/记录实验观察点（不跳转其他实验）
    - `reset`（双手握拳→张掌）：一键复位初始状态
 3. **教学精致度要求**：
    - 深空玻璃拟态 UI（支持 `F` 键投影纯净模式），提供至少 1 个实时科学数据联动小窗（如曲线图、仪表盘或对比示意图）。
-   - 提供 2 个「🎯 课堂互动闯关」手势任务（横幅堆叠在左上角预设栏下方，不遮挡画布），并内建 Web Audio API 轻量拟真音效（可静音）。
-4. **必须声明平台清单元数据** `window.SCIENCE_CASE_MANIFEST = {{ schemaVersion: "1.0", id: "...", title: "...", emoji: "...", grade: "{clean_grade}", subject: "...", engine: "canvas2d", author: "AI + 教师", version: "1.0.0", offlineReady: true, tags: [...], summary: "...", gestures: {{ navigate: "...", adjust: "...", zoom: "...", toggle_play: "...", toggle_info: "...", confirm: "...", reset: "..." }} }};`
+   - 提供 2 个以上「🎯 课堂互动闯关」手势任务（横幅堆叠在左上角预设栏下方，不遮挡画布），并内建 Web Audio API 轻量拟真音效（可静音）。
+4. **必须声明平台清单元数据** `window.SCIENCE_CASE_MANIFEST = {{ schemaVersion: "1.1", id: "...", title: "...", emoji: "...", grade: "{clean_grade}", subject: "...", engine: "canvas2d", author: "AI + 教师", version: "1.0.0", offlineReady: true, tags: [...], summary: "...", gestures: {{ navigate: "...", adjust: "...", zoom: "...", fine_tune: "...", toggle_play: "...", toggle_info: "...", confirm: "...", reset: "..." }} }};`
 
 请直接输出完整的单文件 HTML 代码，我保存为 `.html` 后将直接上传到平台运行。"""
 

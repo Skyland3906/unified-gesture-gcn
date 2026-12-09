@@ -1,0 +1,1986 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>光的反射与折射 · 小学科学手势互动实验室</title>
+  <style>
+    :root {
+      --bg: #050912;
+      --bg-panel: rgba(12, 21, 40, 0.84);
+      --border: rgba(148, 163, 184, 0.16);
+      --border-strong: rgba(148, 163, 184, 0.30);
+      --text: #eef2f8;
+      --muted: #94a3b8;
+      --faint: #64748b;
+      --accent: #38bdf8;
+      --ok: #34d399;
+      --warm: #fbbf24;
+      --danger: #f87171;
+      --violet: #a78bfa;
+      --radius-lg: 16px;
+      --shadow-card: 0 22px 46px -24px rgba(2, 6, 23, 0.95), 0 2px 10px rgba(2, 6, 23, 0.35);
+      --font: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: var(--bg); color: var(--text);
+      font-family: var(--font);
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+
+    .app {
+      display: grid; grid-template-rows: 60px 1fr 88px;
+      width: 100vw; height: 100vh; transition: grid-template-rows 0.25s ease;
+    }
+    body.projection-mode .app { grid-template-rows: 0px 1fr 0px; }
+    body.projection-mode .topbar, body.projection-mode .dock {
+      opacity: 0; pointer-events: none; overflow: hidden; border: none; padding: 0;
+    }
+
+    /* ---------- topbar ---------- */
+    .topbar {
+      position: relative; display: flex; align-items: center; justify-content: space-between;
+      padding: 0 18px; gap: 12px; z-index: 25;
+      background: linear-gradient(180deg, rgba(17, 29, 54, 0.94), rgba(8, 14, 28, 0.95));
+      border-bottom: 1px solid var(--border);
+    }
+    .topbar::after {
+      content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; pointer-events: none;
+      background: linear-gradient(90deg, transparent 0%, rgba(56, 189, 248, 0.55) 24%, rgba(251, 191, 36, 0.42) 58%, transparent 100%);
+      opacity: 0.8;
+    }
+    .brand { display: flex; align-items: center; gap: 11px; font-weight: 700; font-size: 15.5px; letter-spacing: 0.02em; white-space: nowrap; }
+    .brand-logo {
+      width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; flex: none;
+      background: linear-gradient(135deg, rgba(251, 191, 36, 0.22), rgba(56, 189, 248, 0.22));
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 8px 18px -10px rgba(56, 189, 248, 0.75);
+    }
+    .brand-logo svg { width: 18px; height: 18px; display: block; }
+    .brand-badge {
+      font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 999px; letter-spacing: 0.04em;
+      background: linear-gradient(180deg, rgba(251, 191, 36, 0.24), rgba(251, 191, 36, 0.10));
+      color: #fcd34d; border: 1px solid rgba(251, 191, 36, 0.38);
+    }
+    .status-group { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
+    .tool-btn {
+      display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px;
+      border: 1px solid var(--border); border-radius: 10px; cursor: pointer; white-space: nowrap;
+      background: linear-gradient(180deg, rgba(30, 41, 59, 0.78), rgba(15, 23, 42, 0.78));
+      color: #dbe4f0; font-family: inherit; font-size: 12.5px; font-weight: 600;
+      transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease, color 0.16s ease;
+    }
+    .tool-btn:hover {
+      border-color: rgba(56, 189, 248, 0.45); color: #ffffff; transform: translateY(-1px);
+      box-shadow: 0 10px 20px -14px rgba(56, 189, 248, 0.85);
+    }
+    .tool-btn:active { transform: scale(0.98); }
+    .tool-btn.active {
+      color: #6ee7b7; border-color: rgba(52, 211, 153, 0.5);
+      background: linear-gradient(180deg, rgba(16, 185, 129, 0.26), rgba(16, 185, 129, 0.10));
+      box-shadow: 0 0 0 1px rgba(52, 211, 153, 0.10), 0 12px 24px -16px rgba(52, 211, 153, 0.95);
+    }
+    .conn-pill {
+      display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 13px; border-radius: 999px;
+      font-size: 11.5px; color: var(--muted); white-space: nowrap;
+      border: 1px solid var(--border); background: rgba(15, 23, 42, 0.72);
+      transition: border-color 0.25s ease, color 0.25s ease;
+    }
+    .conn-dot {
+      width: 7px; height: 7px; border-radius: 50%; background: #64748b; flex: none;
+      transition: background 0.25s ease, box-shadow 0.25s ease;
+    }
+    .conn-pill.connected { border-color: rgba(52, 211, 153, 0.4); color: #a7f3d0; }
+    .conn-pill.connected .conn-dot { background: var(--ok); box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.16), 0 0 10px rgba(52, 211, 153, 0.9); }
+    .conn-pill.paused { border-color: rgba(251, 191, 36, 0.4); color: #fde68a; }
+    .conn-pill.paused .conn-dot { background: var(--warm); box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.16), 0 0 10px rgba(251, 191, 36, 0.8); }
+    .studio-link {
+      font-size: 12px; color: var(--muted); text-decoration: none; padding: 6px 10px;
+      border-radius: 9px; border: 1px solid transparent; white-space: nowrap; transition: all 0.18s ease;
+    }
+    .studio-link:hover { color: var(--accent); border-color: rgba(56, 189, 248, 0.35); background: rgba(56, 189, 248, 0.08); }
+
+    /* ---------- stage ---------- */
+    .stage { position: relative; overflow: hidden; background: var(--bg); }
+    #opticsCanvas { position: absolute; inset: 0; display: block; }
+
+    .hud-top {
+      position: absolute; top: 14px; left: 18px; display: flex; gap: 9px;
+      flex-wrap: wrap; z-index: 6; max-width: calc(100% - 340px);
+    }
+    .hud-chip {
+      --dot: var(--accent);
+      display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 14px 0 12px;
+      border-radius: 11px; background: rgba(9, 16, 31, 0.74); border: 1px solid var(--border);
+      font-size: 11.5px; color: var(--muted); white-space: nowrap; letter-spacing: 0.03em;
+      backdrop-filter: blur(10px) saturate(140%);
+      box-shadow: 0 12px 26px -18px rgba(2, 6, 23, 0.95);
+      transition: border-color 0.2s ease, background 0.2s ease;
+    }
+    .hud-chip::before {
+      content: ""; width: 6px; height: 6px; border-radius: 50%; flex: none;
+      background: var(--dot); box-shadow: 0 0 8px var(--dot);
+    }
+    .hud-chip strong { font-size: 14.5px; color: var(--text); font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: 0; }
+    .hud-chip.warm { --dot: var(--warm); }
+    .hud-chip.warm strong { color: var(--warm); }
+    .hud-chip.ok { --dot: var(--ok); }
+    .hud-chip.ok strong { color: var(--ok); }
+    .hud-chip.danger { --dot: var(--danger); border-color: rgba(248, 113, 113, 0.5); background: rgba(58, 12, 16, 0.74); }
+    .hud-chip.danger strong { color: var(--danger); }
+
+    /* ---------- side panel ---------- */
+    .side-panel {
+      position: absolute; top: 14px; right: 16px; bottom: 14px; width: 300px;
+      display: flex; flex-direction: column; gap: 12px; z-index: 7;
+    }
+    .param-card, .record-card {
+      position: relative; overflow: hidden;
+      background: linear-gradient(180deg, rgba(19, 32, 58, 0.88), rgba(10, 18, 34, 0.88));
+      border: 1px solid var(--border); border-radius: var(--radius-lg);
+      padding: 14px 14px 13px; backdrop-filter: blur(14px) saturate(140%);
+      box-shadow: var(--shadow-card);
+    }
+    .param-card::before, .record-card::before {
+      content: ""; position: absolute; top: 0; left: 16px; right: 16px; height: 1px; pointer-events: none;
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.24), transparent);
+    }
+    .param-card { flex: none; }
+    .record-card { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 90px; }
+    .card-title {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      font-size: 12.5px; font-weight: 700; color: #dbe4f0; letter-spacing: 0.05em; margin-bottom: 11px;
+    }
+    #zoomLabel {
+      font-size: 11.5px; font-weight: 700; letter-spacing: 0; color: #7dd3fc; font-variant-numeric: tabular-nums;
+      padding: 2px 9px; border-radius: 999px; background: rgba(56, 189, 248, 0.12); border: 1px solid rgba(56, 189, 248, 0.26);
+    }
+    .count-pill {
+      display: inline-block; min-width: 20px; text-align: center; letter-spacing: 0;
+      font-size: 11px; font-weight: 700; color: #7dd3fc; font-variant-numeric: tabular-nums;
+      padding: 1px 7px; border-radius: 999px; background: rgba(56, 189, 248, 0.12); border: 1px solid rgba(56, 189, 248, 0.26);
+    }
+    .mini-btn {
+      border: 1px solid var(--border); background: rgba(30, 41, 59, 0.7); color: var(--muted);
+      font-family: inherit; font-size: 10.5px; padding: 3px 9px; border-radius: 7px; cursor: pointer; transition: all 0.16s ease;
+    }
+    .mini-btn:hover { color: #fca5a5; border-color: rgba(248, 113, 113, 0.5); background: rgba(69, 10, 10, 0.5); }
+
+    .param-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .param-box {
+      --box-accent: rgba(148, 163, 184, 0.4);
+      position: relative; overflow: hidden; border-radius: 11px; padding: 8px 10px 9px 14px;
+      background: linear-gradient(180deg, rgba(15, 23, 42, 0.78), rgba(15, 23, 42, 0.56));
+      border: 1px solid rgba(148, 163, 184, 0.13);
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .param-box::before {
+      content: ""; position: absolute; left: 0; top: 9px; bottom: 9px; width: 3px; border-radius: 0 3px 3px 0;
+      background: var(--box-accent); box-shadow: 0 0 10px var(--box-accent); opacity: 0.9;
+    }
+    .param-label { font-size: 10.5px; color: var(--muted); margin-bottom: 3px; white-space: nowrap; letter-spacing: 0.02em; }
+    .param-val { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.25; transition: color 0.2s ease; }
+    .param-val.warm { color: var(--warm); }
+    .param-val.violet { color: var(--violet); }
+    .param-val.danger { color: var(--danger); }
+    .param-val.dim { color: var(--muted); font-size: 13px; }
+    .param-box.hot { border-color: rgba(251, 191, 36, 0.55); box-shadow: 0 0 14px rgba(251, 191, 36, 0.18); }
+
+    .angle-slider-row { margin-top: 13px; }
+    .angle-slider-row input[type="range"] {
+      --slider-accent: var(--warm);
+      --slider-fill: 50%;
+      -webkit-appearance: none; appearance: none; display: block;
+      width: 100%; height: 22px; background: transparent; cursor: pointer;
+    }
+    .angle-slider-row input[type="range"]::-webkit-slider-runnable-track {
+      height: 6px; border-radius: 999px;
+      background: linear-gradient(90deg, var(--slider-accent) 0, var(--slider-accent) var(--slider-fill),
+        rgba(148, 163, 184, 0.22) var(--slider-fill), rgba(148, 163, 184, 0.22) 100%);
+    }
+    .angle-slider-row input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none; appearance: none; width: 18px; height: 18px; margin-top: -6px; border-radius: 50%;
+      background: #ffffff; border: 3px solid var(--slider-accent);
+      box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.07), 0 6px 14px -4px var(--slider-accent);
+      transition: transform 0.15s ease;
+    }
+    .angle-slider-row input[type="range"]:hover::-webkit-slider-thumb { transform: scale(1.12); }
+    .angle-slider-row input[type="range"]::-moz-range-track { height: 6px; border-radius: 999px; background: rgba(148, 163, 184, 0.22); }
+    .angle-slider-row input[type="range"]::-moz-range-progress { height: 6px; border-radius: 999px; background: var(--slider-accent); }
+    .angle-slider-row input[type="range"]::-moz-range-thumb {
+      width: 12px; height: 12px; border-radius: 50%; background: #ffffff; border: 3px solid var(--slider-accent);
+      box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.07), 0 6px 14px -4px var(--slider-accent);
+    }
+    .slider-scale {
+      display: flex; justify-content: space-between; margin-top: 1px;
+      font-size: 10px; color: var(--faint); font-variant-numeric: tabular-nums;
+    }
+
+    .medium-row { display: flex; gap: 8px; margin-top: 11px; }
+    .medium-btn {
+      flex: 1; border: 1px solid var(--border); border-radius: 10px; cursor: pointer; white-space: nowrap;
+      background: linear-gradient(180deg, rgba(30, 41, 59, 0.78), rgba(15, 23, 42, 0.78));
+      color: #dbe4f0; font-family: inherit; font-size: 11.5px; font-weight: 600; padding: 8px 6px;
+      transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+    }
+    .medium-btn:hover {
+      border-color: rgba(56, 189, 248, 0.45);
+      background: linear-gradient(180deg, rgba(38, 52, 76, 0.9), rgba(20, 30, 52, 0.9));
+      box-shadow: 0 10px 20px -14px rgba(56, 189, 248, 0.85);
+    }
+    .medium-btn:active { transform: scale(0.97); }
+
+    .record-list { flex: 1 1 auto; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 3px; }
+    .record-list::-webkit-scrollbar { width: 5px; }
+    .record-list::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.3); border-radius: 4px; }
+    .record-empty { font-size: 11.5px; color: var(--faint); line-height: 1.75; padding: 8px 4px; }
+    .record-item {
+      position: relative; overflow: hidden; border-radius: 11px; padding: 8px 10px 8px 14px;
+      background: linear-gradient(180deg, rgba(15, 23, 42, 0.86), rgba(15, 23, 42, 0.66));
+      border: 1px solid rgba(148, 163, 184, 0.15); font-size: 11px; animation: recIn 0.26s ease;
+    }
+    .record-item::before {
+      content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px; border-radius: 0 3px 3px 0;
+      background: var(--accent); opacity: 0.85;
+    }
+    @keyframes recIn { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: none; } }
+    .record-item.tir { border-color: rgba(248, 113, 113, 0.4); background: linear-gradient(180deg, rgba(69, 10, 10, 0.55), rgba(40, 8, 8, 0.45)); }
+    .record-item.tir::before { background: var(--danger); }
+    .record-item.crit { border-color: rgba(251, 191, 36, 0.42); background: linear-gradient(180deg, rgba(69, 45, 10, 0.5), rgba(40, 26, 8, 0.42)); }
+    .record-item.crit::before { background: var(--warm); }
+    .record-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 4px; }
+    .record-idx { color: var(--muted); font-size: 10px; font-weight: 700; }
+    .record-badge { font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 999px; white-space: nowrap; }
+    .record-badge.normal { background: rgba(56, 189, 248, 0.16); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.28); }
+    .record-badge.crit { background: rgba(251, 191, 36, 0.18); color: #fcd34d; border: 1px solid rgba(251, 191, 36, 0.32); }
+    .record-badge.tir { background: rgba(248, 113, 113, 0.2); color: #fca5a5; border: 1px solid rgba(248, 113, 113, 0.34); }
+    .record-line { color: #cbd5e1; line-height: 1.6; font-variant-numeric: tabular-nums; }
+
+    /* ---------- toast ---------- */
+    .toast {
+      position: absolute; left: 50%; bottom: 24px; transform: translate(-50%, 14px);
+      display: flex; align-items: center; gap: 10px; padding: 9px 18px 9px 9px; border-radius: 14px;
+      background: rgba(9, 16, 31, 0.92); border: 1px solid rgba(56, 189, 248, 0.3);
+      box-shadow: 0 24px 48px -20px rgba(2, 6, 23, 0.95), 0 0 0 1px rgba(2, 6, 23, 0.35);
+      backdrop-filter: blur(12px) saturate(140%);
+      opacity: 0; pointer-events: none; transition: opacity 0.22s ease, transform 0.22s ease; z-index: 20; max-width: 74%;
+    }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+    .toast-source {
+      font-size: 11px; font-weight: 700; padding: 4px 9px; border-radius: 8px; white-space: nowrap;
+      background: linear-gradient(180deg, rgba(56, 189, 248, 0.26), rgba(56, 189, 248, 0.12));
+      border: 1px solid rgba(56, 189, 248, 0.3); color: #bae6fd;
+    }
+    .toast-msg { font-size: 13px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    /* ---------- challenge ---------- */
+    .challenge-bar {
+      position: absolute; left: 18px; bottom: 18px; max-width: calc(100% - 350px);
+      display: none; align-items: center; gap: 10px; padding: 10px 16px; border-radius: 13px;
+      background: linear-gradient(180deg, rgba(40, 30, 10, 0.92), rgba(20, 16, 10, 0.92));
+      border: 1px solid rgba(251, 191, 36, 0.42); z-index: 18;
+      font-size: 12.5px; color: #f1f5f9; line-height: 1.55;
+      box-shadow: 0 20px 42px -22px rgba(2, 6, 23, 0.95), 0 0 24px -12px rgba(251, 191, 36, 0.55);
+      backdrop-filter: blur(10px);
+    }
+    .challenge-bar.show { display: flex; }
+    .challenge-bar.done {
+      border-color: rgba(52, 211, 153, 0.55);
+      background: linear-gradient(180deg, rgba(8, 42, 32, 0.92), rgba(6, 22, 18, 0.92));
+      box-shadow: 0 20px 42px -22px rgba(2, 6, 23, 0.95), 0 0 24px -12px rgba(52, 211, 153, 0.6);
+    }
+    .challenge-label { color: var(--warm); font-weight: 700; white-space: nowrap; }
+    .challenge-bar.done .challenge-label { color: var(--ok); }
+
+    .exit-proj-btn {
+      position: absolute; top: 16px; right: 18px; display: none; z-index: 30;
+      border: 1px solid rgba(248, 113, 113, 0.5); background: rgba(58, 12, 16, 0.8); color: #fca5a5;
+      font-family: inherit; font-size: 12px; font-weight: 600; padding: 7px 14px; border-radius: 10px; cursor: pointer;
+      transition: all 0.16s ease;
+    }
+    .exit-proj-btn:hover { background: rgba(88, 16, 20, 0.9); border-color: rgba(248, 113, 113, 0.8); }
+    body.projection-mode .exit-proj-btn { display: block; }
+    body.projection-mode .side-panel { top: 60px; }
+    body.projection-mode .hud-top { max-width: calc(100% - 340px); }
+
+    /* ---------- dock ---------- */
+    .dock {
+      position: relative; display: flex; align-items: center; justify-content: flex-start; gap: 8px;
+      padding: 0 14px; background: linear-gradient(0deg, rgba(17, 29, 54, 0.94), rgba(8, 14, 28, 0.95));
+      border-top: 1px solid var(--border); overflow-x: auto; z-index: 25;
+    }
+    /* 用自动外边距实现居中：宽度不够时可以完整滚动，不会把两侧的按键裁掉 */
+    .dock > .gesture-key:first-child { margin-left: auto; }
+    .dock > .gesture-key:last-child { margin-right: auto; }
+    .dock::before {
+      content: ""; position: absolute; left: 0; right: 0; top: -1px; height: 1px; pointer-events: none;
+      background: linear-gradient(90deg, transparent 0%, rgba(56, 189, 248, 0.5) 26%, rgba(167, 139, 250, 0.42) 62%, transparent 100%);
+      opacity: 0.75;
+    }
+    .dock::-webkit-scrollbar { height: 0; }
+    .gesture-key {
+      position: relative; display: flex; align-items: center; gap: 9px; padding: 6px 12px 6px 7px; border-radius: 13px;
+      border: 1px solid var(--border); background: linear-gradient(180deg, rgba(30, 41, 59, 0.66), rgba(15, 23, 42, 0.66));
+      color: var(--text); font-family: inherit; cursor: pointer; white-space: nowrap; flex: none;
+      transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+    }
+    .gesture-key:hover {
+      border-color: rgba(56, 189, 248, 0.5); transform: translateY(-2px);
+      background: linear-gradient(180deg, rgba(38, 52, 76, 0.9), rgba(20, 30, 52, 0.9));
+      box-shadow: 0 14px 24px -16px rgba(56, 189, 248, 0.9);
+    }
+    .gesture-key:active { transform: scale(0.97); }
+    .gesture-key.pulse {
+      border-color: var(--accent); background: linear-gradient(180deg, rgba(56, 189, 248, 0.28), rgba(56, 189, 248, 0.12));
+      box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.25), 0 0 22px rgba(56, 189, 248, 0.35);
+    }
+    .g-icon {
+      width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; flex: none;
+      font-size: 15px; line-height: 1; background: rgba(56, 189, 248, 0.10); border: 1px solid rgba(56, 189, 248, 0.18);
+    }
+    .g-meta { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+    .g-title { font-size: 12.5px; font-weight: 700; }
+    .g-hint { font-size: 10px; color: var(--muted); }
+
+    @media (max-width: 1120px) {
+      .side-panel { width: 248px; }
+      .hud-top { max-width: calc(100% - 280px); }
+      .gesture-key { padding: 6px 9px 6px 6px; }
+      .g-hint { display: none; }
+    }
+    @media (max-width: 820px) {
+      .side-panel { width: 204px; }
+      .g-title { font-size: 11px; }
+      .param-grid { grid-template-columns: 1fr; }
+      .brand-badge { display: none; }
+    }
+    </style>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke-linecap="round">
+            <path d="M2 13h20" stroke="rgba(226,232,240,0.7)" stroke-width="1.4" />
+            <path d="M4.5 4.5 12 13" stroke="#fbbf24" stroke-width="1.8" />
+            <path d="M19.5 4.5 12 13" stroke="#38bdf8" stroke-width="1.8" />
+            <path d="M16.6 20.5 12 13" stroke="#a78bfa" stroke-width="1.8" />
+            <circle cx="12" cy="13" r="1.8" fill="#fef3c7" />
+          </svg>
+        </span>
+        <span>光的反射与折射 · 光学实验室</span>
+        <span class="brand-badge">八手势版</span>
+      </div>
+      <div class="status-group">
+        <button class="tool-btn" id="btnChallenge" title="开启课堂手势闯关任务">🎯 课堂闯关</button>
+        <button class="tool-btn active" id="btnSound" title="开关拟真教学音效">🔊 音效</button>
+        <button class="tool-btn" id="btnProjection" title="大屏投影纯净模式 (快捷键 F)">📺 投影</button>
+        <div class="conn-pill" id="connPill" title="通过 /ws/actions 语义手势 API 连接识别引擎">
+          <span class="conn-dot"></span>
+          <span id="connText">等待手势引擎（键鼠可用）</span>
+        </div>
+        <a class="studio-link" href="/cases">← 返回案例广场</a>
+        <a class="studio-link" href="/" target="_blank" rel="noopener">🎥 识别台</a>
+      </div>
+    </header>
+
+    <main class="stage" id="stage">
+      <canvas id="opticsCanvas"></canvas>
+
+      <div class="hud-top">
+        <div class="hud-chip" id="chipDir"><span>光路方向</span><strong id="hudDir">空气 → 水</strong></div>
+        <div class="hud-chip warm"><span>入射角</span><strong id="hudAngle">45.0°</strong></div>
+        <div class="hud-chip ok" id="chipPhenom"><span>现象</span><strong id="hudPhenom">反射 + 折射</strong></div>
+      </div>
+
+      <aside class="side-panel">
+        <section class="param-card" id="paramCard">
+          <div class="card-title"><span>📐 实时参数</span><span id="zoomLabel">1.0×</span></div>
+          <div class="param-grid" id="paramGrid"></div>
+          <div class="angle-slider-row">
+            <input type="range" id="angleSlider" min="0" max="89" step="1" value="45" title="拖动或用键盘 ← → 调整入射角" />
+            <div class="slider-scale"><span>0°</span><span>45°</span><span>89°</span></div>
+          </div>
+          <div class="medium-row">
+            <button class="medium-btn" id="btnMediumDown">▼ 光疏 → 光密</button>
+            <button class="medium-btn" id="btnMediumUp">▲ 光密 → 光疏</button>
+          </div>
+        </section>
+
+        <section class="record-card" id="recordCard">
+          <div class="card-title">
+            <span>📒 实验记录 <span class="count-pill" id="recordCount">0</span></span>
+            <button class="mini-btn" id="btnClearRecords">清空</button>
+          </div>
+          <div class="record-list" id="recordList">
+            <div class="record-empty">捏合 OK 手势记录当前实验数据，对比不同角度与介质。</div>
+          </div>
+        </section>
+      </aside>
+
+      <div class="toast" id="actionToast">
+        <span class="toast-source" id="toastSource">系统</span>
+        <span class="toast-msg" id="toastMessage"></span>
+      </div>
+
+      <div class="challenge-bar" id="challengeBar">
+        <span class="challenge-label">🎯 课堂闯关</span>
+        <span id="challengeText"></span>
+      </div>
+
+      <button class="exit-proj-btn" id="exitProjBtn">✕ 退出投影</button>
+    </main>
+
+    <footer class="dock" id="gestureDock"></footer>
+  </div>
+
+  <script src="/static/gesture-sdk.js"></script>
+  <script>
+    // =====================================================================
+    // 光的反射与折射 · 八手势教学案例
+    // 设计原则：一个手势只控一个物理量，所有光学现象由物理规则自动产生
+    // =====================================================================
+    window.SCIENCE_CASE_MANIFEST = {
+      schemaVersion: "1.1",
+      id: "builtin-light-optics",
+      title: "光的反射与折射",
+      emoji: "🔭",
+      grade: "小学六年级 / 初中物理",
+      subject: "物质科学 · 光现象",
+      engine: "canvas2d",
+      author: "官方标杆案例",
+      version: "1.0.0",
+      offlineReady: true,
+      tags: ["反射", "折射", "斯涅耳定律", "临界角", "全反射", "光路可逆"],
+      summary:
+        "两种透明介质的水平分界面 + 实时入射/反射/折射三条光线：左右划调入射角、上下划换介质、" +
+        "前推后拉反转光路验证可逆性、临界角自动软停、越过临界角自然发生全反射，八组手势全部接入。",
+      gestures: {
+        navigate: "左右划调整入射角（每次 5°，0°～89°）",
+        adjust: "上下划切换下方介质（水 / 玻璃 / 钻石）",
+        fine_tune: "前推 / 后拉反转光路方向（空气→介质 / 介质→空气）",
+        zoom: "双手拉开/合拢缩放分界面观察视野",
+        toggle_play: "握拳 / 张掌定格与继续光线传播",
+        toggle_info: "剪刀手显示 / 隐藏科学标注",
+        confirm: "OK 捏合记录当前实验结果",
+        reset: "双手握拳→张掌恢复默认状态（记录保留）",
+      },
+      presets: [
+        { id: "water", label: "💧 水 n=1.33" },
+        { id: "glass", label: "🔷 玻璃 n=1.50" },
+        { id: "diamond", label: "💎 钻石 n=2.42" },
+      ],
+      challenges: [
+        { id: "ch1", title: "把入射角调到 30°，验证反射角始终等于入射角" },
+        { id: "ch2", title: "保持入射角不变，把水换成玻璃，比较折射光偏折程度" },
+        { id: "ch3", title: "后拉反转光路，验证光路可逆（新入射角 = 原折射角）" },
+        { id: "ch4", title: "在介质 → 空气光路下找到临界角（折射角 90°）" },
+        { id: "ch5", title: "越过临界角，观察全反射——折射光消失只剩反射光" },
+      ],
+    };
+
+    // ---------------------------------------------------------------- 介质
+    // near = 紧贴分界面一侧的颜色，far = 远离分界面一侧的颜色（只用于视觉层次）
+    const MEDIA = {
+      air:     { id: "air",     name: "空气", n: 1.00, near: "#101d36", far: "#060c18", dot: "#94a3b8", tag: "光疏介质", kind: "air" },
+      water:   { id: "water",   name: "水",   n: 1.33, near: "#17418f", far: "#0a1a45", dot: "#60a5fa", tag: "光密介质", kind: "water" },
+      glass:   { id: "glass",   name: "玻璃", n: 1.50, near: "#0f5469", far: "#07222f", dot: "#22d3ee", tag: "光密介质", kind: "glass" },
+      diamond: { id: "diamond", name: "钻石", n: 2.42, near: "#3d2f86", far: "#16103b", dot: "#c4b5fd", tag: "光密介质", kind: "diamond" },
+    };
+    const LOWER_ORDER = ["water", "glass", "diamond"];
+
+    // ---------------------------------------------------------------- DOM
+    const stageEl = document.getElementById("stage");
+    const canvas = document.getElementById("opticsCanvas");
+    const ctx = canvas.getContext("2d");
+    const paramGridEl = document.getElementById("paramGrid");
+    const recordListEl = document.getElementById("recordList");
+    const recordCountEl = document.getElementById("recordCount");
+    const zoomLabelEl = document.getElementById("zoomLabel");
+    const angleSliderEl = document.getElementById("angleSlider");
+    const hudDirEl = document.getElementById("hudDir");
+    const hudAngleEl = document.getElementById("hudAngle");
+    const hudPhenomEl = document.getElementById("hudPhenom");
+    const chipPhenomEl = document.getElementById("chipPhenom");
+    const toastEl = document.getElementById("actionToast");
+    const toastSourceEl = document.getElementById("toastSource");
+    const toastMessageEl = document.getElementById("toastMessage");
+    const connPillEl = document.getElementById("connPill");
+    const connTextEl = document.getElementById("connText");
+    const dockEl = document.getElementById("gestureDock");
+    const challengeBarEl = document.getElementById("challengeBar");
+    const challengeTextEl = document.getElementById("challengeText");
+
+    // ---------------------------------------------------------------- 状态
+    const state = {
+      width: 1280,
+      height: 760,
+      dpr: 1,
+      time: 0,             // 光子流动时间（定格时停止推进）
+      clock: 0,            // 真实时钟（UI 平滑用）
+      targetAngle: 45,     // 权威入射角（度）
+      angle: 45,           // 平滑显示角
+      lowerIdx: 0,         // LOWER_ORDER 索引：0 水 / 1 玻璃 / 2 钻石
+      direction: "down",   // down = 空气 → 介质；up = 介质 → 空气
+      targetZoom: 1,
+      zoom: 1,
+      showInfo: true,
+      paused: false,
+      projectionMode: false,
+      records: [],
+      stopHits: { crit: false },   // 临界角软停一次性标记
+      lastFlipFromAngle: null,     // 最近一次反转前的入射角（用于光路可逆闯关判定）
+      tirBlend: 0,                 // 全反射视觉过渡 0→1
+      critPulse: 0,                // 临界角高亮脉冲
+      challengeMode: false,
+      challengeIdx: 0,
+      challengeCompleted: [],
+    };
+
+    // ---------------------------------------------------------------- 工具
+    const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+    const lerp = (a, b, t) => a + (b - a) * t;
+    const rad = (deg) => (deg * Math.PI) / 180;
+    const deg = (r) => (r * 180) / Math.PI;
+
+    // ---------------------------------------------------------------- 音效
+    const SoundFX = {
+      enabled: true,
+      ctx: null,
+      lastTickTs: 0,
+      ensure() {
+        if (!this.enabled) return null;
+        if (!this.ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) this.ctx = new AC();
+        }
+        if (this.ctx && this.ctx.state === "suspended") this.ctx.resume().catch(() => {});
+        return this.ctx;
+      },
+      tone(freq, dur, type = "sine", vol = 0.05, slideTo = null, delay = 0) {
+        const ac = this.ensure();
+        if (!ac) return;
+        const now = ac.currentTime + delay;
+        const osc = ac.createOscillator();
+        const gain = ac.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + dur);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.exponentialRampToValueAtTime(vol, now + 0.008);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+        osc.connect(gain);
+        gain.connect(ac.destination);
+        osc.start(now);
+        osc.stop(now + dur + 0.02);
+      },
+      playTick(pitchRatio = 0.5) {
+        const now = performance.now();
+        if (now - this.lastTickTs < 55) return;
+        this.lastTickTs = now;
+        const f = 300 + pitchRatio * 260;
+        this.tone(f, 0.035, "triangle", 0.024, f * 1.05);
+      },
+      playSwitch() {
+        this.tone(420, 0.075, "sine", 0.045, 600);
+        this.tone(660, 0.085, "triangle", 0.028, 780, 0.035);
+      },
+      playFlip() {
+        this.tone(520, 0.1, "sine", 0.05, 300);
+        this.tone(300, 0.12, "triangle", 0.035, 520, 0.05);
+      },
+      playCritical() {
+        this.tone(880, 0.1, "triangle", 0.055);
+        this.tone(1180, 0.14, "sine", 0.045, null, 0.07);
+      },
+      playSuccess() {
+        [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.2, "triangle", 0.055, null, i * 0.07));
+      },
+      playRecord() {
+        this.tone(700, 0.07, "sine", 0.04, 900);
+        this.tone(1000, 0.09, "triangle", 0.03, null, 0.05);
+      },
+    };
+
+    // ---------------------------------------------------------------- toast
+    let toastTimer = null;
+    function showToast(source, msg) {
+      toastSourceEl.textContent = source || "系统";
+      toastMessageEl.textContent = msg;
+      toastEl.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2100);
+    }
+
+    // =================================================================
+    // 物理引擎
+    // =================================================================
+    function getLowerMedia() {
+      return MEDIA[LOWER_ORDER[state.lowerIdx]];
+    }
+
+    /**
+     * 核心光学计算（斯涅耳定律 + 临界角 + 全反射）
+     * 全部现象由物理规则自动产生，不存在任何手动"全反射开关"。
+     */
+    function getOptics(angleDegOverride) {
+      const a = rad(angleDegOverride === undefined ? state.targetAngle : angleDegOverride);
+      const lower = getLowerMedia();
+      const upper = MEDIA.air;
+      const isDown = state.direction === "down";
+      const inMedia = isDown ? upper : lower;
+      const outMedia = isDown ? lower : upper;
+      const n1 = inMedia.n;
+      const n2 = outMedia.n;
+
+      const sinT2 = (n1 / n2) * Math.sin(a);
+      let theta2Deg = null;
+      let totalInternal = false;
+      if (sinT2 > 1 + 1e-9) {
+        totalInternal = true;
+      } else {
+        theta2Deg = deg(Math.asin(clamp(sinT2, -1, 1)));
+      }
+
+      // 仅当光从光密进入光疏（n1 > n2）时才存在临界角
+      const criticalDeg = n1 > n2 + 1e-9 ? deg(Math.asin(clamp(n2 / n1, -1, 1))) : null;
+
+      return {
+        inMedia,
+        outMedia,
+        n1,
+        n2,
+        theta1Deg: angleDegOverride === undefined ? state.targetAngle : angleDegOverride,
+        theta2Deg,
+        criticalDeg,
+        totalInternal,
+        inSide: isDown ? "up" : "down",
+        isDown,
+        dirLabel: `${inMedia.name} → ${outMedia.name}`,
+      };
+    }
+
+    function phenomenaLabel(o) {
+      if (o.totalInternal) return "全反射";
+      if (o.criticalDeg !== null && o.theta2Deg !== null && o.theta2Deg >= 89.5) return "临界状态";
+      return "反射 + 折射";
+    }
+
+    // =================================================================
+    // 操作：调整入射角（含临界角软停）
+    // =================================================================
+    function stepAngle(dir, source) {
+      const stepDeg = 5;
+      const o = getOptics();
+      const from = state.targetAngle;
+      let next = from + dir * stepDeg;
+
+      // 角度上下限
+      if (next > 89) {
+        state.targetAngle = 89;
+        SoundFX.playTick(0.9);
+        showToast(source, `已到最大观察角 89°，无法继续增大`);
+        syncAll();
+        return;
+      }
+      if (next < 0) {
+        state.targetAngle = 0;
+        SoundFX.playTick(0.1);
+        showToast(source, `已到最小观察角 0°（垂直入射，折射光不偏折）`);
+        syncAll();
+        return;
+      }
+
+      // 临界角软停：不让一次划动直接跳过最重要的科学现象
+      if (o.criticalDeg !== null) {
+        const c = o.criticalDeg;
+        const crossingUp = dir > 0 && from < c - 0.05 && next > c;
+        const crossingDown = dir < 0 && from > c + 0.05 && next < c;
+        if (crossingUp || crossingDown) {
+          if (state.stopHits.crit) {
+            // 已在临界角停过一次，允许越过
+            state.stopHits.crit = false;
+          } else {
+            state.targetAngle = c;
+            state.stopHits.crit = true;
+            SoundFX.playCritical();
+            state.critPulse = 1;
+            showToast(
+              source,
+              `⚠️ 已停在临界角 ${c.toFixed(1)}°（折射角 90°），再划一次将${dir > 0 ? "进入全反射" : "回到普通折射"}`
+            );
+            syncAll();
+            return;
+          }
+        } else {
+          state.stopHits.crit = false;
+        }
+      } else {
+        state.stopHits.crit = false;
+      }
+
+      state.targetAngle = next;
+      SoundFX.playTick(clamp(state.targetAngle / 89, 0, 1));
+      const after = getOptics();
+      const tip = after.totalInternal
+        ? ` · 🔴 全反射：折射光消失`
+        : after.theta2Deg !== null
+        ? ` · 折射角 ${after.theta2Deg.toFixed(1)}°`
+        : "";
+      showToast(source, `入射角 → ${state.targetAngle.toFixed(1)}°${tip}`);
+      syncAll();
+    }
+
+    // =================================================================
+    // 操作：切换下方介质
+    // =================================================================
+    function stepMedium(dir, source) {
+      const next = clamp(state.lowerIdx + dir, 0, LOWER_ORDER.length - 1);
+      if (next === state.lowerIdx) {
+        showToast(
+          source,
+          dir > 0 ? `已是折射率最高的钻石 n=2.42，无法继续升高` : `已是折射率最低的水 n=1.33，无法继续降低`
+        );
+        return;
+      }
+      const before = getOptics();
+      state.lowerIdx = next;
+      state.stopHits.crit = false;
+      const after = getOptics();
+      const m = getLowerMedia();
+      SoundFX.playSwitch();
+
+      // 介质切换后若当前角度已超过新的临界角，必须立即正确显示全反射
+      let tail = "";
+      if (after.totalInternal) {
+        tail = ` · 🔴 该角度已超过新临界角 ${after.criticalDeg.toFixed(1)}°，直接进入全反射`;
+        state.critPulse = 1;
+        SoundFX.playCritical();
+      } else if (after.theta2Deg !== null && before.theta2Deg !== null) {
+        const delta = after.theta2Deg - before.theta2Deg;
+        tail = ` · 折射角 ${before.theta2Deg.toFixed(1)}° → ${after.theta2Deg.toFixed(1)}°（${
+          Math.abs(delta) < 0.05 ? "几乎不变" : delta < 0 ? "更靠近法线" : "更远离法线"
+        }）`;
+      }
+      showToast(source, `下方介质 → ${m.name}（n=${m.n.toFixed(2)}）${tail}`);
+      syncAll();
+    }
+
+    // =================================================================
+    // 操作：反转光路（光路可逆）
+    // =================================================================
+    function flipDirection(forward, source) {
+      const want = forward ? "down" : "up";
+      if (want === state.direction) {
+        showToast(source, forward ? `当前已是「空气 → 介质」正向光路` : `当前已是「介质 → 空气」逆向光路`);
+        return;
+      }
+      const before = getOptics();
+      state.direction = want;
+      state.stopHits.crit = false;
+      state.lastFlipFromAngle = before.theta1Deg;
+
+      // 光路可逆：新的入射角 = 原来的折射角（严格沿原几何路径反向传播）
+      if (before.theta2Deg !== null) {
+        state.targetAngle = clamp(before.theta2Deg, 0, 89);
+      }
+      const after = getOptics();
+      SoundFX.playFlip();
+      state.critPulse = after.totalInternal ? 1 : 0;
+
+      const tail = after.totalInternal
+        ? ` · 🔴 该角度已超过新临界角 ${after.criticalDeg.toFixed(1)}°，直接全反射`
+        : after.theta2Deg !== null
+        ? ` · 新折射角 ${after.theta2Deg.toFixed(1)}°（与原入射角 ${before.theta1Deg.toFixed(1)}° 对应，光路可逆）`
+        : "";
+      showToast(source, `光路反转 → ${after.dirLabel}，入射角 ${state.targetAngle.toFixed(1)}°${tail}`);
+      syncAll();
+    }
+
+    // =================================================================
+    // 操作：记录 / 复位 / 缩放 / 定格 / 标注
+    // =================================================================
+    function recordResult(source) {
+      const o = getOptics();
+      const phenom = phenomenaLabel(o);
+      const rec = {
+        idx: state.records.length + 1,
+        dir: o.dirLabel,
+        n: `${o.n1.toFixed(2)} / ${o.n2.toFixed(2)}`,
+        angle1: state.targetAngle,
+        angleR: state.targetAngle,
+        angle2: o.theta2Deg,
+        critical: o.criticalDeg,
+        phenom,
+        kind: o.totalInternal ? "tir" : phenom === "临界状态" ? "crit" : "normal",
+      };
+      state.records.push(rec);
+      SoundFX.playRecord();
+      renderRecords();
+      showToast(
+        source,
+        o.totalInternal
+          ? `📒 已记录第 ${rec.idx} 组：${o.dirLabel} · ${state.targetAngle.toFixed(1)}° · 全反射`
+          : `📒 已记录第 ${rec.idx} 组：${o.dirLabel} · 入射 ${state.targetAngle.toFixed(1)}° / 折射 ${o.theta2Deg.toFixed(1)}°`
+      );
+      checkChallenge();
+    }
+
+    function resetLab(source) {
+      state.targetAngle = 45;
+      state.angle = 45;
+      state.lowerIdx = 0;
+      state.direction = "down";
+      state.targetZoom = 1;
+      state.showInfo = true;
+      state.paused = false;
+      state.stopHits.crit = false;
+      state.lastFlipFromAngle = null;
+      state.critPulse = 0;
+      state.tirBlend = 0;
+      SoundFX.playSwitch();
+      showToast(source, `🔄 已复位：空气 → 水、入射角 45°、1.0× 视野（实验记录已保留）`);
+      syncAll();
+    }
+
+    function stepZoom(dir, source) {
+      const stops = [0.8, 1.0, 1.25, 1.5, 1.8, 2.2, 2.5];
+      let idx = stops.reduce(
+        (best, v, i) => (Math.abs(v - state.targetZoom) < Math.abs(stops[best] - state.targetZoom) ? i : best),
+        0
+      );
+      idx = clamp(idx + (dir >= 0 ? 1 : -1), 0, stops.length - 1);
+      if (stops[idx] === state.targetZoom) {
+        showToast(source, dir >= 0 ? `已到最大视野 2.5×` : `已到最小视野 0.8×`);
+        return;
+      }
+      state.targetZoom = stops[idx];
+      SoundFX.playTick(clamp((state.targetZoom - 0.8) / 1.7, 0, 1));
+      showToast(source, `观察视野 → ${state.targetZoom.toFixed(2)}×（只改变显示，不改变任何角度和折射率）`);
+      syncAll();
+    }
+
+    function togglePaused(playState, source) {
+      if (playState === "pause") state.paused = true;
+      else if (playState === "play") state.paused = false;
+      else state.paused = !state.paused;
+      SoundFX.playSwitch();
+      showToast(source, state.paused ? "⏸ 光线传播已定格，仍可继续调整角度与介质" : "▶️ 继续光线传播动画");
+      syncAll();
+    }
+
+    function toggleInfo(source) {
+      state.showInfo = !state.showInfo;
+      SoundFX.playSwitch();
+      showToast(source, state.showInfo ? "已显示法线、角度弧与临界角辅助线" : "已隐藏科学标注，专注光路本身");
+      syncAll();
+    }
+
+    // =================================================================
+    // 渲染
+    // =================================================================
+    function resize() {
+      const rect = stageEl.getBoundingClientRect();
+      state.width = Math.max(320, rect.width);
+      state.height = Math.max(280, rect.height);
+      state.dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.floor(state.width * state.dpr);
+      canvas.height = Math.floor(state.height * state.dpr);
+      canvas.style.width = `${state.width}px`;
+      canvas.style.height = `${state.height}px`;
+    }
+
+    // ---------------------------------------------------------------- 画布小工具
+    function roundRectPath(x, y, w, h, r) {
+      const rr = Math.max(0, Math.min(r, w / 2, h / 2));
+      ctx.beginPath();
+      ctx.moveTo(x + rr, y);
+      ctx.arcTo(x + w, y, x + w, y + h, rr);
+      ctx.arcTo(x + w, y + h, x, y + h, rr);
+      ctx.arcTo(x, y + h, x, y, rr);
+      ctx.arcTo(x, y, x + w, y, rr);
+      ctx.closePath();
+    }
+
+    /** 带圆角底的文字胶囊：让标注压在光路或介质上也清晰可读 */
+    function drawPill(text, x, y, opt = {}) {
+      const font = opt.font || "600 11.5px -apple-system, 'Microsoft YaHei', sans-serif";
+      const padX = opt.padX === undefined ? 8 : opt.padX;
+      const h = opt.height || 22;
+      const align = opt.align || "center";
+      ctx.save();
+      ctx.font = font;
+      ctx.textBaseline = "middle";
+      ctx.textAlign = "left";
+      const tw = ctx.measureText(text).width;
+      const dotSpace = opt.dot ? 13 : 0;
+      const w = tw + padX * 2 + dotSpace;
+      let left = x - w / 2;
+      if (align === "left") left = x;
+      else if (align === "right") left = x - w;
+      roundRectPath(left, y - h / 2, w, h, opt.radius === undefined ? h / 2 : opt.radius);
+      if (opt.glow) {
+        ctx.shadowColor = opt.glow;
+        ctx.shadowBlur = opt.glowBlur || 18;
+      }
+      ctx.fillStyle = opt.bg || "rgba(6, 11, 22, 0.72)";
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.shadowColor = "transparent";
+      if (opt.border) {
+        ctx.strokeStyle = opt.border;
+        ctx.lineWidth = opt.borderWidth || 1;
+        ctx.stroke();
+      }
+      if (opt.dot) {
+        ctx.beginPath();
+        ctx.fillStyle = opt.dot;
+        ctx.arc(left + padX + 3.5, y, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = opt.color || "#e2e8f0";
+      ctx.fillText(text, left + padX + dotSpace, y + 0.5);
+      ctx.restore();
+    }
+
+    /** 实验坐标网格：以入射点为中心，随观察倍率一起缩放 */
+    function drawGrid(cx, cy) {
+      const w = state.width;
+      const h = state.height;
+      const step = 46 * state.zoom;
+      if (step < 16) return;
+      ctx.save();
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.055)";
+      ctx.beginPath();
+      const startX = cx % step;
+      for (let x = startX; x < w; x += step) {
+        const px = Math.round(x) + 0.5;
+        ctx.moveTo(px, 0);
+        ctx.lineTo(px, h);
+      }
+      const startY = cy % step;
+      for (let y = startY; y < h; y += step) {
+        const py = Math.round(y) + 0.5;
+        ctx.moveTo(0, py);
+        ctx.lineTo(w, py);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    /** 水的质感：几道缓慢起伏的波纹（定格时随光线一起静止） */
+    function drawWaterWaves(cx, cy) {
+      const w = state.width;
+      const h = state.height;
+      const t = state.time;
+      ctx.save();
+      ctx.lineWidth = 1.2;
+      for (let i = 0; i < 4; i++) {
+        const baseY = cy + 36 + i * 40;
+        if (baseY > h + 8) break;
+        const amp = 3.2 - i * 0.5;
+        const phase = t * (0.55 + i * 0.12) + i * 1.7;
+        ctx.strokeStyle = `rgba(147, 197, 253, ${0.13 - i * 0.025})`;
+        ctx.beginPath();
+        for (let x = 0; x <= w; x += 16) {
+          const y =
+            baseY +
+            Math.sin(x * 0.012 + phase) * amp +
+            Math.sin(x * 0.031 - phase * 0.7) * amp * 0.45;
+          if (x === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    /** 玻璃的质感：斜向的微弱反光条纹 */
+    function drawGlassSheen(cx, cy) {
+      const w = state.width;
+      const h = state.height;
+      const depth = h - cy;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(0, cy, w, depth);
+      ctx.clip();
+      ctx.lineWidth = 1;
+      ctx.strokeStyle = "rgba(165, 243, 252, 0.075)";
+      ctx.beginPath();
+      for (let x = -depth; x < w + depth; x += 96) {
+        ctx.moveTo(x, cy);
+        ctx.lineTo(x + depth * 0.7, h);
+      }
+      ctx.stroke();
+      ctx.fillStyle = "rgba(165, 243, 252, 0.045)";
+      ctx.beginPath();
+      ctx.moveTo(w * 0.2, cy);
+      ctx.lineTo(w * 0.27, cy);
+      ctx.lineTo(w * 0.27 + depth * 0.7, h);
+      ctx.lineTo(w * 0.2 + depth * 0.7, h);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    /** 钻石的质感：缓慢闪烁的细小光点 */
+    function drawDiamondSparkle(cx, cy) {
+      const w = state.width;
+      const h = state.height;
+      const t = state.time;
+      ctx.save();
+      ctx.fillStyle = "#e9d5ff";
+      for (let i = 0; i < 28; i++) {
+        const x = (((i * 97) % 100) / 100) * w;
+        const y = cy + 10 + (((i * 57 + 13) % 100) / 100) * Math.max(0, h - cy - 20);
+        const tw = 0.5 + 0.5 * Math.sin(t * (0.8 + (i % 5) * 0.25) + i);
+        ctx.globalAlpha = 0.06 + 0.22 * tw;
+        ctx.beginPath();
+        ctx.arc(x, y, 0.8 + (i % 3) * 0.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    /** 介质标签：名称 + 折射率 + 光疏/光密 */
+    function drawMediumLabel(media, x, y) {
+      const nameFont = "600 12px -apple-system, 'Microsoft YaHei', sans-serif";
+      const tagFont = "600 11px -apple-system, 'Microsoft YaHei', sans-serif";
+      const nameText = `${media.name}  n = ${media.n.toFixed(2)}`;
+      ctx.save();
+      ctx.font = nameFont;
+      const nameW = ctx.measureText(nameText).width + 16 + 13;
+      ctx.restore();
+      drawPill(nameText, x, y, {
+        align: "left", font: nameFont, height: 24, padX: 9,
+        color: "#e2e8f0", bg: "rgba(6, 11, 22, 0.66)", border: "rgba(148, 163, 184, 0.3)", dot: media.dot,
+      });
+      drawPill(media.tag, x + nameW + 8, y, {
+        align: "left", font: tagFont, height: 20, padX: 8,
+        color: media.kind === "air" ? "#cbd5e1" : "#f1f5f9",
+        bg: "rgba(6, 11, 22, 0.62)", border: "rgba(148, 163, 184, 0.3)",
+      });
+    }
+
+    function drawBackground(cx, cy) {
+      const w = state.width;
+      const h = state.height;
+      const lower = getLowerMedia();
+      // 界面上方永远是空气、下方永远是待测介质；反转光路时是光线上下翻转，
+      // 而不是把水和空气的位置对调——这样更贴近课本标准光路图。
+      const upperMedia = MEDIA.air;
+
+      ctx.fillStyle = "#050912";
+      ctx.fillRect(0, 0, w, h);
+
+      // 空气层：离分界面越近越亮
+      const gu = ctx.createLinearGradient(0, 0, 0, cy);
+      gu.addColorStop(0, upperMedia.far);
+      gu.addColorStop(1, upperMedia.near);
+      ctx.fillStyle = gu;
+      ctx.fillRect(0, 0, w, cy);
+
+      // 介质层：紧贴分界面最亮，向下逐渐变深
+      const gl = ctx.createLinearGradient(0, cy, 0, h);
+      gl.addColorStop(0, lower.near);
+      gl.addColorStop(1, lower.far);
+      ctx.fillStyle = gl;
+      ctx.fillRect(0, cy, w, h - cy);
+
+      drawGrid(cx, cy);
+
+      if (lower.kind === "water") drawWaterWaves(cx, cy);
+      else if (lower.kind === "glass") drawGlassSheen(cx, cy);
+      else if (lower.kind === "diamond") drawDiamondSparkle(cx, cy);
+
+      // 入射点周围的柔光
+      const halo = ctx.createRadialGradient(cx, cy, 0, cx, cy, Math.max(w, h) * 0.5);
+      halo.addColorStop(0, "rgba(125, 211, 252, 0.10)");
+      halo.addColorStop(0.4, "rgba(56, 189, 248, 0.03)");
+      halo.addColorStop(1, "rgba(56, 189, 248, 0)");
+      ctx.fillStyle = halo;
+      ctx.fillRect(0, 0, w, h);
+
+      // 四角压暗，把视线收拢到光路
+      const vig = ctx.createRadialGradient(cx, cy, Math.min(w, h) * 0.34, cx, cy, Math.max(w, h) * 0.78);
+      vig.addColorStop(0, "rgba(2, 6, 23, 0)");
+      vig.addColorStop(1, "rgba(2, 6, 23, 0.6)");
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, w, h);
+
+      // 区域标题
+      drawMediumLabel(upperMedia, 18, cy - 26);
+      drawMediumLabel(lower, 18, cy + 27);
+    }
+
+    function drawInterface(cx, cy) {
+      const w = state.width;
+      ctx.save();
+      // 分界面柔光带
+      const band = ctx.createLinearGradient(0, cy - 20, 0, cy + 20);
+      band.addColorStop(0, "rgba(148, 163, 184, 0)");
+      band.addColorStop(0.5, "rgba(186, 230, 253, 0.12)");
+      band.addColorStop(1, "rgba(148, 163, 184, 0)");
+      ctx.fillStyle = band;
+      ctx.fillRect(0, cy - 20, w, 40);
+
+      // 分界面线：两端淡出，入射点附近最亮
+      const line = ctx.createLinearGradient(0, 0, w, 0);
+      line.addColorStop(0, "rgba(148, 163, 184, 0.2)");
+      line.addColorStop(0.5, "rgba(226, 232, 240, 0.9)");
+      line.addColorStop(1, "rgba(148, 163, 184, 0.2)");
+      ctx.strokeStyle = line;
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.moveTo(0, cy);
+      ctx.lineTo(w, cy);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    /** 计算以入射点为原点的三条光线端点（未缩放坐标） */
+    function rayGeometry(angleDeg, theta2Deg, inSide, L) {
+      const t1 = rad(angleDeg);
+      const uy = inSide === "up" ? -1 : 1;   // 入射侧外法线 y 方向
+      const vy = -uy;                         // 折射侧外法线 y 方向
+      const sin1 = Math.sin(t1);
+      const cos1 = Math.cos(t1);
+
+      const incoming = { x: -sin1 * L, y: uy * cos1 * L, from: "start", side: uy };
+      const reflected = { x: sin1 * L, y: uy * cos1 * L, side: uy };
+      let refracted = null;
+      if (theta2Deg !== null && theta2Deg >= 0) {
+        const t2 = rad(theta2Deg);
+        refracted = { x: Math.sin(t2) * L, y: vy * Math.cos(t2) * L, side: vy };
+      }
+      // 法线两个方向
+      const normalUp = { x: 0, y: uy * L };
+      const normalDown = { x: 0, y: vy * L };
+      return { incoming, reflected, refracted, normalUp, normalDown, uy, vy, t1 };
+    }
+
+    function drawArc(dx0, dy0, angleFrom, angleTo, radius, anticlockwise, color, label, labelAt) {
+      ctx.save();
+      // 扇形淡填充：一眼看出"角"的范围
+      ctx.globalAlpha = 0.12;
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(dx0, dy0);
+      ctx.arc(dx0, dy0, radius, angleFrom, angleTo, anticlockwise);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.7 / state.zoom;
+      ctx.lineCap = "round";
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.arc(dx0, dy0, radius, angleFrom, angleTo, anticlockwise);
+      ctx.stroke();
+
+      if (label) {
+        drawPill(label, labelAt.x, labelAt.y, {
+          font: `700 ${12.5 / state.zoom}px -apple-system, 'Microsoft YaHei', sans-serif`,
+          color,
+          bg: "rgba(6, 11, 22, 0.62)",
+          border: color,
+          borderWidth: 1 / state.zoom,
+          height: 21 / state.zoom,
+          padX: 7 / state.zoom,
+          radius: 10.5 / state.zoom,
+        });
+      }
+      ctx.restore();
+    }
+
+    function drawPhotons(from, to, phase, color, count, speedScale, alphaScale = 1) {
+      const dx = to.x - from.x;
+      const dy = to.y - from.y;
+      const len = Math.hypot(dx, dy);
+      if (len < 1) return;
+      const n = count;
+      const k = 1 / Math.sqrt(state.zoom || 1); // 放大观察时光子不过度膨胀
+      for (let i = 0; i < n; i++) {
+        let t = (i / n + phase * speedScale) % 1;
+        if (t < 0) t += 1;
+        const x = from.x + dx * t;
+        const y = from.y + dy * t;
+        const fade = Math.sin(t * Math.PI); // 两端淡出
+        // 柔光晕
+        ctx.beginPath();
+        ctx.fillStyle = color;
+        ctx.globalAlpha = (0.1 + 0.2 * fade) * alphaScale;
+        ctx.arc(x, y, 6.4 * k, 0, Math.PI * 2);
+        ctx.fill();
+        // 光子核心
+        ctx.globalAlpha = (0.45 + 0.55 * fade) * alphaScale;
+        ctx.beginPath();
+        ctx.arc(x, y, 2.7 * k, 0, Math.PI * 2);
+        ctx.fill();
+        // 高光点
+        ctx.fillStyle = "#ffffff";
+        ctx.globalAlpha = 0.5 * fade * alphaScale;
+        ctx.beginPath();
+        ctx.arc(x, y, 1.1 * k, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    function drawOpticsScene() {
+      const w = state.width;
+      const h = state.height;
+      const cx = w / 2;
+      const cy = h * 0.5;
+      const z = state.zoom;
+
+      ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+
+      drawBackground(cx, cy);
+      drawInterface(cx, cy);
+
+      const o = getOptics(state.angle); // 用平滑角绘制，保证画面连续
+      const oTruth = getOptics();       // 用权威角计算文字与现象
+      const L = Math.min(w, h) * 0.56;
+      const geo = rayGeometry(state.angle, o.theta2Deg, oTruth.inSide, L);
+      const showInfo = state.showInfo;
+
+      // ---- 全反射视觉过渡
+      const tirTarget = oTruth.totalInternal ? 1 : 0;
+      state.tirBlend = lerp(state.tirBlend, tirTarget, 0.14);
+      if (state.tirBlend < 0.004) state.tirBlend = 0;
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(z, z);
+
+      const lw = 2.6 / z;
+
+      // ---- 法线（虚线）
+      if (showInfo) {
+        ctx.save();
+        ctx.strokeStyle = "rgba(186, 230, 253, 0.42)";
+        ctx.lineWidth = 1.3 / z;
+        ctx.setLineDash([7 / z, 6 / z]);
+        ctx.beginPath();
+        ctx.moveTo(geo.normalUp.x, geo.normalUp.y * 1.12);
+        ctx.lineTo(geo.normalDown.x, geo.normalDown.y * 1.12);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // ---- 临界角辅助线
+      if (showInfo && oTruth.criticalDeg !== null) {
+        const tc = rad(oTruth.criticalDeg);
+        const uy = geo.uy;
+        const ex = -Math.sin(tc) * L * 1.0;
+        const ey = uy * Math.cos(tc) * L * 1.0;
+        ctx.save();
+        ctx.strokeStyle = `rgba(251, 113, 133, ${0.34 + state.critPulse * 0.5})`;
+        ctx.lineWidth = (1.4 + state.critPulse * 1.4) / z;
+        ctx.setLineDash([6 / z, 6 / z]);
+        if (state.critPulse > 0.02) {
+          ctx.shadowColor = "rgba(251, 113, 133, 0.9)";
+          ctx.shadowBlur = 14 * state.critPulse;
+        }
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(ex, ey);
+        ctx.stroke();
+        ctx.restore();
+
+        drawPill(`临界角 ${oTruth.criticalDeg.toFixed(1)}°`, ex - 8 / z, ey, {
+          align: "right",
+          font: `700 ${11.5 / z}px -apple-system, 'Microsoft YaHei', sans-serif`,
+          color: `rgba(254, 202, 202, ${0.82 + state.critPulse * 0.18})`,
+          bg: "rgba(6, 11, 22, 0.66)",
+          border: `rgba(251, 113, 133, ${0.4 + state.critPulse * 0.5})`,
+          borderWidth: 1 / z,
+          height: 21 / z,
+          padX: 8 / z,
+          radius: 10.5 / z,
+        });
+      }
+
+      // ---- 入射光线（金色）
+      const arrowInEnd = geo.incoming;
+      const srcGlow = ctx.createRadialGradient(
+        arrowInEnd.x, arrowInEnd.y, 0,
+        arrowInEnd.x, arrowInEnd.y, 26 / z
+      );
+      srcGlow.addColorStop(0, "rgba(254, 243, 199, 0.8)");
+      srcGlow.addColorStop(0.3, "rgba(251, 191, 36, 0.32)");
+      srcGlow.addColorStop(1, "rgba(251, 191, 36, 0)");
+      ctx.fillStyle = srcGlow;
+      ctx.beginPath();
+      ctx.arc(arrowInEnd.x, arrowInEnd.y, 26 / z, 0, Math.PI * 2);
+      ctx.fill();
+
+      drawRay(0, 0, arrowInEnd.x, arrowInEnd.y, "#fbbf24", lw, true);
+      if (!state.paused || state.tirBlend === 0) {
+        drawPhotons(arrowInEnd, { x: 0, y: 0 }, state.time * 0.55, "#fde68a", 5, 1);
+      } else {
+        drawPhotons(arrowInEnd, { x: 0, y: 0 }, 0.5, "#fde68a", 5, 1);
+      }
+
+      // ---- 反射光线（天蓝）
+      const reflWidth = lw * (1 + state.tirBlend * 0.45);
+      if (state.tirBlend > 0.02) {
+        // 全反射时反射光加强光晕
+        ctx.save();
+        ctx.strokeStyle = `rgba(125, 211, 252, ${0.3 * state.tirBlend})`;
+        ctx.lineWidth = reflWidth * 4;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(geo.reflected.x, geo.reflected.y);
+        ctx.stroke();
+        ctx.restore();
+      }
+      drawRay(0, 0, geo.reflected.x, geo.reflected.y, "#38bdf8", reflWidth, false, true);
+      drawPhotons({ x: 0, y: 0 }, geo.reflected, state.time * 0.55, "#7dd3fc", 4, 1);
+
+      // ---- 折射光线（紫色），全反射时逐渐消散
+      if (geo.refracted && state.tirBlend < 0.995) {
+        const a = 1 - state.tirBlend;
+        drawRay(0, 0, geo.refracted.x, geo.refracted.y, "#a78bfa", lw, false, true, a);
+        drawPhotons({ x: 0, y: 0 }, geo.refracted, state.time * 0.55, "#c4b5fd", 4, 1, a);
+      }
+
+      // ---- 角度弧与角度标注
+      if (showInfo) {
+        const rIn = Math.min(L * 0.30, 118 / z);
+        const rRefl = Math.min(L * 0.36, 138 / z);
+        const rRefr = Math.min(L * 0.36, 138 / z);
+        const nUpAng = Math.atan2(geo.uy, 0);   // 入射侧法线角
+        const nDnAng = Math.atan2(geo.vy, 0);   // 折射侧法线角
+        const off = 19 / z;
+
+        // 入射角（从法线到入射光线，偏向 -x）
+        const aIn = Math.atan2(geo.incoming.y, geo.incoming.x);
+        drawArc(
+          0, 0, nUpAng, aIn, rIn, geo.uy < 0,
+          "rgba(251, 191, 36, 0.9)",
+          `${state.angle.toFixed(1)}°`,
+          { x: Math.cos((nUpAng + aIn) / 2) * (rIn + off), y: Math.sin((nUpAng + aIn) / 2) * (rIn + off) }
+        );
+
+        // 反射角（从法线到反射光线，偏向 +x）
+        const aRefl = Math.atan2(geo.reflected.y, geo.reflected.x);
+        drawArc(
+          0, 0, nUpAng, aRefl, rRefl, geo.uy > 0,
+          "rgba(56, 189, 248, 0.9)",
+          `${state.angle.toFixed(1)}°`,
+          { x: Math.cos((nUpAng + aRefl) / 2) * (rRefl + off), y: Math.sin((nUpAng + aRefl) / 2) * (rRefl + off) }
+        );
+
+        // 折射角（从法线到折射光线，偏向 +x）
+        if (geo.refracted) {
+          const aRefr = Math.atan2(geo.refracted.y, geo.refracted.x);
+          drawArc(
+            0, 0, nDnAng, aRefr, rRefr, geo.vy > 0,
+            `rgba(167, 139, 250, ${0.9 * (1 - state.tirBlend)})`,
+            `${o.theta2Deg.toFixed(1)}°`,
+            { x: Math.cos((nDnAng + aRefr) / 2) * (rRefr + off), y: Math.sin((nDnAng + aRefr) / 2) * (rRefr + off) }
+          );
+        }
+      }
+
+      // ---- 入射点
+      const breathe = 0.5 + 0.5 * Math.sin(state.time * 2.4);
+      const core = ctx.createRadialGradient(0, 0, 0, 0, 0, 18 / z);
+      core.addColorStop(0, "rgba(254, 243, 199, 0.95)");
+      core.addColorStop(0.3, "rgba(251, 191, 36, 0.5)");
+      core.addColorStop(1, "rgba(251, 191, 36, 0)");
+      ctx.fillStyle = core;
+      ctx.beginPath();
+      ctx.arc(0, 0, 18 / z, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.fillStyle = "#fffbeb";
+      ctx.arc(0, 0, 3.6 / z, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = `rgba(251, 191, 36, ${0.3 + 0.25 * breathe})`;
+      ctx.lineWidth = 1.2 / z;
+      ctx.beginPath();
+      ctx.arc(0, 0, (7.5 + 1.5 * breathe) / z, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.restore();
+
+      // ---- 屏幕坐标的说明文字（不随缩放变形）
+      drawSceneLabels(cx, cy, L, oTruth, geo);
+
+      // 法线标注：贴着法线末端，并保证落在可视区域内
+      if (showInfo) {
+        const nrmTip = geo.uy < 0 ? geo.normalUp : geo.normalDown;
+        const ny = clamp(cy + nrmTip.y * 1.14 * z, 18, h - 18);
+        drawPill("法线", cx, ny, {
+          font: "600 11px -apple-system, 'Microsoft YaHei', sans-serif",
+          color: "rgba(203, 213, 225, 0.92)",
+          bg: "rgba(6, 11, 22, 0.7)",
+          border: "rgba(148, 163, 184, 0.32)",
+          height: 20,
+          padX: 8,
+        });
+      }
+
+      // ---- 全反射提示（放在没有光线的空气一侧，不遮挡光路）
+      if (state.tirBlend > 0.35) {
+        ctx.save();
+        ctx.globalAlpha = clamp((state.tirBlend - 0.35) / 0.65, 0, 1);
+        drawPill("🔴 全反射：折射光消失，能量全部反射", cx, cy - L * 0.52, {
+          font: "700 15px -apple-system, 'Microsoft YaHei', sans-serif",
+          color: "#fecaca",
+          bg: "rgba(58, 12, 16, 0.88)",
+          border: "rgba(248, 113, 113, 0.6)",
+          height: 36,
+          padX: 18,
+          glow: "rgba(248, 113, 113, 0.45)",
+          glowBlur: 22,
+        });
+        ctx.restore();
+      }
+    }
+
+    /** 画一条从 O 到端点的光线，带箭头 */
+    function drawRay(x0, y0, x1, y1, color, lineWidth, isIncoming, arrowHead, alpha = 1) {
+      ctx.save();
+      ctx.lineCap = "round";
+      ctx.strokeStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y1);
+
+      // 外层柔光：两层逐渐收窄的半透明描边
+      ctx.globalAlpha = 0.12 * alpha;
+      ctx.lineWidth = lineWidth * 4.8;
+      ctx.stroke();
+      ctx.globalAlpha = 0.24 * alpha;
+      ctx.lineWidth = lineWidth * 2.4;
+      ctx.stroke();
+
+      // 主光线
+      ctx.globalAlpha = alpha;
+      ctx.lineWidth = lineWidth;
+      ctx.shadowColor = color;
+      ctx.shadowBlur = 10 / state.zoom;
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+      ctx.shadowColor = "transparent";
+
+      // 高亮芯线
+      ctx.strokeStyle = "#ffffff";
+      ctx.globalAlpha = 0.4 * alpha;
+      ctx.lineWidth = Math.max(0.5, lineWidth * 0.3);
+      ctx.stroke();
+
+      if (arrowHead !== false) {
+        // 箭头方向：入射光指向 O；反射/折射光背离 O
+        const ang = Math.atan2(y1 - y0, x1 - x0);
+        const tipX = isIncoming ? x0 : x1;
+        const tipY = isIncoming ? y0 : y1;
+        const size = 12 / state.zoom;
+        ctx.fillStyle = color;
+        ctx.globalAlpha = alpha;
+        ctx.beginPath();
+        ctx.moveTo(tipX, tipY);
+        ctx.lineTo(tipX - size * Math.cos(ang - 0.36), tipY - size * Math.sin(ang - 0.36));
+        ctx.lineTo(tipX - size * Math.cos(ang + 0.36), tipY - size * Math.sin(ang + 0.36));
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    function drawSceneLabels(cx, cy, L, o, geo) {
+      const font = "600 11.5px -apple-system, 'Microsoft YaHei', sans-serif";
+      const w = state.width;
+      const h = state.height;
+      const rightLimit = w - 336; // 右侧参数面板的左边界：标签不能伸到面板下面
+
+      const label = (text, pt, color, border) => {
+        ctx.save();
+        ctx.font = font;
+        const pw = ctx.measureText(text).width + 18 + 13;
+        ctx.restore();
+        const ax = cx + pt.x * state.zoom;
+        const ay = clamp(cy + pt.y * state.zoom, 24, h - 24);
+        const side = pt.x < 0 ? -1 : 1;
+        let x = ax + side * 12;
+        let y = ay;
+        let align = side < 0 ? "right" : "left";
+        if (side > 0 && x + pw > rightLimit) {
+          // 会伸到参数面板下面：改为放在光线末端的上方
+          align = "center";
+          x = clamp(ax, pw / 2 + 12, rightLimit - pw / 2);
+          y = Math.max(24, ay - 20);
+        } else if (side < 0 && x - pw < 12) {
+          // 会伸出画面左缘：改为放在光线末端的下方
+          align = "center";
+          x = clamp(ax, pw / 2 + 12, rightLimit - pw / 2);
+          y = Math.min(h - 24, ay + 20);
+        }
+        drawPill(text, x, y, {
+          align, font, height: 22, padX: 9,
+          color, border, borderWidth: 1,
+          bg: "rgba(6, 11, 22, 0.68)", dot: color,
+        });
+      };
+
+      // 入射光线标签
+      label("入射光线", geo.incoming, "#fbbf24", "rgba(251, 191, 36, 0.45)");
+
+      // 反射光线标签
+      label("反射光线", geo.reflected, "#38bdf8", "rgba(56, 189, 248, 0.45)");
+
+      // 折射光线标签
+      if (geo.refracted && state.tirBlend < 0.6) {
+        ctx.save();
+        ctx.globalAlpha = 1 - state.tirBlend / 0.6;
+        label("折射光线", geo.refracted, "#a78bfa", "rgba(167, 139, 250, 0.45)");
+        ctx.restore();
+      }
+    }
+
+    // =================================================================
+    // UI 同步
+    // =================================================================
+    function syncHud() {
+      const o = getOptics();
+      hudDirEl.textContent = o.dirLabel;
+      hudAngleEl.textContent = `${state.targetAngle.toFixed(1)}°`;
+      const phenom = phenomenaLabel(o);
+      hudPhenomEl.textContent = phenom;
+      chipPhenomEl.classList.toggle("danger", phenom === "全反射");
+      chipPhenomEl.classList.toggle("ok", phenom === "反射 + 折射");
+      chipPhenomEl.classList.toggle("warm", phenom === "临界状态");
+      zoomLabelEl.textContent = `${state.targetZoom.toFixed(2)}×`;
+    }
+
+    function syncParamCard() {
+      const o = getOptics();
+      const dimAccent = "rgba(148, 163, 184, 0.4)";
+      const rows = [
+        { label: "入射角 θ₁", val: `${state.targetAngle.toFixed(1)}°`, cls: "warm", accent: "var(--warm)", hot: false },
+        { label: "反射角 θᵣ", val: `${state.targetAngle.toFixed(1)}°`, cls: "", accent: "var(--accent)", hot: false },
+        {
+          label: "折射角 θ₂",
+          val: o.totalInternal ? "—  全反射" : `${o.theta2Deg.toFixed(1)}°`,
+          cls: o.totalInternal ? "dim" : "violet",
+          accent: o.totalInternal ? dimAccent : "var(--violet)",
+          hot: false,
+        },
+        {
+          label: "临界角 θc",
+          val: o.criticalDeg === null ? "—  不存在" : `${o.criticalDeg.toFixed(1)}°`,
+          cls: o.criticalDeg === null ? "dim" : "danger",
+          accent: o.criticalDeg === null ? dimAccent : "var(--danger)",
+          hot: false,
+        },
+      ];
+      paramGridEl.innerHTML = rows
+        .map(
+          (r) =>
+            `<div class="param-box${r.hot ? " hot" : ""}" style="--box-accent:${r.accent}">
+               <div class="param-label">${r.label}</div>
+               <div class="param-val ${r.cls}">${r.val}</div>
+             </div>`
+        )
+        .join("");
+
+      if (document.activeElement !== angleSliderEl) {
+        angleSliderEl.value = String(Math.round(state.targetAngle));
+      }
+      // 滑块颜色：普通折射金色 / 存在临界角玫红 / 全反射红色
+      const accent = o.totalInternal ? "#f87171" : o.criticalDeg !== null ? "#fb7185" : "#fbbf24";
+      angleSliderEl.style.setProperty("--slider-accent", accent);
+      angleSliderEl.style.setProperty("--slider-fill", `${((state.targetAngle / 89) * 100).toFixed(2)}%`);
+    }
+
+    function renderRecords() {
+      recordCountEl.textContent = String(state.records.length);
+      if (!state.records.length) {
+        recordListEl.innerHTML =
+          `<div class="record-empty">捏合 OK 手势记录当前实验数据，对比不同角度与介质。</div>`;
+        return;
+      }
+      recordListEl.innerHTML = state.records
+        .slice()
+        .reverse()
+        .map((r) => {
+          const badgeCls = r.kind;
+          const badgeTxt = r.phenom;
+          const angle2Txt = r.angle2 === null ? "—" : `${r.angle2.toFixed(1)}°`;
+          return `<div class="record-item ${badgeCls}">
+            <div class="record-head">
+              <span class="record-idx">#${r.idx} · ${r.dir} · n ${r.n}</span>
+              <span class="record-badge ${badgeCls}">${badgeTxt}</span>
+            </div>
+            <div class="record-line">入射 ${r.angle1.toFixed(1)}° · 反射 ${r.angleR.toFixed(1)}° · 折射 ${angle2Txt}</div>
+          </div>`;
+        })
+        .join("");
+    }
+
+    function syncAll() {
+      syncHud();
+      syncParamCard();
+      // 任何一次状态变化都可能触发闯关判定（角度/介质/光路方向）
+      checkChallenge();
+    }
+
+    // =================================================================
+    // 手势坞
+    // =================================================================
+    function pulseDockKey(actionName) {
+      const el = dockEl.querySelector(`[data-action="${actionName}"]`);
+      if (!el) return;
+      el.classList.add("pulse");
+      setTimeout(() => el.classList.remove("pulse"), 320);
+    }
+
+    function buildDock() {
+      const items = [
+        { action: "navigate", icon: "👈👉", title: "左右划", hint: "调入射角 ±5° (←/→)", run: () => ctrl.emitAction("navigate", { dir: 1 }, { source_gesture: "ui_button" }) },
+        { action: "adjust", icon: "👆👇", title: "上下划", hint: "换下方介质 (↑/↓)", run: () => ctrl.emitAction("adjust", { delta: 1 }, { source_gesture: "ui_button" }) },
+        { action: "fine_tune", icon: "👉👈", title: "前推 / 后拉", hint: "反转光路方向 ( [ / ] )", run: () => ctrl.emitAction("fine_tune", { delta: 1 }, { source_gesture: "ui_button" }) },
+        { action: "zoom", icon: "🙌", title: "双手拉开/合拢", hint: "缩放视野 (+/-)", run: () => ctrl.emitAction("zoom", { delta: 1 }, { source_gesture: "ui_button" }) },
+        { action: "toggle_play", icon: "✊🖐", title: "握拳 / 张掌", hint: "定格 / 继续 (Space)", run: () => ctrl.emitAction("toggle_play", { state: "toggle" }, { source_gesture: "ui_button" }) },
+        { action: "toggle_info", icon: "✌️", title: "剪刀手", hint: "开关标注 (I)", run: () => ctrl.emitAction("toggle_info", {}, { source_gesture: "ui_button" }) },
+        { action: "confirm", icon: "👌", title: "OK 捏合", hint: "记录实验结果 (Enter)", run: () => ctrl.emitAction("confirm", {}, { source_gesture: "ui_button" }) },
+        { action: "reset", icon: "🔄", title: "双手握拳→张掌", hint: "复位 (R)", run: () => ctrl.emitAction("reset", {}, { source_gesture: "ui_button" }) },
+      ];
+      dockEl.innerHTML = "";
+      for (const it of items) {
+        const btn = document.createElement("button");
+        btn.className = "gesture-key";
+        btn.dataset.action = it.action;
+        btn.innerHTML = `<span class="g-icon">${it.icon}</span><span class="g-meta"><span class="g-title">${it.title}</span><span class="g-hint">${it.hint}</span></span>`;
+        btn.onclick = it.run;
+        dockEl.appendChild(btn);
+      }
+    }
+
+    // =================================================================
+    // 课堂闯关
+    // =================================================================
+    const CHALLENGES = [
+      {
+        text: "把入射角调到 30°（左右划），验证反射角始终等于入射角！",
+        check: () => Math.abs(state.targetAngle - 30) < 0.6,
+      },
+      {
+        text: "保持入射角不变，向上划把水换成玻璃，比较折射光是否更靠近法线！",
+        check: () => state.lowerIdx >= 1,
+      },
+      {
+        text: "后拉反转光路（介质 → 空气）：光沿原路返回，新折射角应该回到你刚才的入射角！",
+        check: () => {
+          if (state.direction !== "up" || state.lastFlipFromAngle === null) return false;
+          const o = getOptics();
+          if (o.theta2Deg === null) return false;
+          return Math.abs(o.theta2Deg - state.lastFlipFromAngle) < 0.8;
+        },
+      },
+      {
+        text: "在介质 → 空气光路下向右划，让入射角停在【临界角】（折射角 90°）！",
+        check: () => {
+          const o = getOptics();
+          return (
+            state.direction === "up" &&
+            o.criticalDeg !== null &&
+            Math.abs(state.targetAngle - o.criticalDeg) < 0.6
+          );
+        },
+      },
+      {
+        text: "再向右划越过临界角，观察折射光消失、只剩反射光的【全反射】！",
+        check: () => getOptics().totalInternal,
+      },
+    ];
+
+    function checkChallenge() {
+      if (!state.challengeMode) return;
+      const idx = state.challengeIdx;
+      if (idx >= CHALLENGES.length) return;
+      if (state.challengeCompleted[idx]) return;
+      if (CHALLENGES[idx].check()) {
+        state.challengeCompleted[idx] = true;
+        SoundFX.playSuccess();
+        const next = idx + 1;
+        if (next >= CHALLENGES.length) {
+          challengeBarEl.classList.add("done");
+          challengeTextEl.textContent = "🎉 全部闯关完成！你已掌握反射、折射、光路可逆与全反射。";
+          state.challengeIdx = CHALLENGES.length;
+          setTimeout(() => spawnCelebration(), 200);
+        } else {
+          state.challengeIdx = next;
+          challengeBarEl.classList.remove("done");
+          challengeTextEl.textContent = CHALLENGES[next].text;
+          showToast("课堂闯关", `✅ 完成第 ${idx + 1} 关，进入第 ${next + 1} 关`);
+        }
+      }
+    }
+
+    function spawnCelebration() {
+      showToast("课堂闯关", "🎉 恭喜通关！反射 · 折射 · 可逆 · 全反射 全部掌握");
+    }
+
+    // =================================================================
+    // 手势 SDK 接入
+    // =================================================================
+    // SDK 没加载时（例如页面被单独拷出去打开）不让整页脚本中断：
+    // 用最小客户端兜底，界面按钮与键盘仍然可用，只是收不到引擎推送的手势。
+    function createFallbackCtrl() {
+      const bus = new Map();
+      const fire = (name, payload) => {
+        const set = bus.get(name);
+        if (set) set.forEach((fn) => { try { fn(payload); } catch (err) { console.error(err); } });
+      };
+      const keyMap = {
+        ArrowRight: ["navigate", { dir: 1 }],
+        ArrowLeft: ["navigate", { dir: -1 }],
+        ArrowUp: ["adjust", { delta: 1 }],
+        ArrowDown: ["adjust", { delta: -1 }],
+        "=": ["zoom", { delta: 1 }],
+        "+": ["zoom", { delta: 1 }],
+        "-": ["zoom", { delta: -1 }],
+        "]": ["fine_tune", { delta: 1 }],
+        "[": ["fine_tune", { delta: -1 }],
+        " ": ["toggle_play", { state: "toggle" }],
+        Space: ["toggle_play", { state: "toggle" }],
+        i: ["toggle_info", {}],
+        I: ["toggle_info", {}],
+        Enter: ["confirm", {}],
+        r: ["reset", {}],
+        R: ["reset", {}],
+      };
+      const client = {
+        _keyboardAttached: false,
+        on(name, fn) {
+          if (typeof fn !== "function") return () => {};
+          if (!bus.has(name)) bus.set(name, new Set());
+          bus.get(name).add(fn);
+          return () => {};
+        },
+        off() {},
+        emitAction(action, params = {}, meta = {}) {
+          fire(action, Object.assign({ source_gesture_zh: "界面点击" }, params, meta));
+          return true;
+        },
+        getStatus() {
+          return { connected: false, controlEnabled: true, labels: [], lastError: "GestureControlClient 未加载" };
+        },
+        _onKeyDown(ev) {
+          if (ev.target && /INPUT|TEXTAREA|SELECT/.test(ev.target.tagName)) return;
+          if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+          const hit = keyMap[ev.key] || keyMap[ev.code];
+          if (!hit) return;
+          ev.preventDefault();
+          client.emitAction(hit[0], hit[1], { source_gesture_zh: "键盘模拟" });
+        },
+        connect() {
+          if (client._keyboardAttached) return client;
+          client._keyboardAttached = true;
+          window.addEventListener("keydown", client._onKeyDown);
+          return client;
+        },
+        disconnect() {
+          if (!client._keyboardAttached) return;
+          window.removeEventListener("keydown", client._onKeyDown);
+          client._keyboardAttached = false;
+        },
+      };
+      return client;
+    }
+
+    const ctrl = window.GestureControlClient
+      ? new window.GestureControlClient({ enableKeyboardFallback: true, minIntervalMs: 140 })
+      : createFallbackCtrl();
+
+    ctrl.on("status", (st) => {
+      connPillEl.classList.toggle("connected", Boolean(st.connected && st.controlEnabled));
+      connPillEl.classList.toggle("paused", Boolean(st.connected && !st.controlEnabled));
+      if (!st.connected) connTextEl.textContent = "等待手势引擎（键鼠可用）";
+      else if (!st.controlEnabled) connTextEl.textContent = "引擎已连接（暂停中）";
+      else connTextEl.textContent = "手势引擎已连接";
+    });
+
+    // 左右划 → 入射角 ±5°
+    ctrl.on("navigate", (ev) => {
+      pulseDockKey("navigate");
+      stepAngle(ev.dir >= 0 ? 1 : -1, ev.source_gesture_zh);
+    });
+
+    // 上下划 → 下方介质折射率 升高 / 降低
+    ctrl.on("adjust", (ev) => {
+      pulseDockKey("adjust");
+      stepMedium(ev.delta >= 0 ? 1 : -1, ev.source_gesture_zh);
+    });
+
+    // 前推 / 后拉 → 反转光路（不再是 zoom 别名）
+    ctrl.on("fine_tune", (ev) => {
+      pulseDockKey("fine_tune");
+      flipDirection(ev.delta >= 0, ev.source_gesture_zh);
+    });
+
+    // 双手拉开 / 合拢 → 观察视野
+    ctrl.on("zoom", (ev) => {
+      pulseDockKey("zoom");
+      stepZoom(ev.delta >= 0 ? 1 : -1, ev.source_gesture_zh);
+    });
+
+    // 握拳 / 张掌 → 定格 / 继续
+    ctrl.on("toggle_play", (ev) => {
+      pulseDockKey("toggle_play");
+      togglePaused(ev.state, ev.source_gesture_zh);
+    });
+
+    // 剪刀手 → 标注显隐
+    ctrl.on("toggle_info", (ev) => {
+      pulseDockKey("toggle_info");
+      toggleInfo(ev.source_gesture_zh);
+    });
+
+    // OK 捏合 → 记录实验结果（不跳转其他案例）
+    ctrl.on("confirm", (ev) => {
+      pulseDockKey("confirm");
+      recordResult(ev.source_gesture_zh);
+    });
+
+    // 双手握拳→张掌 → 复位（记录保留）
+    ctrl.on("reset", (ev) => {
+      pulseDockKey("reset");
+      resetLab(ev.source_gesture_zh);
+    });
+
+    // =================================================================
+    // 按钮与滑块兜底
+    // =================================================================
+    const btnSound = document.getElementById("btnSound");
+    btnSound.onclick = () => {
+      SoundFX.enabled = !SoundFX.enabled;
+      btnSound.classList.toggle("active", SoundFX.enabled);
+      btnSound.textContent = SoundFX.enabled ? "🔊 音效" : "🔇 静音";
+      if (SoundFX.enabled) SoundFX.playSwitch();
+    };
+
+    function toggleProjectionMode() {
+      state.projectionMode = !state.projectionMode;
+      document.body.classList.toggle("projection-mode", state.projectionMode);
+      document.getElementById("btnProjection").classList.toggle("active", state.projectionMode);
+      setTimeout(resize, 280);
+    }
+    document.getElementById("btnProjection").onclick = toggleProjectionMode;
+    document.getElementById("exitProjBtn").onclick = toggleProjectionMode;
+
+    // 投影模式快捷键（按钮提示里写了 F，补齐实现；SDK 的键盘映射不含 F）
+    window.addEventListener("keydown", (ev) => {
+      if (ev.target && /INPUT|TEXTAREA|SELECT/.test(ev.target.tagName)) return;
+      if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+      if (ev.key === "f" || ev.key === "F") {
+        ev.preventDefault();
+        toggleProjectionMode();
+      }
+    });
+
+    const btnChallenge = document.getElementById("btnChallenge");
+    btnChallenge.onclick = () => {
+      state.challengeMode = !state.challengeMode;
+      btnChallenge.classList.toggle("active", state.challengeMode);
+      if (state.challengeMode) {
+        if (state.challengeCompleted.length !== CHALLENGES.length) {
+          state.challengeCompleted = CHALLENGES.map(() => false);
+        }
+        state.challengeIdx = state.challengeCompleted.findIndex((v) => !v);
+        if (state.challengeIdx < 0) state.challengeIdx = CHALLENGES.length;
+        challengeBarEl.classList.add("show");
+        challengeBarEl.classList.remove("done");
+        challengeTextEl.textContent =
+          state.challengeIdx >= CHALLENGES.length
+            ? "🎉 全部闯关完成！可复位后重新挑战。"
+            : CHALLENGES[state.challengeIdx].text;
+        SoundFX.playSwitch();
+      } else {
+        challengeBarEl.classList.remove("show");
+      }
+    };
+
+    document.getElementById("btnMediumUp").onclick = () =>
+      stepMedium(1, "界面按钮");
+    document.getElementById("btnMediumDown").onclick = () =>
+      stepMedium(-1, "界面按钮");
+
+    document.getElementById("btnClearRecords").onclick = () => {
+      if (!state.records.length) {
+        showToast("界面按钮", "暂无实验记录");
+        return;
+      }
+      state.records = [];
+      renderRecords();
+      SoundFX.playSwitch();
+      showToast("界面按钮", "已清空全部实验记录");
+    };
+
+    angleSliderEl.addEventListener("input", (e) => {
+      const v = Number(e.target.value);
+      state.targetAngle = clamp(v, 0, 89);
+      state.stopHits.crit = false;   // 手动滑块允许自由穿越
+      syncAll();
+      checkChallenge();
+    });
+    angleSliderEl.addEventListener("change", () => {
+      SoundFX.playTick(clamp(state.targetAngle / 89, 0, 1));
+    });
+
+    // =================================================================
+    // 主循环
+    // =================================================================
+    let lastFrame = performance.now();
+    function loop(now) {
+      const dt = Math.min(0.05, (now - lastFrame) / 1000);
+      lastFrame = now;
+      state.clock += dt;
+      if (!state.paused) state.time += dt;
+
+      // 平滑：角度、缩放、临界脉冲
+      state.angle = lerp(state.angle, state.targetAngle, Math.min(1, dt * 11));
+      if (Math.abs(state.angle - state.targetAngle) < 0.02) state.angle = state.targetAngle;
+      state.zoom = lerp(state.zoom, state.targetZoom, Math.min(1, dt * 9));
+      if (state.critPulse > 0) state.critPulse = Math.max(0, state.critPulse - dt * 1.1);
+
+      drawOpticsScene();
+      requestAnimationFrame(loop);
+    }
+
+    // =================================================================
+    // 初始化
+    // =================================================================
+    function init() {
+      resize();
+      buildDock();
+      renderRecords();
+      syncAll();
+      window.addEventListener("resize", resize);
+      // 接入手势引擎：挂载键盘兜底监听 + 连接 /ws/actions。
+      // 引擎没启动时 WebSocket 会自动重连，这段时间键盘与界面按钮照常可用。
+      ctrl.connect();
+      requestAnimationFrame(loop);
+      setTimeout(() => {
+        showToast("欢迎使用", "八组手势全部接入 · 左右划调角度，上下划换介质");
+      }, 700);
+    }
+
+    init();
+  </script>
+</body>
+</html>

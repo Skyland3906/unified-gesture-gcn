@@ -75,8 +75,30 @@ def test_validate_detects_external_cdn_and_threejs() -> None:
 def test_store_crud_and_deduplication(tmp_path: Path) -> None:
     store = TeachingCaseStore(tmp_path / "cases")
     initial = store.list_cases()
-    assert len(initial) == 3
+    # 6 个官方内置案例：太阳系、水的三态、3D 生物光学显微镜、光的反射与折射、
+    # 单摆、凸透镜成像
+    assert len(initial) == 6
     assert all(c["builtin"] for c in initial)
+    assert [c["id"] for c in initial] == [
+        "builtin-solar-3d",
+        "builtin-water-states",
+        "builtin-microscope-3d",
+        "builtin-light-optics",
+        "builtin-pendulum",
+        "builtin-convex-lens",
+    ]
+    # 每个内置案例都应声明全部 8 类语义手势（含 v1.1 新增的 fine_tune）
+    for case in initial:
+        assert set(case["gestures"]) == {
+            "navigate",
+            "adjust",
+            "zoom",
+            "fine_tune",
+            "toggle_play",
+            "toggle_info",
+            "confirm",
+            "reset",
+        }
 
     rec1 = store.save_uploaded_case(SAMPLE_CASE_HTML, filename="circuit.html")
     assert rec1["id"] == "simple-circuit"
@@ -90,7 +112,9 @@ def test_store_crud_and_deduplication(tmp_path: Path) -> None:
     # Search & filters
     assert len(store.list_cases(source="uploaded")) == 2
     assert len(store.list_cases(query="李老师")) == 2
-    assert len(store.list_cases(engine="threejs")) == 2  # builtin solar 3D + microscope 3D
+    # threejs 引擎案例：太阳系 + 3D 显微镜
+    threejs_ids = {c["id"] for c in store.list_cases(engine="threejs")}
+    assert threejs_ids == {"builtin-solar-3d", "builtin-microscope-3d"}
 
     # Delete
     assert store.delete_case("simple-circuit") is True
@@ -104,31 +128,40 @@ def test_prompt_template_contains_topic_and_manifest() -> None:
     assert "小学六年级" in prompt
     assert "SCIENCE_CASE_MANIFEST" in prompt
     assert "GestureControlClient" in prompt
+    assert "fine_tune" in prompt
+    assert 'schemaVersion: "1.1"' in prompt
 
 
 def test_cases_platform_api_endpoints(tmp_path: Path) -> None:
     app = create_app(cases_dir=tmp_path / "cases")
     client = TestClient(app)
 
-    # Hub page loads
+    # Hub page loads and maps all 8 semantic gestures (including fine_tune)
     r_hub = client.get("/cases")
     assert r_hub.status_code == 200
     assert "教师科学案例共享平台" in r_hub.text
+    assert 'fine_tune: "👉👈 前推/后拉"' in r_hub.text
 
     # List built-in cases
     r_list = client.get("/api/cases")
     assert r_list.status_code == 200
-    assert r_list.json()["total"] == 3
+    assert r_list.json()["total"] == 6
 
-    # Built-in 3D microscope case loads standalone & inside unified /science lab
+    # Unified /science lab keeps single-button scene switcher, embedded microscope, and v1.1 fine_tune
     r_science = client.get("/science")
     assert r_science.status_code == 200
     assert "btnSwitchScene" in r_science.text
     assert "microscopeFrame" in r_science.text
+    assert 'ctrl.on("fine_tune"' in r_science.text
 
+    # 显微镜案例应可通过 /microscope 路由访问，且静态页与圆角路径正常
+    ids = {c["id"] for c in r_list.json()["cases"]}
+    assert "builtin-microscope-3d" in ids
     r_micro = client.get("/microscope")
     assert r_micro.status_code == 200
     assert "3D 生物光学显微镜实验室" in r_micro.text
+    assert "g.lineTo(x, y + cr);" in r_micro.text
+    assert "g.lineTo(x + cr, y);" not in r_micro.text
     micro_manifest = extract_manifest_from_html(r_micro.text)
     assert micro_manifest["id"] == "builtin-microscope-3d"
     assert micro_manifest["engine"] == "threejs"
@@ -136,6 +169,24 @@ def test_cases_platform_api_endpoints(tmp_path: Path) -> None:
     assert micro_checks["offline_ready"] is True
     assert micro_checks["gesture_ready"] is True
     assert micro_checks["warnings"] == []
+
+    # 光的反射与折射案例应可通过 /optics 路由访问
+    assert "builtin-light-optics" in ids
+    r_optics = client.get("/optics")
+    assert r_optics.status_code == 200
+    assert "光的反射与折射" in r_optics.text
+
+    # 单摆案例应可通过 /pendulum 路由访问
+    assert "builtin-pendulum" in ids
+    r_pendulum = client.get("/pendulum")
+    assert r_pendulum.status_code == 200
+    assert "单摆的秘密" in r_pendulum.text
+
+    # 凸透镜成像案例应可通过 /lens 路由访问
+    assert "builtin-convex-lens" in ids
+    r_lens = client.get("/lens")
+    assert r_lens.status_code == 200
+    assert "凸透镜成像" in r_lens.text
 
     # Prompt generator API
     r_prompt = client.get("/api/cases/prompt-template", params={"topic": "光的反射", "grade": "小学五年级"})

@@ -6,6 +6,82 @@
 
 ---
 
+## 2026-12-09
+
+### 2026-12-09 11:22 | `fix`: 修复教学案例视觉改版分支缺陷并恢复 `/science` 内嵌 3D 显微镜与 v1.1 八手势闭环
+- **恢复 `/science` 统一单按钮切换与内嵌显微镜**（[src/gesture_gcn/web/static/science_lab.html](src/gesture_gcn/web/static/science_lab.html)）：保留新视觉体系的同时恢复 `#btnSwitchScene`（3 场景循环切换：太阳系 / 水的三态 / 3D 显微镜）、`#microscopeFrame` 内嵌视图、`?scene=microscope` 启动参数及 `btnMicroView` / `btnMicroHand` 工具按钮，并将包括 `fine_tune` 与 `confirm` 在内的全部 8 类语义手势透传给内嵌显微镜。
+- **补齐 `science_lab.html` v1.1 八手势与教学交互**：
+  - 底部手势坞扩充为完整 8 键（新增 `fine_tune` 前推/后拉，≤1380px 自动隐藏副标题确保一屏完整展示）。
+  - 太阳系：聚焦地球时上下划 ±15° 精调公转位置并实时刷新节气；`fine_tune` 环绕观察视角 ±18°；`confirm`（OK 捏合）在地球轨道钉金色节气观察点旗标（上限 6，投影模式可见）。
+  - 水的三态：`navigate` 左右划平滑切换宏观烧杯 / 微观分子 / 温度—时间曲线三视图；`adjust` 上下划 ±5℃ 并引入 `stepWaterTemp()` 0℃/100℃ 相变软停与温度金色闪烁；`fine_tune` 切换模拟时间流速 `0.25x / 1x / 4x`；`confirm` 在温度曲线上记录红色实验点（上限 8，随曲线滚动并自动切入曲线视图）；课堂闯关同步更新为 6 关。
+- **修复 `microscope_lab.html` 圆角路径笔误**（[src/gesture_gcn/web/static/microscope_lab.html](src/gesture_gcn/web/static/microscope_lab.html)）：`drawRoundedRect` 第 2226 行 `g.lineTo(x + cr, y)` 修正为 `g.lineTo(x, y + cr)`，消除 HUD 卡片与 3D 标注胶囊左边线斜切问题。
+- **修复案例广场与元数据一致性**（[src/gesture_gcn/web/static/cases_hub.html](src/gesture_gcn/web/static/cases_hub.html)、[src/gesture_gcn/web/case_store.py](src/gesture_gcn/web/case_store.py)）：`GESTURE_LABELS` 补齐 `fine_tune: "👉👈 前推/后拉"`，`.grid` 增加 `align-items: start` 防止展开单卡手势抽屉时拉伸同排卡片；`builtin-microscope-3d` 入口恢复 `/science?scene=microscope`（`/microscope` 独立路由同步保留），太阳系/水三态升级 `2.1.0` 八手势描述，`build_ai_prompt_template()` 同步升级至 `ScienceCase v1.1`（8 类语义动作与 `schemaVersion: "1.1"`）。
+- **回归测试补强**（[tests/test_cases_platform.py](tests/test_cases_platform.py)、[tests/test_inference_and_web.py](tests/test_inference_and_web.py)）：补回 `/science` 单按钮切换/内嵌显微镜/`fine_tune` 断言、`builtin-microscope-3d` 删除保护、`microscope_lab.html` 圆角路径防回退、`cases_hub.html` `fine_tune` 标签、AI 提示词 v1.1 与 `dynamic_push -> fine_tune` 翻译断言。
+
+---
+
+## 2026-12-08
+
+### 2026-12-08 16:42 | `feat`: 新增第六个官方案例「凸透镜成像」八手势光学实验台
+- **新增页面**：[src/gesture_gcn/web/static/lens_lab.html](src/gesture_gcn/web/static/lens_lab.html)（2,671 行 / 108KB，Canvas2D 自绘，零外部依赖，仅引 `/static/gesture-sdk.js`）。可移动的发光蜡烛 + 凸透镜 + 可移动光屏，三条特殊光线实时追踪、光屏上出现倒立/正立实像或虚像。
+- **物理引擎**：`getLensPhysics()` 单一入口——薄透镜成像公式 `1/f = 1/u + 1/v`、像距 `v = uf/(u-f)`、放大率 `m = -v/u`；`u > f` 成倒立实像（v>0），`u < f` 成正立虚像（v<0，光屏上无实像、右侧用虚线画出虚像位置），`u = f` 时 `v = ∞` 判定不成像；物距范围 5～70cm、焦距范围 5～30cm。像高与像距随物距连续变化，光屏清晰度 `Q` 由离焦弥散斑模型实时计算（光屏正好在像距 v 处时 Q=100%）。
+- **三条特殊光线**：① 平行主光轴射入 → 折射后过焦点 F′；② 过光心 → 方向不变；③ 过焦点 F 射入 → 折射后平行主光轴。三条光线在像点精确交汇，实像/虚像两条光路自动切换；画布上标注 F/F′/2F/2F′ 与物距/像距/焦距刻度。
+- **软停设计**：左右划调物距时在 **u=2f（等大成像点）** 与 **u=f（不成像点）** 处软停并 toast 提示"再划一次将越过"；前推/后拉微调光屏时，若光屏靠近清晰像距 v 会软停在 v 附近并提示"已停在清晰像距"，同向再推才越过。
+- **8 类手势全接入**：`navigate` 左右划调物距 u ±5cm（软停 2F/F）；`adjust` 上下划调焦距 f ±5cm（切换镜头，软停 F/2F）；`fine_tune` 前推/后拉微调光屏位置 s ±2cm（对焦操作，与物距/焦距调节彻底分离）；`zoom` 双手拉合缩放观察视野 0.8×～2.5×（只改视图）；`toggle_play` 握拳/张掌定格光线传播；`toggle_info` 剪刀手开关三条特殊光线与焦点标注；`confirm` OK 捏合记录当前实验数据；`reset` 双拳→张掌复位到 f=10 / u=30 / s=15（记录保留）。
+- **教学 UI**：左侧物距/焦距/光屏位置/放大率/像的性质实时参数卡，光屏清晰度百分比与"已对焦"绿色提示，右侧成像情境卡（照相机 / 投影仪 / 放大镜）、实验记录区（按情境着色）、底部 8 键手势坞、投影纯净模式（F 键概念）、5 关课堂闯关（看清倒立缩小实像 → u=2f 等大 → f<u<2f 放大 → u=f 不成像 → u<f 虚像放大镜）。
+- **路由**：[src/gesture_gcn/web/app.py](src/gesture_gcn/web/app.py) 新增 `GET /lens` → `FileResponse(lens_lab.html, Cache-Control: no-store)`。
+- **案例注册**：[src/gesture_gcn/web/case_store.py](src/gesture_gcn/web/case_store.py) 新增 `builtin-convex-lens`（engine canvas2d，url `/lens`，version 1.0.0，8 类手势文案齐全）。
+- **测试**：[tests/test_cases_platform.py](tests/test_cases_platform.py) 内置案例数断言 4→6、id 顺序断言补 `builtin-pendulum` 与 `builtin-convex-lens`、`/api/cases` total 6，新增 `/pendulum` 与 `/lens` 路由 200 及页面标题断言。
+- **验收**：`pytest tests/test_cases_platform.py` 5 passed；全量 `pytest -q` **30 passed**；真机浏览器实测——默认 f=10 / u=30 → v=15.0cm、m=-0.50×、光屏 Q=100%（倒立缩小实像·照相机）；navigate 后 u=35 → v=14.0cm；adjust 换 f=15 → v=26.3cm、Q 降至 14%；fine_tune 推光屏 20→25→**26.3 软停**→31.3；键盘 u 35→30（2F 等大提示）→20（v=37.5）→15 触发 F 软停（v=∞ 不成像、光屏 Q=0%）；越过 F 后 u=10 → v=-30.0cm、m=+3.00×、正立放大虚像（放大镜）；confirm 记录、reset 复位（记录保留）、投影模式与课堂闯关均正常。
+
+### 2026-12-08 16:41 | `feat`: 新增第五个官方案例「单摆的秘密」八手势钟摆实验室
+- **新增页面**：[src/gesture_gcn/web/static/pendulum_lab.html](src/gesture_gcn/web/static/pendulum_lab.html)（2,000 行 / 85.7KB，Canvas2D 自绘，零外部依赖，仅引 `/static/gesture-sdk.js`）。可调摆长、摆球质量与释放角的单摆装置，10 个全振动自动计时并与理论周期同屏对比。
+- **物理引擎**：`getPendulum()` 单一入口——小角度简谐近似 `T = 2π√(L/g)`、角频率 `ω = √(g/L)`、摆动 `θ(t) = θmax·cos(ωt)`；摆长 0.2～1.0m、摆球质量 10～500g、释放角 5～30°。实测周期由逐次过零自动计时得出（连续 10 个全振动，稳定段取平均），与理论值实时对比并显示误差百分比——学生亲手验证"周期与摆长有关、与质量无关"。
+- **8 类手势全接入**：`navigate` 左右划调摆长 ±5cm（软停 0.2/1.0m）；`adjust` 上下划调摆球质量（10g 步进，软停 10/500g）；`fine_tune` 前推/后拉调释放角 ±1°（软停 5/30°）；`zoom` 双手拉合缩放观察视野 0.8×～2.5×（只改视图）；`toggle_play` 握拳/张掌定格摆动；`toggle_info` 剪刀手开关角度盘与物理标注；`confirm` OK 捏合记录一组实验数据；`reset` 双拳→张掌复位到 50cm/100g/10°（记录保留）。
+- **教学 UI**：左侧理论周期 vs 实测周期对比与全振动进度点，右侧实时参数卡（摆长/质量/周期/实测），底部角度盘与摆球质量标签，实验记录区（记录摆长、质量、释放角与实测周期，可与理论值对比），底部 8 键手势坞，投影纯净模式（F 键概念），5 关课堂闯关（验证摆长影响周期 → 验证质量无关 → 实测 vs 理论 → 调释放角观察影响 → 记录完整数据）。
+- **路由**：[src/gesture_gcn/web/app.py](src/gesture_gcn/web/app.py) 新增 `GET /pendulum` → `FileResponse(pendulum_lab.html, Cache-Control: no-store)`。
+- **案例注册**：[src/gesture_gcn/web/case_store.py](src/gesture_gcn/web/case_store.py) 新增 `builtin-pendulum`（engine canvas2d，url `/pendulum`，version 1.0.0，8 类手势文案齐全）。
+- **验收**：真机浏览器实测——默认 L=50cm 理论 T₀=1.419s，10 次全振动实测 1.422s（误差 0.21%）；navigate 后 L=60cm 理论 1.555s、实测 1.561s、计数自动清零；同一摆长下质量 100g 与 200g 实测周期均为 1.422s（验证周期与质量无关）；adjust/fine_tune/confirm/reset 均生效且记录在复位后保留；投影模式与课堂闯关正常。
+
+### 2026-12-08 14:48 | `feat`: 新增第四个官方案例「光的反射与折射」光学实验室
+- **新增页面**：[src/gesture_gcn/web/static/optics_lab.html](src/gesture_gcn/web/static/optics_lab.html)（约 1,150 行，Canvas2D 自绘，零外部依赖，仅引 `/static/gesture-sdk.js`）。两种透明介质的水平分界面 + 实时入射/反射/折射三条光线，全部光学现象由物理规则自动产生。
+- **物理引擎**：`getOptics(angleDegOverride)` 单一入口——反射角恒等于入射角；斯涅耳定律 `n1·sinθ1 = n2·sinθ2`；仅当 `n1 > n2` 时计算临界角 `θc = arcsin(n2/n1)`；`sinθ2 > 1` 时判定全反射（**无任何手动"全反射开关"**）。介质常量 air 1.00 / water 1.33 / glass 1.50 / diamond 2.42。
+- **临界角软停**：跨过临界角时先停在 `θc`（折射角 90°）并 toast 提示"再划一次将进入全反射"，同向再划才越过；用 `state.stopHits.crit` 做一次性标记。介质切换、光路反转后若当前角已超新临界角，立即进入全反射并提示。
+- **光路可逆**：`flipDirection()` 反转后把入射角设为反转前的折射角（`state.lastFlipFromAngle` 记录来源角），几何上严格沿原路径反向传播；toast 显示"新折射角 X° 与原入射角 Y° 对应"。
+- **8 类手势全接入**：`navigate` 左右划调入射角 ±5°（0°～89°，软停不跨越临界）；`adjust` 上下划切换下方介质（水→玻璃→钻石）；**`fine_tune` 前推/后拉反转光路方向**（不是 zoom 别名）；`zoom` 双手拉合缩放观察视野 0.8×～2.5×（只改视图不改角度）；`toggle_play` 握拳/张掌定格光线传播；`toggle_info` 剪刀手开关法线/角度弧/临界角辅助线；`confirm` OK 捏合记录实验数据；`reset` 双拳→张掌复位（记录保留）。
+- **渲染**：`rayGeometry()` 以入射点为原点做镜像与斯涅耳偏折、`drawArc()` 角度弧与数值标注、`drawPhotons()` 流动光子、全反射时 `tirBlend` 平滑淡出折射光并给反射光加强光晕。界面上方恒为空气、下方为待测介质（贴近课本标准光路图），反转光路时是光线上下翻转而非介质对调。
+- **教学 UI**：右侧实时参数卡（入射角/反射角/折射角/临界角，全反射时折射角显示"— 全反射"）、实验记录区（按现象着色：普通/临界/全反射）、底部 8 键手势坞、投影纯净模式（F 键概念）、5 关课堂闯关（30° 验证反射定律 → 换玻璃比较偏折 → 反转验证可逆 → 停在临界角 → 越过观察全反射）。
+- **路由**：[src/gesture_gcn/web/app.py](src/gesture_gcn/web/app.py) 新增 `GET /optics` → `FileResponse(optics_lab.html, Cache-Control: no-store)`。
+- **案例注册**：[src/gesture_gcn/web/case_store.py](src/gesture_gcn/web/case_store.py) 新增 `builtin-light-optics`（engine canvas2d，url `/optics`，version 1.0.0，8 类手势文案齐全）。
+- **测试**：[tests/test_cases_platform.py](tests/test_cases_platform.py) 内置案例数断言 3→4，id 顺序断言补 `builtin-light-optics`，新增 `/optics` 路由 200 与页面标题断言。
+- **验收**：`pytest tests/test_inference_and_web.py tests/test_custom_enrollment.py tests/test_cases_platform.py` **18 passed**；真机浏览器实测——空气→水 45° 折射角 32.12°（理论值一致）、玻璃 30°→19.47°、钻石 30°→11.92°、水→空气临界角 48.75°、60° 全反射、反转后新折射角回到 45.00°；软停实测 45°→48.75°→53.75°、反向回落到 48.75°。
+
+### 2026-12-08 14:15 | `feat`: 接入官方 3D 生物光学显微镜案例，补齐 fine_tune 细准焦
+- **新增页面**：[src/gesture_gcn/web/static/microscope_lab.html](src/gesture_gcn/web/static/microscope_lab.html)（143,916B / 3,342 行，从上游主干同步）。Three.js 全 3D 机械联动光学显微镜：4×/10×/40×/100× DIN 色环物镜转换器、粗准焦螺旋驱动载物台升降、明场/荧光双光源、四张生物玻片实时目镜成像；离线自包含，仅依赖 `/static/vendor/three.min.js` 与 `/static/gesture-sdk.js`。
+- **路由**：[src/gesture_gcn/web/app.py](src/gesture_gcn/web/app.py) 新增 `GET /microscope` → `FileResponse(microscope_lab.html, Cache-Control: no-store)`。
+- **8 类手势对齐（新增 `fine_tune`）**：`ctrl.on("fine_tune")` 处理器插在 `zoom` 与 `toggle_play` 之间，`step = mag >= 350 ? 0.4 : 0.7`（粗调焦为 2.5/4.0，约为其 1/6），调用 `computeSharpness(focus, sp.optimalFocus, state.mag)` 在 toast 中回显"载物台位置 + 实时清晰度百分比"。`buildDock()` 在 `zoom` 后新增 `fine_tune` 条目（`👉👈 前推 / 后拉 · 细准焦螺旋微调 ( [ / ] )`）。
+- **案例 manifest**：`SCIENCE_CASE_MANIFEST` 升 `schemaVersion "1.1"` / `version "2.0.0"`，gestures 补 `fine_tune`，summary 改为"支持 8 类语义手势"。
+- **案例注册**：[src/gesture_gcn/web/case_store.py](src/gesture_gcn/web/case_store.py) 新增 `builtin-microscope-3d`（engine threejs，url `/microscope`），并为两个既有案例补 `fine_tune` 手势文案，使 3 个内置案例手势类别整齐对齐。
+- **测试**：[tests/test_cases_platform.py](tests/test_cases_platform.py) 内置案例数断言 2→3，新增案例 id 顺序断言、每案例 8 类手势集合断言、`/microscope` 路由与页面标题断言，`engine="threejs"` 过滤断言改为按 id 集合比较。
+- **验收**：`pytest tests/test_inference_and_web.py tests/test_custom_enrollment.py tests/test_cases_platform.py` **18 passed**；真机浏览器验证 `/microscope` 渲染正常（THREE.js 可用、3D 画布 1 个、dock 8 个动作键），点击 `fine_tune` 实测载物台 54.7→55.4、清晰度 87%→89%。
+
+### 2026-12-08 11:00 | `feat`: 教学手势语义升级——fine_tune 解绑缩放、confirm 改案例内记录、相变软停与三视图（参考 Kimi 教学案例方案）
+- **设计原则**（参考《三个教学案例手势交互方案》）：一个手势只控一个物理量；离散步进优先；每次手势至少 2 种即时反馈（toast + 音效 + 视觉高亮）。
+- **动作协议 7→8 类（v1.1）**（[src/gesture_gcn/inference/actions.py](src/gesture_gcn/inference/actions.py)）：
+  - 新增 `fine_tune`（精细调节）语义动作，`default_gestures = ["dynamic_push", "dynamic_pull"]`，`params = {"delta": "+1 (前推) | -1 (后拉)"}`；`zoom` 的 default_gestures 移除 dynamic_push/dynamic_pull（前推/后拉与缩放彻底解绑）；`DEFAULT_GESTURE_ACTION_MAP` 同步改映射。
+  - `confirm` 语义改为案例内确认/记录（`zh: "确认 / 记录"`），不再切换实验；`protocol_version` 升至 `"1.1"`。
+- **前端 SDK**（[src/gesture_gcn/web/static/gesture-sdk.js](src/gesture_gcn/web/static/gesture-sdk.js)）：`DEFAULT_GESTURE_MAP` push/pull → `fine_tune`；`emitAction` 连续动作节流集合加入 `fine_tune`；键盘兜底新增 `[` / `]` 触发 `fine_tune` delta ∓1。
+- **互动实验室**（[src/gesture_gcn/web/static/science_lab.html](src/gesture_gcn/web/static/science_lab.html)）：
+  - **太阳系**：聚焦地球时 `adjust`（上下划）改为公转位置 ±15°（`solar.angles[3] ± π/12`，HUD 实时显示节气名），未聚焦时仍调流速；`fine_tune` 环绕观察视角（`targetCamYaw ± 0.31` ≈ ±18°）；`confirm` 在地球公转轨道钉金色节气观察点旗标（`solar.marks`，上限 6，投影纯净模式可见，`drawSolar` 用 `project3DToScreen` 绘制）；`reset` 清空旗标。
+  - **水的三态**：`navigate`（左右划）切换三种观察视图（宏观烧杯/微观分子/温度—时间曲线，`viewMode` + `viewBlend` 平滑插值，烧杯/微观圆/曲线窗三权重交叉过渡，曲线窗从小窗 268×108 生长为居中主视图）；`adjust`（上下划）改为 ±5℃ 并新增 `stepWaterTemp()` 相变软停（0℃/100℃ 首次停在观察点 + toast 提示 + 温度数字金色闪烁，同向再划才越过；预设按钮同规则）；`fine_tune` 调时间流速档位 `WATER_SPEED_STEPS = [0.25, 1, 4]`（`updateWater` 全部动力学乘 `speedScale`）；`confirm` 在曲线上记录实验点（`water.marks` 上限 8，含温度/物态/编号，红点+红圈绘制并随曲线窗口滚动，自动切到曲线视图）；`reset` 清空记录/软停状态/视图/流速。
+  - HUD 文本抽出 `syncHudText()` 供主循环 ~4Hz 轻量刷新（节气、相态、视图、流速实时变化）；手势坞两场景均加入 `fine_tune` 条目并更新 hint；课堂闯关更新为 6 个任务（新增"OK 标记节气观察点"与"曲线视图记录实验点"）。
+- **自定义录入与案例平台**：
+  - [src/gesture_gcn/inference/custom_registry.py](src/gesture_gcn/inference/custom_registry.py)：`SEMANTIC_ACTION_PRESETS` 新增 `fine_tune_push` / `fine_tune_pull` 预设（录入下拉自动出现），`_SEMANTIC_SHORT_ZH` 加 `"fine_tune": "微调"`，confirm 预设文案同步更新。
+  - [src/gesture_gcn/web/case_store.py](src/gesture_gcn/web/case_store.py)：两个内置案例（v2.1.0）的 gestures 元数据与 AI 提示词模板改为 8 类动作语义；manifest 模板 schemaVersion 升 `1.1` 并加 `fine_tune` 字段。
+- **验收**：`pytest tests/test_inference_and_web.py tests/test_custom_enrollment.py` **13 passed**（含语义动作 API、science_lab 动作断言与自定义映射行为回归，`issubset` 断言天然兼容新增动作）。
+
+---
+
 ## 2026-12-07
 
 ### 2026-12-07 16:01 | `fix`: 优化剪刀手识别判据，消除倾斜/微弯/窄 V 场景下误判为握拳
