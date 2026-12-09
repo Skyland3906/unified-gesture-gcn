@@ -8,6 +8,30 @@
 
 ## 2026-12-09
 
+### 2026-12-09 16:48 | `fix`: 修正 PR #7 太阳系公转角弧度单位、全反射粒子方向与实验记录编号/CSV 细节
+- **`science_lab.html` 太阳系公转角单位修正**（[src/gesture_gcn/web/static/science_lab.html](src/gesture_gcn/web/static/science_lab.html)）：由直接显示未归一化弧度 `solar.angles[3].toFixed(1)` 改为基于 `season.angle` 换算 `0.0°–359.9°` 真实角度（`((season.angle * 180) / Math.PI).toFixed(1)`）。
+- **`optics_lab.html` 全反射粒子方向修正**（[src/gesture_gcn/web/static/optics_lab.html](src/gesture_gcn/web/static/optics_lab.html)）：由固定写死 `dir: -Math.PI * 0.25`（误向空气侧上方喷发）改为动态沿真实反射光线方向 `Math.atan2(geo.reflected.y, geo.reflected.x)` 扇形喷发。
+- **记录编号、满限提示与 CSV 健壮性**（[src/gesture_gcn/web/static/science_lab.html](src/gesture_gcn/web/static/science_lab.html)）：画布旗标/曲线红点与 toast 统一复用 `pushRecord()` 返回的跨场景序号 `rec.no`，清空按钮同步重置 `markSeq` 并主动 `.blur()` 防止按键误重触发；超限挤出提示并入 `confirm` toast 避免被覆盖；`exportRecords()` 补充 CSV 单元格引号转义并延迟 1s 释放 `ObjectURL`。
+- **文档与测试**：清理 [docs/UPDATES.md](docs/UPDATES.md) 夹带的 `\r` 换行符，并在 [tests/test_cases_platform.py](tests/test_cases_platform.py) 补充公转角换算与全反射粒子方向回归断言。
+
+### 2026-12-09 15:29 | `feat`: 光学实验室补齐隔空粒子反馈，太阳系/水三态新增实验记录面板与 CSV 导出
+- **`/optics` 粒子与庆祝反馈**（[src/gesture_gcn/web/static/optics_lab.html](src/gesture_gcn/web/static/optics_lab.html)，+98 行，零 CSS 改动）：
+  - 新增 `state.particles` / `state.tirFlashed` 与 `spawnBurst(x, y, opts)` / `updateParticles(dt)` / `drawParticles()` 三个函数（照 `lens_lab.html` 同款结构）。
+  - **触发点一**：`recordResult(source)` 内 `state.records.push(rec)` 之后，以画布中心为原点喷发 14 粒金色粒子（`#fbbf24` / `#fde68a`，speed 200）。
+  - **触发点二**：`drawOpticsScene()` 内 `state.tirBlend` 平滑之后做边沿闩锁——`const wasTir = state.tirFlashed; state.tirFlashed = state.tirBlend > 0.6;` 仅在 `!wasTir && state.tirFlashed` 时沿反射方向迸发 22 粒红色粒子（`#f87171` / `#fca5a5`），进入全反射 / 退回折射 / 再次进入各触发一次，避免每帧连喷。
+  - **触发点三**：`checkChallenge()` 单关通过补 3 粒星火；`spawnCelebration()` 由原「仅一句 `showToast`」的占位实现补实为 60 粒四色礼花（金 / 紫 / 蓝 / 红 / 绿，speed 420，size 6）。
+  - **绘制纪律**：`drawParticles()` 位于 `ctx.translate(cx, cy); ctx.scale(z, z)` 缩放层之外（`ctx.restore()` 后 `setTransform(dpr, 0, 0, dpr, 0, 0)`），逐粒绘制后重置 transform，粒子不随 `state.zoom` 被放大拉飞；不使用 `shadowBlur`；总数硬上限 90 颗、单粒生命周期 ≤1.2s；粒子不写入 `state.records`、不参与 `getOptics()` 任何光学计算。
+- **`/science` 实验记录面板**（[src/gesture_gcn/web/static/science_lab.html](src/gesture_gcn/web/static/science_lab.html)，+169 行含 CSS）：
+  - **DOM**：侧栏 `.info-card` 内新增 `.record-box`（`#scienceRecordBox`）——`#recordTitleText` 标题、`#recordCount` 计数胶囊、`#btnExportRecords`（默认 `hidden`）、`#btnClearRecords`、`#recordList` 与空态引导文案；配套 `.record-box` / `.record-list` / `.record-item(.ok/.warn/.info)` / `.record-badge` / `.record-sub` 一组样式。
+  - **数据**：`state.records`（`{ no, scene, label, sub, tone, t }`）+ `state.recSeq` 跨场景连续编号，`RECORD_LIMIT = 24`，超出 `shift()` 并 toast 提示；原 `solar.marks`（≤6）/ `water.marks`（≤8）保持不动，仅作画布视觉标记。
+  - **写入**：`pushRecord(rec)` 统一入口；`ctrl.on("confirm")` 两分支各补一次——太阳系记节气名 + 公转角（`tone: "info"`），水三态记温度 + 物态（`melting` / `gas` 判为 `warn`，注意 `getWaterPhaseInfo()` 只有 `solid / melting / liquid / gas` 四值，没有 `boiling`）。
+  - **渲染**：`renderRecords()` 按 `state.activeScene` 切换标题与数据源、倒序渲染、空态回退；在 `syncUI()` 末尾统一调用，使所有既有 `syncUI()` 触发点（confirm / reset / 切场景 / 其余手势）自动重绘。
+  - **导出**：`exportRecords()` 生成带 `\uFEFF` BOM 的 CSV（`序号,时间,场景,观测值,备注`），`Blob` + `URL.createObjectURL` 本地下载，离线可用，Excel 直开不乱码；记录 ≥3 条时按钮解除 `hidden`。
+  - **双清一致性**：清空按钮与 `ctrl.on("reset")` 分支均按当前场景 `filter(r => r.scene !== scene)` 清记录列表，同时清对应 `marks` / `markSeq`，杜绝「列表已空、画布旗标还在」与反向穿帮；清空只影响当前场景，另一场景记录保留。
+  - **闯关解耦**：两条判定由 `marks.length >= 1` 改读 `state.records.some(r => r.scene === ...)`，画布视觉上限（6 / 8）与课堂记录上限（24）彻底分离。
+- **验收**：无头 CDP 实测 1280×720 与 1536×860 两尺寸、39 项全绿——optics 载入无 JS 错误、记录触发 14 粒、全反射进入触发/退回复位/二次进入再触发、粒子峰值 85–86（≤90）、1.5s 后清零、单关星火 3 粒；science 记录卡初始态、太阳系 3 条带节气与公转角、满 3 条出现导出按钮、切场景后标题切换且编号连续（#4 / #5）、24 条上限、清空生效；回归 `/`、`/pendulum`、`/lens`、`/microscope`、`/cases` 均无 JS 报错；`pytest -q` **34 passed**。
+- **未覆盖项**：连续划动 30s 的帧率压测只做了粒子峰值与清零量化检查；CSV 只验证了按钮显隐与 BOM 写入代码，未人工在 Excel 中打开核对。
+
 ### 2026-12-09 11:40 | `docs`: 同步更新 README、ROADMAP 与 AGENT 的待办进度、6 大案例与新工具速查，并同步 GitHub Issues 状态
 - **待解决问题状态对齐**（[README.md](README.md)、[docs/ROADMAP.md](docs/ROADMAP.md)、[docs/AGENT.md](docs/AGENT.md)）：
   - 将已落地闭环的 `#3`（小学基础科学 6 大官方案例 + `/cases` 平台）、`#4`（自定义多角度手势录入与热绑定）与 `#5`（远距离 ROI 增强，1.5m/2.5m 基准 99.22%）更新为已完成；

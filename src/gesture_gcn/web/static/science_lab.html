@@ -591,6 +591,51 @@
     }
     .quiz-box strong { color: #c4b5fd; display: block; margin-bottom: 3px; }
 
+    /* ---------- 实验记录卡 ---------- */
+    .record-box {
+      margin-top: 12px;
+      padding: 11px 12px 12px;
+      border-radius: 12px;
+      background: linear-gradient(180deg, rgba(15, 23, 42, 0.78), rgba(15, 23, 42, 0.56));
+      border: 1px solid var(--border);
+    }
+    .record-box .card-title {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      font-size: 12.5px; font-weight: 700; color: #dbe4f0; letter-spacing: 0.04em; margin-bottom: 9px;
+    }
+    .record-title { display: inline-flex; align-items: center; gap: 6px; }
+    .record-actions { display: inline-flex; align-items: center; gap: 6px; }
+    .count-pill {
+      display: inline-block; min-width: 20px; padding: 1px 7px; text-align: center;
+      border-radius: 999px; font-size: 11px; font-weight: 700; letter-spacing: 0;
+      font-variant-numeric: tabular-nums;
+      background: rgba(56, 189, 248, 0.12); color: #7dd3fc;
+      border: 1px solid rgba(56, 189, 248, 0.26);
+    }
+    .mini-btn {
+      border: 1px solid var(--border); background: rgba(30, 41, 59, 0.7); color: var(--muted);
+      font-family: inherit; font-size: 10.5px; padding: 3px 9px; border-radius: 7px;
+      cursor: pointer; transition: all 0.16s ease;
+    }
+    .mini-btn:hover { color: #fca5a5; border-color: rgba(248, 113, 113, 0.5); background: rgba(69, 10, 10, 0.5); }
+    .mini-btn[hidden] { display: none; }
+    .record-list { display: grid; gap: 6px; max-height: 168px; overflow-y: auto; padding-right: 3px; }
+    .record-list::-webkit-scrollbar { width: 5px; }
+    .record-list::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.3); border-radius: 4px; }
+    .record-item {
+      display: grid; grid-template-columns: 26px 1fr auto; align-items: center; gap: 8px;
+      padding: 6px 9px; border-radius: 10px; font-size: 12px;
+      background: rgba(148, 163, 184, 0.08);
+      border-left: 2px solid rgba(148, 163, 184, 0.4);
+    }
+    .record-item.ok   { border-left-color: #34d399; }
+    .record-item.warn { border-left-color: #fbbf24; }
+    .record-item.info { border-left-color: #7dd3fc; }
+    .record-badge { font-size: 11px; color: var(--muted); text-align: right; font-variant-numeric: tabular-nums; }
+    .record-main { font-weight: 600; color: #e2e8f0; }
+    .record-sub { font-size: 11px; color: var(--muted); }
+    .record-empty { font-size: 12px; line-height: 1.7; color: var(--muted); padding: 4px 2px; }
+
     /* Action Toast */
     .action-toast {
       position: absolute;
@@ -807,6 +852,25 @@
         <p id="infoDesc"></p>
         <div class="info-metrics" id="infoMetrics"></div>
         <div class="quiz-box" id="infoQuiz"></div>
+        <div class="record-box" id="scienceRecordBox">
+          <div class="card-title">
+            <span class="record-title">
+              <span id="recordTitleText">📒 实验记录</span>
+              <span class="count-pill" id="recordCount">0</span>
+            </span>
+            <span class="record-actions">
+              <button class="mini-btn" id="btnExportRecords" hidden>导出</button>
+              <button class="mini-btn" id="btnClearRecords">清空</button>
+            </span>
+          </div>
+          <div class="record-list" id="recordList">
+            <div class="record-empty">
+              捏合 OK 手势记录当前状态：<br>
+              太阳系记录地球节气与公转角度，水的三态记录温度与物态。<br>
+              记录会自动带上场景与时刻，可清空后重新采集。
+            </div>
+          </div>
+        </div>
       </aside>
     </main>
 
@@ -905,6 +969,8 @@
         time: 0,
         confetti: [],
         fxRings: [],
+        records: [],   // 课堂实验记录：{ no, scene, label, sub, tone, t }
+        recSeq: 0,     // 跨场景连续编号
       };
 
       function spawnConfetti(cx, cy, count = 42) {
@@ -3397,7 +3463,7 @@
         {
           scene: "solar",
           text: "用「OK 捏合」在地球公转轨道上标记至少 1 枚金色节气观察点旗标！",
-          check: () => state.activeScene === "solar" && solar.marks.length >= 1,
+          check: () => state.activeScene === "solar" && state.records.some((r) => r.scene === "solar"),
         },
         {
           scene: "water",
@@ -3412,7 +3478,7 @@
         {
           scene: "water",
           text: "用「OK 捏合」在温度—时间曲线上记录至少 1 个实验数据点！",
-          check: () => state.activeScene === "water" && water.marks.length >= 1,
+          check: () => state.activeScene === "water" && state.records.some((r) => r.scene === "water"),
         },
       ];
       let challengeIdx = 0;
@@ -3533,6 +3599,110 @@
         el.classList.add("pulse");
         setTimeout(() => el.classList.remove("pulse"), 520);
       }
+
+      // ---------- 实验记录：画布 marks 之外另存一份课堂列表 ----------
+      const RECORD_LIMIT = 24;
+
+      function pushRecord(rec) {
+        state.recSeq += 1;
+        const entry = { no: state.recSeq, t: Date.now(), ...rec };
+        state.records.push(entry);
+        let evicted = false;
+        if (state.records.length > RECORD_LIMIT) {
+          state.records.shift();
+          evicted = true;
+        }
+        return { rec: entry, evicted };
+      }
+
+      function renderRecords() {
+        const box = document.getElementById("scienceRecordBox");
+        const listEl = document.getElementById("recordList");
+        const countEl = document.getElementById("recordCount");
+        const titleEl = document.getElementById("recordTitleText");
+        const exportBtn = document.getElementById("btnExportRecords");
+        if (!box || !listEl || !countEl || !titleEl) return;
+
+        const scene = state.activeScene;
+        if (scene !== "solar" && scene !== "water") {
+          box.style.display = "none";
+          return;
+        }
+        box.style.display = "";
+        const solarMode = scene === "solar";
+        titleEl.textContent = solarMode ? "🌍 地球轨道节气标记" : "🌡️ 温度—时间采样";
+
+        const rows = state.records.filter((r) => r.scene === scene);
+        countEl.textContent = String(rows.length);
+        if (exportBtn) exportBtn.hidden = rows.length < 3;
+
+        if (!rows.length) {
+          listEl.innerHTML = `<div class="record-empty">捏合 OK 手势记录当前状态：<br>${
+            solarMode ? "记录地球节气与公转角度，最多 6 个画布旗标。" : "记录温度与物态，最多 8 个曲线采样点。"
+          }</div>`;
+          return;
+        }
+        listEl.innerHTML = rows
+          .slice()
+          .reverse()
+          .map(
+            (r) => `<div class="record-item ${r.tone}">
+              <span class="record-badge">#${r.no}</span>
+              <span class="record-main">${r.label}</span>
+              <span class="record-sub">${r.sub}</span>
+            </div>`
+          )
+          .join("");
+      }
+
+      function csvCell(val) {
+        const s = String(val ?? "");
+        return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+      }
+
+      function exportRecords() {
+        const head = "序号,时间,场景,观测值,备注\n";
+        const body = state.records
+          .map((r) =>
+            [
+              r.no,
+              new Date(r.t).toLocaleString("zh-CN"),
+              r.scene === "solar" ? "太阳系" : "水的三态",
+              r.label,
+              r.sub,
+            ]
+              .map(csvCell)
+              .join(",")
+          )
+          .join("\n");
+        const blob = new Blob(["\uFEFF" + head + body], { type: "text/csv;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `实验记录_${new Date().toISOString().slice(0, 10)}.csv`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+
+      document.getElementById("btnClearRecords").onclick = (ev) => {
+        if (ev.currentTarget) ev.currentTarget.blur();
+        const scene = state.activeScene;
+        state.records = state.records.filter((r) => r.scene !== scene);
+        if (scene === "solar") {
+          solar.marks.length = 0;
+          solar.markSeq = 0;
+        } else if (scene === "water") {
+          water.marks.length = 0;
+          water.markSeq = 0;
+        }
+        syncUI();
+        showToast("实验记录", "已清空当前场景的实验记录");
+      };
+
+      document.getElementById("btnExportRecords").onclick = (ev) => {
+        if (ev.currentTarget) ev.currentTarget.blur();
+        exportRecords();
+      };
 
       function renderPresets() {
         presetStrip.innerHTML = "";
@@ -3661,6 +3831,7 @@
         }
 
         renderPresets();
+        renderRecords();
       }
 
       function selectPlanet(idx) {
@@ -3952,17 +4123,25 @@
         SoundFX.playSuccess();
         if (state.activeScene === "solar") {
           const season = getEarthSeasonInfo(solar.angles[3]);
-          solar.markSeq += 1;
+          const orbitDeg = ((season.angle * 180) / Math.PI).toFixed(1);
+          const { rec, evicted } = pushRecord({
+            scene: "solar",
+            label: season.name.split(" · ")[0],
+            sub: `公转角 ${orbitDeg}°`,
+            tone: "info",
+          });
+          solar.markSeq = rec.no;
           solar.marks.push({
-            seq: solar.markSeq,
+            seq: rec.no,
             angle: solar.angles[3],
             shortName: season.name.split(" · ")[0],
           });
           if (solar.marks.length > 6) solar.marks.shift();
           syncUI();
+          const evictNote = evicted ? `（已满 ${RECORD_LIMIT} 条，挤出最早一条）` : "";
           showToast(
             ev.source_gesture_zh,
-            `🚩 已在地球轨道标记 #${solar.markSeq}：${season.name}（${solar.marks.length}/6）`
+            `🚩 已在地球轨道标记 #${rec.no}：${season.name} · ${orbitDeg}°${evictNote}`
           );
         } else {
           const info = getWaterPhaseInfo(water.temp);
@@ -3974,9 +4153,15 @@
               : info.phase === "liquid"
               ? "液态"
               : "气态";
-          water.markSeq += 1;
+          const { rec, evicted } = pushRecord({
+            scene: "water",
+            label: `${Math.round(water.temp)}℃`,
+            sub: phaseShort,
+            tone: info.phase === "melting" || info.phase === "gas" ? "warn" : "ok",
+          });
+          water.markSeq = rec.no;
           water.marks.push({
-            seq: water.markSeq,
+            seq: rec.no,
             temp: water.temp,
             phaseShort,
             sampleIdx: water.sampleCounter,
@@ -3984,9 +4169,10 @@
           if (water.marks.length > 8) water.marks.shift();
           water.viewMode = 2; // 自动平滑切至曲线视图展示刚记录的点
           syncUI();
+          const evictNote = evicted ? `（已满 ${RECORD_LIMIT} 条，挤出最早一条）` : "";
           showToast(
             ev.source_gesture_zh,
-            `📌 曲线已记录 #${water.markSeq}：${Math.round(water.temp)}℃（${phaseShort}）`
+            `📌 曲线已记录 #${rec.no}：${Math.round(water.temp)}℃（${phaseShort}）${evictNote}`
           );
         }
       });
@@ -3999,6 +4185,8 @@
         pulseDockAction("reset");
         SoundFX.playSwitch();
         state.paused = false;
+        // 记录列表与画布标记必须同步清（双清），否则列表空而画布仍有旗标/红点
+        state.records = state.records.filter((r) => r.scene !== state.activeScene);
         if (state.activeScene === "solar") {
           solar.selectedIdx = 0;
           solar.targetZoom = 1.0;

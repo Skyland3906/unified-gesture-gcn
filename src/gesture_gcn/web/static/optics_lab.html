@@ -532,6 +532,8 @@
       paused: false,
       projectionMode: false,
       records: [],
+      particles: [],                // 纯视觉粒子：{ x, y, vx, vy, t, life, w, h, rot, vrot, color, gravity }
+      tirFlashed: false,            // 全反射边沿触发闩锁（一次性，不参与任何物理计算）
       stopHits: { crit: false },   // 临界角软停一次性标记
       lastFlipFromAngle: null,     // 最近一次反转前的入射角（用于光路可逆闯关判定）
       tirBlend: 0,                 // 全反射视觉过渡 0→1
@@ -819,6 +821,11 @@
         kind: o.totalInternal ? "tir" : phenom === "临界状态" ? "crit" : "normal",
       };
       state.records.push(rec);
+      spawnBurst(state.width / 2, state.height / 2, {
+        count: 14,
+        colors: ["#fbbf24", "#fde68a"],
+        speed: 200,
+      });
       SoundFX.playRecord();
       renderRecords();
       showToast(
@@ -1234,6 +1241,64 @@
       ctx.globalAlpha = 1;
     }
 
+    // ---------- 粒子：纯视觉，零物理副作用 ----------
+    function spawnBurst(x, y, {
+      count = 14,
+      colors = ["#fbbf24"],
+      speed = 220,
+      spread = Math.PI * 0.9,
+      dir = -Math.PI / 2,
+      gravity = 520,
+      size = 4,
+    } = {}) {
+      for (let i = 0; i < count; i++) {
+        const a = dir + (Math.random() - 0.5) * spread;
+        const v = speed * (0.55 + Math.random() * 0.6);
+        state.particles.push({
+          x, y,
+          vx: Math.cos(a) * v,
+          vy: Math.sin(a) * v,
+          t: 0,
+          life: 0.7 + Math.random() * 0.5,
+          w: size * (0.6 + Math.random() * 0.8),
+          h: size * (0.6 + Math.random() * 0.8),
+          rot: Math.random() * Math.PI * 2,
+          vrot: (Math.random() - 0.5) * 12,
+          color: colors[(Math.random() * colors.length) | 0],
+          gravity,
+        });
+      }
+    }
+
+    function updateParticles(dt) {
+      if (!state.particles.length) return;
+      for (const p of state.particles) {
+        p.t += dt;
+        p.vy += p.gravity * dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.rot += p.vrot * dt;
+      }
+      state.particles = state.particles.filter((p) => p.t < p.life);
+      if (state.particles.length > 90) {
+        state.particles.splice(0, state.particles.length - 90);
+      }
+    }
+
+    function drawParticles() {
+      if (!state.particles.length) return;
+      ctx.save();
+      for (const p of state.particles) {
+        ctx.globalAlpha = Math.pow(1 - p.t / p.life, 1.5);
+        ctx.fillStyle = p.color;
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rot);
+        ctx.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+        ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+      }
+      ctx.restore();
+    }
+
     function drawOpticsScene() {
       const w = state.width;
       const h = state.height;
@@ -1257,6 +1322,21 @@
       const tirTarget = oTruth.totalInternal ? 1 : 0;
       state.tirBlend = lerp(state.tirBlend, tirTarget, 0.14);
       if (state.tirBlend < 0.004) state.tirBlend = 0;
+
+      // ---- 全反射边沿触发（闩锁：每次进入只放一次，退回折射后自动复位）
+      const wasTir = state.tirFlashed;
+      state.tirFlashed = state.tirBlend > 0.6;
+      if (!wasTir && state.tirFlashed) {
+        const reflDir = Math.atan2(geo.reflected.y, geo.reflected.x);
+        spawnBurst(cx, cy, {
+          count: 22,
+          colors: ["#f87171", "#fca5a5"],
+          speed: 260,
+          spread: Math.PI * 0.55,
+          dir: reflDir,
+          gravity: 380,
+        });
+      }
 
       ctx.save();
       ctx.translate(cx, cy);
@@ -1449,6 +1529,10 @@
         });
         ctx.restore();
       }
+
+      // ---- 粒子必须画在缩放层之外，否则会跟着 state.zoom 被放大拉飞
+      ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+      drawParticles();
     }
 
     /** 画一条从 O 到端点的光线，带箭头 */
@@ -1726,6 +1810,12 @@
           state.challengeIdx = next;
           challengeBarEl.classList.remove("done");
           challengeTextEl.textContent = CHALLENGES[next].text;
+          spawnBurst(state.width / 2, state.height / 2, {
+            count: 3,
+            colors: ["#fbbf24", "#fde68a"],
+            speed: 180,
+            size: 5,
+          });
           showToast("课堂闯关", `✅ 完成第 ${idx + 1} 关，进入第 ${next + 1} 关`);
         }
       }
@@ -1733,6 +1823,14 @@
 
     function spawnCelebration() {
       showToast("课堂闯关", "🎉 恭喜通关！反射 · 折射 · 可逆 · 全反射 全部掌握");
+      spawnBurst(state.width / 2, state.height * 0.42, {
+        count: 60,
+        colors: ["#fbbf24", "#a78bfa", "#7dd3fc", "#f87171", "#34d399"],
+        speed: 420,
+        spread: Math.PI * 2,
+        gravity: 620,
+        size: 6,
+      });
     }
 
     // =================================================================
@@ -1958,6 +2056,7 @@
       state.zoom = lerp(state.zoom, state.targetZoom, Math.min(1, dt * 9));
       if (state.critPulse > 0) state.critPulse = Math.max(0, state.critPulse - dt * 1.1);
 
+      updateParticles(dt);
       drawOpticsScene();
       requestAnimationFrame(loop);
     }

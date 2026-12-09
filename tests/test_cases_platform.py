@@ -147,12 +147,16 @@ def test_cases_platform_api_endpoints(tmp_path: Path) -> None:
     assert r_list.status_code == 200
     assert r_list.json()["total"] == 6
 
-    # Unified /science lab keeps single-button scene switcher, embedded microscope, and v1.1 fine_tune
+    # Unified /science lab keeps single-button scene switcher, embedded microscope, v1.1 fine_tune, and records panel
     r_science = client.get("/science")
     assert r_science.status_code == 200
     assert "btnSwitchScene" in r_science.text
     assert "microscopeFrame" in r_science.text
     assert 'ctrl.on("fine_tune"' in r_science.text
+    assert "scienceRecordBox" in r_science.text
+    assert "btnExportRecords" in r_science.text
+    assert "season.angle * 180" in r_science.text
+    assert "solar.angles[3].toFixed(1)" not in r_science.text
 
     # 显微镜案例应可通过 /microscope 路由访问，且静态页与圆角路径正常
     ids = {c["id"] for c in r_list.json()["cases"]}
@@ -170,11 +174,13 @@ def test_cases_platform_api_endpoints(tmp_path: Path) -> None:
     assert micro_checks["gesture_ready"] is True
     assert micro_checks["warnings"] == []
 
-    # 光的反射与折射案例应可通过 /optics 路由访问
+    # 光的反射与折射案例应可通过 /optics 路由访问，且全反射粒子沿真实反射光线方向喷发
     assert "builtin-light-optics" in ids
     r_optics = client.get("/optics")
     assert r_optics.status_code == 200
     assert "光的反射与折射" in r_optics.text
+    assert "Math.atan2(geo.reflected.y, geo.reflected.x)" in r_optics.text
+    assert "dir: -Math.PI * 0.25" not in r_optics.text
 
     # 单摆案例应可通过 /pendulum 路由访问
     assert "builtin-pendulum" in ids
