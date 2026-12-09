@@ -14,7 +14,9 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         description="Run live webcam hand gesture recognition Web Studio."
     )
-    parser.add_argument("--host", type=str, default="0.0.0.0")
+    # 默认只监听本机回环：摄像头画面、语义动作 WebSocket 与案例上传/删除接口均无鉴权，
+    # 绑定 0.0.0.0 会把整套能力暴露给局域网内任意设备。需要局域网/容器访问时显式传 --host 0.0.0.0。
+    parser.add_argument("--host", type=str, default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument(
         "--config",

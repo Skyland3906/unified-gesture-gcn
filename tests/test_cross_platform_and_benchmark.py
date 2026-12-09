@@ -92,6 +92,20 @@ def test_preflight_check_and_launchers() -> None:
     assert "preflight_check.py" in win_all.read_text(encoding="utf-8")
 
 
+def test_run_web_defaults_to_loopback_host(monkeypatch: Any) -> None:
+    run_web = _load_script_module("run_web_test_mod", "scripts/run_web.py")
+
+    monkeypatch.setattr(sys, "argv", ["run_web.py"])
+    args = run_web.parse_args()
+    # 摄像头画面与无鉴权 API 默认只对本机开放
+    assert args.host == "127.0.0.1"
+    assert args.port == 8000
+
+    # 显式传参仍可对外监听（Docker / 局域网演示）
+    monkeypatch.setattr(sys, "argv", ["run_web.py", "--host", "0.0.0.0"])
+    assert run_web.parse_args().host == "0.0.0.0"
+
+
 def test_quantitative_benchmark_and_markdown_report() -> None:
     ckpt = PROJECT_ROOT / "checkpoints" / "unified_gesture_gcn.pt"
     assert ckpt.is_file()

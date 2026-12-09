@@ -224,3 +224,45 @@ def test_cases_platform_api_endpoints(tmp_path: Path) -> None:
     r_del = client.delete("/api/cases/simple-circuit")
     assert r_del.status_code == 200
     assert client.get("/cases/simple-circuit").status_code == 404
+
+
+def test_uploaded_case_served_in_opaque_origin_sandbox(tmp_path: Path) -> None:
+    """上传案例与主站同源隔离：不给 allow-same-origin，案例页运行在不透明源里。"""
+    app = create_app(cases_dir=tmp_path / "cases")
+    client = TestClient(app)
+    assert (
+        client.post(
+            "/api/cases/upload",
+            json={"filename": "simple_circuit.html", "html": SAMPLE_CASE_HTML},
+        ).status_code
+        == 200
+    )
+
+    r = client.get("/cases/simple-circuit")
+    assert r.status_code == 200
+    csp = r.headers["content-security-policy"]
+    assert "sandbox" in csp
+    # 关键：不给 allow-same-origin，案例页无法读取本站 API 响应、localStorage 与 cookie
+    assert "allow-same-origin" not in csp
+    # 单文件案例仍需脚本、CSV 下载与「返回案例广场」导航
+    for token in ("allow-scripts", "allow-downloads", "allow-top-navigation"):
+        assert token in csp
+
+    # 内置案例页不受沙箱限制，仍在主站源下运行
+    assert "content-security-policy" not in client.get("/science").headers
+
+
+def test_science_dock_adjust_hint_is_state_aware() -> None:
+    """手势坞「上下划」文案按状态生成，不再是含糊的「流速 / 地球节气」。"""
+    app = create_app()
+    client = TestClient(app)
+    r = client.get("/science")
+    assert r.status_code == 200
+    assert "流速 / 地球节气" not in r.text
+    assert "function solarAdjustHint()" in r.text
+    assert "function syncDockHint()" in r.text
+    assert "拨地球节气 ±15° (↑/↓)" in r.text
+    assert "调公转流速 ±0.4x (↑/↓)" in r.text
+    # selectPlanet -> syncUI -> syncDockHint：切换聚焦星球时文案即时刷新
+    assert "syncDockHint();" in r.text
+
