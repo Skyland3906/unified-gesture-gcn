@@ -126,42 +126,67 @@
       border: 1px solid rgba(251, 191, 36, 0.38);
     }
 
-    .scene-tabs {
-      display: flex;
-      gap: 4px;
-      padding: 4px;
-      border-radius: 13px;
-      background: rgba(9, 16, 31, 0.72);
-      border: 1px solid var(--border);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
-    }
-    .scene-tab {
+    .scene-cycle-btn {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
-      height: 30px;
-      padding: 0 14px;
-      border-radius: 10px;
-      border: 1px solid transparent;
-      background: transparent;
-      color: var(--muted);
+      gap: 8px;
+      height: 36px;
+      padding: 0 10px 0 13px;
+      border-radius: 12px;
+      border: 1px solid rgba(56, 189, 248, 0.42);
+      background: linear-gradient(180deg, rgba(22, 37, 66, 0.92), rgba(11, 20, 38, 0.92));
+      color: var(--text);
       font-family: inherit;
       font-size: 13px;
-      font-weight: 600;
+      font-weight: 700;
       cursor: pointer;
       white-space: nowrap;
-      transition: color 0.18s ease, background 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+      flex-shrink: 0;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 10px 22px -14px rgba(56, 189, 248, 0.75);
+      transition: transform 0.18s ease, border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
     }
-    .scene-tab:hover {
-      color: var(--text);
-      background: rgba(255, 255, 255, 0.06);
+    .scene-cycle-btn:hover {
+      border-color: rgba(125, 211, 252, 0.8);
+      background: linear-gradient(180deg, rgba(30, 48, 84, 0.96), rgba(15, 27, 50, 0.94));
+      transform: translateY(-1px);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 14px 26px -14px rgba(56, 189, 248, 0.95);
     }
-    .scene-tab:active { transform: scale(0.98); }
-    .scene-tab.active {
-      color: #06121f;
-      border-color: rgba(125, 211, 252, 0.6);
+    .scene-cycle-btn:active { transform: scale(0.98); }
+    .scene-cycle-tag {
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 999px;
       background: linear-gradient(180deg, #7dd3fc 0%, #38bdf8 55%, #60a5fa 100%);
-      box-shadow: 0 10px 22px -14px rgba(56, 189, 248, 0.95), inset 0 1px 0 rgba(255, 255, 255, 0.45);
+      color: #06121f;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42);
+    }
+    #microscopeFrame {
+      border: none;
+      width: 100%;
+      height: 100%;
+      z-index: 6;
+      background: var(--bg);
+    }
+    body.microscope-active .app {
+      grid-template-rows: 60px 1fr 0px;
+    }
+    body.microscope-active.projection-mode .app {
+      grid-template-rows: 0px 1fr 0px;
+    }
+    body.microscope-active .hud-left,
+    body.microscope-active .info-card,
+    body.microscope-active .exit-proj-btn,
+    body.microscope-active .dock {
+      display: none !important;
+    }
+    .tool-btn.micro-only-btn {
+      display: none !important;
+    }
+    body.microscope-active .tool-btn.micro-only-btn {
+      display: inline-flex !important;
+      align-items: center;
+      gap: 5px;
     }
 
     .status-group {
@@ -679,9 +704,12 @@
     .g-title { font-size: 12.5px; font-weight: 700; color: var(--text); }
     .g-hint { font-size: 10px; color: var(--muted); }
 
+    @media (max-width: 1380px) {
+      .g-hint { display: none; }
+    }
     @media (max-width: 1240px) {
       .brand-badge { display: none; }
-      .scene-tab { padding: 0 10px; font-size: 12.5px; }
+      .scene-cycle-btn { padding: 0 8px 0 10px; font-size: 12.5px; }
       .tool-btn { padding: 0 9px; }
       .studio-link { padding: 6px 6px; }
     }
@@ -695,7 +723,7 @@
     @media (max-width: 900px) {
       .info-card { width: 224px; }
       .studio-link { display: none; }
-      .scene-tab span:last-child { display: none; }
+      #sceneCycleLabel { display: none; }
     }
   </style>
 </head>
@@ -715,16 +743,15 @@
         <span class="brand-badge">3D 精修版</span>
       </div>
 
-      <div class="scene-tabs" role="tablist">
-        <button class="scene-tab active" id="tabSolar" data-scene="solar">
-          <span>🌌</span><span>3D 太阳系与四季昼夜</span>
-        </button>
-        <button class="scene-tab" id="tabWater" data-scene="water">
-          <span>💧</span><span>水的三态与水分子</span>
-        </button>
-      </div>
+      <button class="scene-cycle-btn" id="btnSwitchScene" title="点击循环切换全部 3 个内置实验场景（太阳系 / 水的三态 / 3D 显微镜）">
+        <span id="sceneCycleIcon">🌌</span>
+        <span id="sceneCycleLabel">3D 太阳系与四季昼夜</span>
+        <span class="scene-cycle-tag" id="sceneCycleTag">切换案例 1/3 ↻</span>
+      </button>
 
       <div class="status-group">
+        <button class="tool-btn micro-only-btn" id="btnMicroView" title="切换「整机 + 目镜双联视图」与「目镜大视野特写」(快捷键 V)">👁️ 目镜特写</button>
+        <button class="tool-btn micro-only-btn" id="btnMicroHand" title="开启本地离线 MediaPipe 单手直驱 (快捷键 H)">🖐️ 自由跟手</button>
         <button class="tool-btn" id="btnChallenge" title="开启课堂手势互动闯关任务">🎯 课堂闯关</button>
         <button class="tool-btn active" id="btnSound" title="开关拟真教学音效">🔊 音效</button>
         <button class="tool-btn" id="btnProjection" title="大屏投影纯净模式 (快捷键 F)">📺 投影</button>
@@ -732,7 +759,7 @@
           <span class="conn-dot"></span>
           <span id="connText">等待手势引擎</span>
         </div>
-        <a class="studio-link" href="/cases">← 返回互动实验室</a>
+        <a class="studio-link" href="/cases">← 案例广场</a>
         <a class="studio-link" href="/" target="_blank" rel="noopener">🎥 识别台</a>
       </div>
     </header>
@@ -746,6 +773,9 @@
       <!-- Scene B: High-Fidelity Water States & H2O Physics Canvas -->
       <canvas id="waterCanvas" class="stage-layer hidden-layer"></canvas>
 
+      <!-- Scene C: 3D Compound Biological Microscope Lab (embedded seamlessly) -->
+      <iframe id="microscopeFrame" class="stage-layer hidden-layer" allow="camera" title="3D 生物光学显微镜实验室"></iframe>
+
       <!-- Exit Projection Mode Pill -->
       <button class="exit-proj-btn" id="btnExitProjection">📺 退出投影模式 (F)</button>
 
@@ -758,7 +788,7 @@
         <div class="preset-strip" id="presetStrip"></div>
         <!-- Classroom Challenge Banner (cleanly stacked below presets) -->
         <div class="challenge-bar" id="challengeBar">
-          <span class="challenge-badge" id="challengeBadge">任务 1/4</span>
+          <span class="challenge-badge" id="challengeBadge">任务 1/6</span>
           <span class="challenge-text" id="challengeText"></span>
           <button class="challenge-next" id="btnNextChallenge">换一题 →</button>
         </div>
@@ -1261,6 +1291,9 @@
         dragging: false,
         dragStartX: 0,
         dragStartY: 0,
+        // v1.1: OK 捏合在地球公转轨道钉金色节气观察点旗标（上限 6，投影纯净模式可见）
+        marks: [],
+        markSeq: 0,
         // Three.js objects
         ready: false,
         renderer: null,
@@ -2024,6 +2057,47 @@
           }
         }
 
+        // v1.1: 地球公转轨道上的金色节气观察点旗标（投影纯净模式依然可见）
+        if (solar.marks.length > 0) {
+          const eo = PLANETS[3].orbit;
+          for (const mk of solar.marks) {
+            const baseWorld = new THREE.Vector3(Math.cos(mk.angle) * eo, 0.0, -Math.sin(mk.angle) * eo);
+            const tipWorld = new THREE.Vector3(Math.cos(mk.angle) * eo, 2.6, -Math.sin(mk.angle) * eo);
+            const bSc = project3DToScreen(baseWorld);
+            const tSc = project3DToScreen(tipWorld);
+            if (!bSc.visible || !tSc.visible) continue;
+            if (tSc.x < -40 || tSc.x > w + 40 || tSc.y < -30 || tSc.y > h + 30) continue;
+
+            ctx.save();
+            ctx.strokeStyle = "#fbbf24";
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(bSc.x, bSc.y);
+            ctx.lineTo(tSc.x, tSc.y);
+            ctx.stroke();
+
+            ctx.fillStyle = "rgba(251, 191, 36, 0.28)";
+            ctx.beginPath();
+            ctx.arc(bSc.x, bSc.y, 7, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = "#fde047";
+            ctx.beginPath();
+            ctx.arc(bSc.x, bSc.y, 3.2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+
+            hudPill(ctx, `🚩 #${mk.seq} ${mk.shortName}`, tSc.x, tSc.y - 11, {
+              font: "700 11px sans-serif",
+              color: "#fef08a",
+              bg: "rgba(38, 26, 6, 0.88)",
+              border: "rgba(251, 191, 36, 0.72)",
+              glow: "rgba(251, 191, 36, 0.45)",
+              height: 22,
+              padX: 9,
+            });
+          }
+        }
+
         // Earth Live Inset Widgets: ☀️ 操场立竿见影 + 🌙 实时月相
         if (solar.selectedIdx === 3) {
           drawEarthInsets(ctx, w, h);
@@ -2183,6 +2257,12 @@
         { name: "💧 常温液态水 (25℃)", temp: 25 },
         { name: "♨️ 沸腾水蒸气 (108℃)", temp: 108 },
       ];
+      const WATER_VIEWS = [
+        { id: "macro", name: "🧪 宏观烧杯", short: "宏观烧杯" },
+        { id: "micro", name: "🔬 微观分子", short: "微观分子" },
+        { id: "curve", name: "📈 温度曲线", short: "温度曲线" },
+      ];
+      const WATER_SPEED_STEPS = [0.25, 1, 4];
 
       const MOLECULE_COUNT = 36;
       const water = {
@@ -2193,6 +2273,15 @@
         lastDirection: 0,
         heatFlash: 0,
         coolFlash: 0,
+        // v1.1: 三视图平滑切换、时间流速档位、相变软停、曲线实验点记录
+        viewMode: 0, // 0=macro, 1=micro, 2=curve
+        viewBlend: [1, 0, 0],
+        speedIdx: 1, // 0->0.25x, 1->1x, 2->4x
+        softStopHit: null,
+        softStopFlash: 0,
+        marks: [],
+        markSeq: 0,
+        sampleCounter: 120,
         history: Array.from({ length: 120 }, () => 25),
         historyTimer: 0,
         molecules: [],
@@ -2321,22 +2410,97 @@
         };
       }
 
+      function stepWaterTemp(desiredTemp, dir, sourceZh) {
+        const cur = Math.round(water.targetTemp);
+        const clamped = Math.max(-20, Math.min(120, Math.round(desiredTemp)));
+        let next = clamped;
+        let stoppedAt = null;
+
+        if (dir > 0) {
+          if (cur < 0 && clamped >= 0) {
+            next = 0;
+            stoppedAt = 0;
+          } else if (cur < 100 && clamped >= 100) {
+            next = 100;
+            stoppedAt = 100;
+          }
+        } else if (dir < 0) {
+          if (cur > 100 && clamped <= 100) {
+            next = 100;
+            stoppedAt = 100;
+          } else if (cur > 0 && clamped <= 0) {
+            next = 0;
+            stoppedAt = 0;
+          }
+        }
+
+        water.lastDirection = dir;
+        water.targetTemp = next;
+        if (dir > 0) {
+          water.heatFlash = 1.0;
+          SoundFX.playHeat();
+        } else {
+          water.coolFlash = 1.0;
+          SoundFX.playCool();
+        }
+
+        if (stoppedAt !== null) {
+          water.softStopHit = stoppedAt;
+          water.softStopFlash = 1.0;
+          const phaseWord =
+            stoppedAt === 0
+              ? dir > 0
+                ? "0℃ 熔化观察点"
+                : "0℃ 凝固观察点"
+              : dir > 0
+              ? "100℃ 沸腾观察点"
+              : "100℃ 液化观察点";
+          syncUI();
+          showToast(
+            sourceZh || "相变软停",
+            `✨ 已到达 ${phaseWord}（同向再操作一次越过）`
+          );
+          return true;
+        }
+
+        water.softStopHit = null;
+        syncUI();
+        if (sourceZh) {
+          showToast(
+            sourceZh,
+            `${dir > 0 ? "🔥 隔空加热" : "❄️ 隔空制冷"} → ${Math.round(water.targetTemp)}℃`
+          );
+        }
+        return false;
+      }
+
       function updateWater(dt) {
+        const speedScale = WATER_SPEED_STEPS[water.speedIdx] || 1;
+        const dtSim = dt * speedScale;
         // Latent heat thermal inertia: slow down slightly when crossing 0°C or 100°C for realistic plateau curve
         const nearPhase = Math.abs(water.temp - 0) < 2.5 || Math.abs(water.temp - 100) < 2.5;
-        const rate = nearPhase ? 1.85 : 4.8;
+        const rate = (nearPhase ? 1.85 : 4.8) * Math.max(0.5, Math.min(2.0, speedScale));
         water.temp += (water.targetTemp - water.temp) * Math.min(1, dt * rate);
         water.zoom += (water.targetZoom - water.zoom) * Math.min(1, dt * 6.0);
         water.heatFlash = Math.max(0, water.heatFlash - dt * 1.25);
         water.coolFlash = Math.max(0, water.coolFlash - dt * 1.25);
+        water.softStopFlash = Math.max(0, water.softStopFlash - dt * 0.95);
+
+        // Smooth view transition blend across macro / micro / curve
+        const blendRate = Math.min(1, dt * 6.5);
+        for (let i = 0; i < 3; i++) {
+          const target = water.viewMode === i ? 1 : 0;
+          water.viewBlend[i] += (target - water.viewBlend[i]) * blendRate;
+        }
 
         if (state.paused) return;
 
-        // Record Temperature-Time Curve history (~8 samples/sec)
-        water.historyTimer += dt;
+        // Record Temperature-Time Curve history (~8 samples/sec scaled by speedScale)
+        water.historyTimer += dtSim;
         if (water.historyTimer >= 0.12) {
           water.historyTimer = 0;
           water.history.push(water.temp);
+          water.sampleCounter += 1;
           if (water.history.length > 140) water.history.shift();
         }
 
@@ -2344,7 +2508,7 @@
         // Bubbles & surface burst ripples
         const bubbleSpeed = t >= 95 ? 1.85 : t > 50 ? 0.75 : 0.2;
         for (const b of water.bubbles) {
-          b.y -= dt * b.speed * bubbleSpeed;
+          b.y -= dtSim * b.speed * bubbleSpeed;
           if (b.y < 0) {
             if (t >= 95 && Math.random() < 0.55) {
               water.ripples.push({ x: b.x, r: 2, alpha: 0.85 });
@@ -2355,23 +2519,23 @@
         }
         for (let i = water.ripples.length - 1; i >= 0; i--) {
           const rp = water.ripples[i];
-          rp.r += dt * 36;
-          rp.alpha -= dt * 1.9;
+          rp.r += dtSim * 36;
+          rp.alpha -= dtSim * 1.9;
           if (rp.alpha <= 0) water.ripples.splice(i, 1);
         }
 
         // Steam & heating embers
         const steamSpeed = t >= 95 ? 1.45 : 0.55;
         for (const v of water.vapors) {
-          v.y -= dt * v.speed * steamSpeed;
-          v.x += dt * v.drift * 0.3;
+          v.y -= dtSim * v.speed * steamSpeed;
+          v.x += dtSim * v.drift * 0.3;
           if (v.y < 0) {
             v.y = 1;
             v.x = 0.14 + Math.random() * 0.72;
           }
         }
         for (const em of water.embers) {
-          em.y += dt * em.vy;
+          em.y += dtSim * em.vy;
           if (em.y > 110) {
             em.y = 0;
             em.x = (Math.random() - 0.5) * 140;
@@ -2387,13 +2551,13 @@
         for (const m of mols) {
           if (isSolid) {
             const jitter = 0.012 + Math.max(0, (t + 20) / 20) * 0.018;
-            const tx = m.lx + Math.sin(state.time * 15 + m.phase) * jitter;
-            const ty = m.ly + Math.cos(state.time * 14 + m.phase) * jitter;
-            m.x += (tx - m.x) * Math.min(1, dt * 8.5);
-            m.y += (ty - m.y) * Math.min(1, dt * 8.5);
+            const tx = m.lx + Math.sin(state.time * 15 * speedScale + m.phase) * jitter;
+            const ty = m.ly + Math.cos(state.time * 14 * speedScale + m.phase) * jitter;
+            m.x += (tx - m.x) * Math.min(1, dtSim * 8.5);
+            m.y += (ty - m.y) * Math.min(1, dtSim * 8.5);
             m.vx *= 0.8;
             m.vy *= 0.8;
-            m.rot += Math.sin(state.time * 8 + m.phase) * dt * 0.7;
+            m.rot += Math.sin(state.time * 8 * speedScale + m.phase) * dtSim * 0.7;
             m.trail.length = 0;
           } else if (!isGas) {
             // Liquid (0°C .. 98°C): thermostat-driven thermal motion + rising convection + gradual evaporation
@@ -2404,8 +2568,8 @@
             // Thermal agitation + gentle thermal convection (hot bottom rises in center, cooler edges sink)
             const convectY = t > 35 ? (Math.abs(m.x) < 0.42 ? -0.85 : 0.55) * heatNorm : 0;
             const grav = 0.45 * (1 - heatNorm * 0.82);
-            m.vx += (Math.random() - 0.5) * dt * 4.2 * speedMul;
-            m.vy += ((Math.random() - 0.5) * 4.2 * speedMul + grav + convectY) * dt;
+            m.vx += (Math.random() - 0.5) * dtSim * 4.2 * speedMul;
+            m.vy += ((Math.random() - 0.5) * 4.2 * speedMul + grav + convectY) * dtSim;
 
             // Berendsen-style thermostat: smoothly regulate speed to match temperature so molecules never jam/freeze
             const curSpd = Math.hypot(m.vx, m.vy);
@@ -2414,14 +2578,14 @@
               m.vx = Math.cos(ang) * targetSpd;
               m.vy = Math.sin(ang) * targetSpd;
             } else {
-              const scale = 1 + (targetSpd / curSpd - 1) * Math.min(1, dt * 4.5);
+              const scale = 1 + (targetSpd / curSpd - 1) * Math.min(1, dtSim * 4.5);
               m.vx *= scale;
               m.vy *= scale;
             }
 
-            m.x += m.vx * dt;
-            m.y += m.vy * dt;
-            m.rot += m.vrot * dt * speedMul;
+            m.x += m.vx * dtSim;
+            m.y += m.vy * dtSim;
+            m.rot += m.vrot * dtSim * speedMul;
 
             // Surface ceiling rises gradually with temperature (evaporation into upper headspace as water heats!)
             const surfaceY = -0.12 - Math.pow(heatNorm, 1.6) * 0.70;
@@ -2455,9 +2619,9 @@
               m.vx = Math.cos(ang) * gasSpeed;
               m.vy = Math.sin(ang) * gasSpeed;
             }
-            m.x += m.vx * dt;
-            m.y += m.vy * dt;
-            m.rot += m.vrot * dt * 3.2;
+            m.x += m.vx * dtSim;
+            m.y += m.vy * dtSim;
+            m.rot += m.vrot * dtSim * 3.2;
 
             const dist = Math.hypot(m.x, m.y);
             if (dist > 0.86) {
@@ -2603,14 +2767,18 @@
         }
 
         const zoomNorm = Math.max(0, Math.min(1, (water.zoom - 1.0) / 1.5));
+        const vMacro = water.viewBlend[0];
+        const vMicro = water.viewBlend[1];
+        const vCurve = water.viewBlend[2];
+        const microFocus = Math.max(zoomNorm, vMicro);
         const availW = state.showInfo ? w - 336 : w;
         const centerX = availW * 0.5;
         // 矮窗口下把实验整体上移，保证烧杯底座不被左下角的温度曲线卡片挡住
         const centerY = Math.min(state.challengeMode ? h * 0.56 : h * 0.51, h - 302);
 
         // ---- 1. Macro Borosilicate Beaker Experiment ----
-        const beakerAlpha = 1 - zoomNorm * 0.7;
-        const beakerX = centerX - availW * 0.21 - zoomNorm * 65;
+        const beakerAlpha = Math.max(0.06, (1 - microFocus * 0.78) * (1 - vCurve * 0.88));
+        const beakerX = centerX - availW * 0.21 - microFocus * 65;
         const beakerY = centerY + 12;
         const bw = 206;
         const bh = 232;
@@ -2899,19 +3067,28 @@
         ctx.fill();
 
         ctx.font = "700 18px sans-serif";
-        ctx.fillStyle = t <= 0 ? "#bae6fd" : t >= 98 ? "#fed7aa" : "#f8fafc";
+        if (water.softStopFlash > 0.02) {
+          ctx.fillStyle = `rgba(251, 191, 36, ${(water.softStopFlash * 0.32).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(tx, tyTop - 22, 26 + (1 - water.softStopFlash) * 10, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#fde047";
+        } else {
+          ctx.fillStyle = t <= 0 ? "#bae6fd" : t >= 98 ? "#fed7aa" : "#f8fafc";
+        }
         ctx.textAlign = "center";
         ctx.fillText(`${Math.round(t)}℃`, tx, tyTop - 16);
         ctx.restore();
 
         // ---- 2. Microscopic H2O Molecule Loupe ----
-        const microR = Math.min(availW * 0.25, h * (h < 660 ? 0.32 : 0.34)) * (0.82 + zoomNorm * 0.46);
-        const microX = (centerX + availW * 0.21) * (1 - zoomNorm) + centerX * zoomNorm;
+        const microAlpha = Math.max(0.08, 1 - vCurve * 0.86);
+        const microR = Math.min(availW * 0.25, h * (h < 660 ? 0.32 : 0.34)) * (0.82 + microFocus * 0.44);
+        const microX = (centerX + availW * 0.21) * (1 - microFocus) + centerX * microFocus;
         const microY = centerY + 2;
 
-        if (zoomNorm < 0.7) {
+        if (microFocus < 0.7 && vCurve < 0.5) {
           ctx.save();
-          ctx.globalAlpha = (1 - zoomNorm / 0.7) * 0.55;
+          ctx.globalAlpha = (1 - microFocus / 0.7) * (1 - vCurve * 2) * 0.55;
           ctx.strokeStyle = "#38bdf8";
           ctx.lineWidth = 1.6;
           ctx.setLineDash([6, 5]);
@@ -2925,6 +3102,7 @@
         }
 
         ctx.save();
+        ctx.globalAlpha = microAlpha;
         ctx.beginPath();
         ctx.arc(microX, microY, microR, 0, Math.PI * 2);
         const mBg = ctx.createRadialGradient(microX, microY, microR * 0.1, microX, microY, microR);
@@ -2984,6 +3162,8 @@
         ctx.restore();
 
         // Microscope glowing bezel：外发光主圈 + 外侧细圈 + 内侧高光圈
+        ctx.save();
+        ctx.globalAlpha = microAlpha;
         const rimColor = t <= 0 ? "#7dd3fc" : t >= 98 ? "#fb923c" : "#38bdf8";
         // 外发光：径向渐变环形（不用 shadowBlur）
         const rimRGB = rimColor === "#fb923c" ? "251, 146, 60" : rimColor === "#7dd3fc" ? "125, 211, 252" : "56, 189, 248";
@@ -3021,38 +3201,68 @@
           height: 26,
           padX: 12,
         });
+        ctx.restore();
 
-        // ---- 3. Real-time Temperature-Time Curve Inset (Bottom-Left) ----
-        drawTempTimeCurve(ctx, w, h);
+        // ---- 3. Real-time Temperature-Time Curve (Inset -> Centered Main View in Curve Mode) ----
+        drawTempTimeCurve(ctx, w, h, availW, centerX, centerY, vCurve);
 
         updateAndDrawSharedFx(ctx, dt);
       }
 
-      function drawTempTimeCurve(ctx, w, h) {
-        const cw = 268;
-        const ch = 108;
-        const cx = 18;
-        const cy = h - ch - 14;
+      function drawTempTimeCurve(ctx, w, h, availW, centerX, centerY, curveFocus = 0) {
+        const smallW = 268;
+        const smallH = 108;
+        const smallX = 18;
+        const smallY = h - smallH - 14;
+
+        const bigW = Math.max(380, Math.min(availW - 64, 620));
+        const bigH = Math.max(220, Math.min(h - 190, 340));
+        const bigX = Math.max(20, centerX - bigW * 0.5);
+        const bigY = Math.max(106, centerY - bigH * 0.46);
+
+        const cw = smallW + (bigW - smallW) * curveFocus;
+        const ch = smallH + (bigH - smallH) * curveFocus;
+        const cx = smallX + (bigX - smallX) * curveFocus;
+        const cy = smallY + (bigY - smallY) * curveFocus;
 
         ctx.save();
-        hudCard(ctx, cx, cy, cw, ch, { border: "rgba(56, 189, 248, 0.32)" });
+        hudCard(ctx, cx, cy, cw, ch, {
+          border: curveFocus > 0.5 ? "rgba(56, 189, 248, 0.52)" : "rgba(56, 189, 248, 0.32)",
+        });
 
-        ctx.font = "700 11.5px sans-serif";
+        ctx.font = curveFocus > 0.5 ? "700 13.5px sans-serif" : "700 11.5px sans-serif";
         ctx.fillStyle = "#7dd3fc";
         ctx.textAlign = "left";
-        ctx.fillText("📈 实时温度—时间曲线（0℃ 熔点 / 100℃ 沸点）", cx + 12, cy + 18);
+        const markSuffix = water.marks.length ? ` · 📌 已记录 ${water.marks.length}/8` : "";
+        ctx.fillText(
+          `📈 实时温度—时间曲线（0℃ 熔点 / 100℃ 沸点）${markSuffix}`,
+          cx + 14,
+          cy + (curveFocus > 0.5 ? 24 : 18)
+        );
 
-        const gx = cx + 32;
-        const gy = cy + 26;
-        const gw = cw - 44;
-        const gh = ch - 38;
+        const gx = cx + (curveFocus > 0.5 ? 44 : 32);
+        const gy = cy + (curveFocus > 0.5 ? 38 : 26);
+        const gw = cw - (curveFocus > 0.5 ? 60 : 44);
+        const gh = ch - (curveFocus > 0.5 ? 56 : 38);
 
         const mapY = (temp) => gy + gh * (1 - (Math.max(-20, Math.min(120, temp)) + 20) / 140);
 
-        // Reference dashed lines at 100°C and 0°C
+        // Reference dashed lines (extra grid ticks when expanded into Curve main view)
         ctx.setLineDash([3, 3]);
         ctx.lineWidth = 1;
-        for (const [val, col] of [[100, "rgba(251, 146, 60, 0.65)"], [0, "rgba(125, 211, 252, 0.65)"]]) {
+        const refLines =
+          curveFocus > 0.45
+            ? [
+                [100, "rgba(251, 146, 60, 0.72)"],
+                [50, "rgba(148, 163, 184, 0.25)"],
+                [0, "rgba(125, 211, 252, 0.72)"],
+                [-20, "rgba(148, 163, 184, 0.22)"],
+              ]
+            : [
+                [100, "rgba(251, 146, 60, 0.65)"],
+                [0, "rgba(125, 211, 252, 0.65)"],
+              ];
+        for (const [val, col] of refLines) {
           const yy = mapY(val);
           ctx.strokeStyle = col;
           ctx.beginPath();
@@ -3060,9 +3270,9 @@
           ctx.lineTo(gx + gw, yy);
           ctx.stroke();
           ctx.fillStyle = col;
-          ctx.font = "600 9.5px sans-serif";
+          ctx.font = curveFocus > 0.5 ? "600 10.5px sans-serif" : "600 9.5px sans-serif";
           ctx.textAlign = "right";
-          ctx.fillText(`${val}℃`, gx - 4, yy + 3);
+          ctx.fillText(`${val}℃`, gx - 5, yy + 3);
         }
         ctx.setLineDash([]);
 
@@ -3106,9 +3316,46 @@
           ctx.lineWidth = 7;
           ctx.stroke();
           ctx.strokeStyle = lineColor;
-          ctx.lineWidth = 2.2;
+          ctx.lineWidth = curveFocus > 0.5 ? 2.6 : 2.2;
           ctx.stroke();
           ctx.restore();
+
+          // v1.1: OK 捏合记录的红色实验点（随曲线窗口滚动）
+          for (const mk of water.marks) {
+            const age = water.sampleCounter - mk.sampleIdx;
+            const idx = hist.length - 1 - age;
+            if (idx < 0 || idx >= hist.length) continue;
+            const mx = gx + (idx / (hist.length - 1)) * gw;
+            const my = mapY(mk.temp);
+
+            ctx.fillStyle = "rgba(248, 113, 113, 0.25)";
+            ctx.beginPath();
+            ctx.arc(mx, my, curveFocus > 0.45 ? 9 : 6.5, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.strokeStyle = "#f87171";
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.arc(mx, my, curveFocus > 0.45 ? 6.5 : 5, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.fillStyle = "#ef4444";
+            ctx.beginPath();
+            ctx.arc(mx, my, 3.2, 0, Math.PI * 2);
+            ctx.fill();
+
+            if (curveFocus > 0.35) {
+              const labelY = my > gy + 26 ? my - 17 : my + 17;
+              hudPill(ctx, `#${mk.seq} ${Math.round(mk.temp)}℃ ${mk.phaseShort}`, mx, labelY, {
+                font: "700 10.5px sans-serif",
+                color: "#fecaca",
+                bg: "rgba(38, 10, 14, 0.9)",
+                border: "rgba(248, 113, 113, 0.65)",
+                height: 20,
+                padX: 7,
+              });
+            }
+          }
 
           // Live dot at tip
           const lastY = mapY(hist[hist.length - 1]);
@@ -3148,6 +3395,11 @@
             getEarthSeasonInfo(solar.angles[3]).name.includes("夏至"),
         },
         {
+          scene: "solar",
+          text: "用「OK 捏合」在地球公转轨道上标记至少 1 枚金色节气观察点旗标！",
+          check: () => state.activeScene === "solar" && solar.marks.length >= 1,
+        },
+        {
           scene: "water",
           text: "切换到「水的三态」，用「向上划」隔空加热至【100℃ 沸腾】观察气泡变大与冷玻璃片液化！",
           check: () => state.activeScene === "water" && water.temp >= 98,
@@ -3156,6 +3408,11 @@
           scene: "water",
           text: "用「向下划」降温至【0℃ 以下结冰】，再「双手拉开」放大观察六边形中空冰晶！",
           check: () => state.activeScene === "water" && water.temp <= -2 && water.targetZoom >= 1.6,
+        },
+        {
+          scene: "water",
+          text: "用「OK 捏合」在温度—时间曲线上记录至少 1 个实验数据点！",
+          check: () => state.activeScene === "water" && water.marks.length >= 1,
         },
       ];
       let challengeIdx = 0;
@@ -3188,6 +3445,11 @@
       }
 
       document.getElementById("btnChallenge").onclick = () => {
+        if (state.activeScene === "microscope") {
+          postToMicroscope({ type: "toggleChallenge" });
+          SoundFX.playSwitch();
+          return;
+        }
         state.challengeMode = !state.challengeMode;
         document.getElementById("btnChallenge").classList.toggle("active", state.challengeMode);
         challengeDone = false;
@@ -3214,17 +3476,19 @@
         SoundFX.enabled = !SoundFX.enabled;
         btnSound.classList.toggle("active", SoundFX.enabled);
         btnSound.textContent = SoundFX.enabled ? "🔊 音效" : "🔇 静音";
+        postToMicroscope({ type: "setSound", enabled: SoundFX.enabled });
         if (SoundFX.enabled) SoundFX.playSwitch();
       };
 
-      function toggleProjectionMode() {
-        state.projectionMode = !state.projectionMode;
+      function toggleProjectionMode(forceState) {
+        state.projectionMode = typeof forceState === "boolean" ? forceState : !state.projectionMode;
         document.body.classList.toggle("projection-mode", state.projectionMode);
         document.getElementById("btnProjection").classList.toggle("active", state.projectionMode);
+        postToMicroscope({ type: "setProjection", enabled: state.projectionMode });
         setTimeout(resizeAll, 260);
       }
-      document.getElementById("btnProjection").onclick = toggleProjectionMode;
-      document.getElementById("btnExitProjection").onclick = toggleProjectionMode;
+      document.getElementById("btnProjection").onclick = () => toggleProjectionMode();
+      document.getElementById("btnExitProjection").onclick = () => toggleProjectionMode(false);
       window.addEventListener("keydown", (ev) => {
         if (ev.target && /INPUT|TEXTAREA|SELECT/.test(ev.target.tagName)) return;
         if ((ev.key === "f" || ev.key === "F") && !ev.metaKey && !ev.ctrlKey) {
@@ -3285,17 +3549,25 @@
           });
         } else {
           WATER_PRESETS.forEach((wp) => {
-            const isNear = Math.abs(water.targetTemp - wp.temp) <= 8;
+            const isNear = Math.abs(water.targetTemp - wp.temp) <= 4;
             const btn = document.createElement("button");
             btn.className = "preset-btn" + (isNear ? " active" : "");
             btn.textContent = wp.name;
             btn.onclick = () => {
               const dir = wp.temp >= water.targetTemp ? 1 : -1;
-              water.lastDirection = dir;
-              water.targetTemp = wp.temp;
-              if (dir > 0) { water.heatFlash = 1.0; SoundFX.playHeat(); }
-              else { water.coolFlash = 1.0; SoundFX.playCool(); }
+              stepWaterTemp(wp.temp, dir, "快捷预设");
+            };
+            presetStrip.appendChild(btn);
+          });
+          WATER_VIEWS.forEach((vw, idx) => {
+            const btn = document.createElement("button");
+            btn.className = "preset-btn" + (water.viewMode === idx ? " active" : "");
+            btn.textContent = vw.name;
+            btn.onclick = () => {
+              water.viewMode = idx;
+              SoundFX.playSwitch();
               syncUI();
+              showToast("切换视图", `当前视图：${vw.name}`);
             };
             presetStrip.appendChild(btn);
           });
@@ -3306,22 +3578,24 @@
         const items =
           state.activeScene === "solar"
             ? [
-                { action: "navigate", params: { dir: 1 }, icon: "👈👉", title: "左右划", hint: "切换 3D 行星" },
-                { action: "zoom", params: { delta: 1 }, icon: "🙌", title: "双手拉开/合拢", hint: "缩放行星特写" },
-                { action: "adjust", params: { delta: 1 }, icon: "👆👇", title: "上下划", hint: "调节公转流速" },
-                { action: "toggle_play", params: { state: "toggle" }, icon: "✊🖐", title: "握拳 / 张掌", hint: "暂停 / 继续" },
-                { action: "toggle_info", params: {}, icon: "✌️", title: "剪刀手", hint: "科学标注开关" },
-                { action: "confirm", params: {}, icon: "👌", title: "OK 捏合", hint: "切换水的三态" },
-                { action: "reset", params: {}, icon: "🔄", title: "双手握拳→张掌", hint: "全景复位" },
+                { action: "navigate", params: { dir: 1 }, icon: "👈👉", title: "左右划", hint: "切换 3D 行星 (←/→)" },
+                { action: "adjust", params: { delta: 1 }, icon: "👆👇", title: "上下划", hint: "流速 / 地球节气 (↑/↓)" },
+                { action: "zoom", params: { delta: 1 }, icon: "🙌", title: "双手拉开/合拢", hint: "缩放特写 (+/-)" },
+                { action: "fine_tune", params: { delta: 1 }, icon: "👉👈", title: "前推 / 后拉", hint: "环绕视角 ([/])" },
+                { action: "toggle_play", params: { state: "toggle" }, icon: "✊🖐", title: "握拳 / 张掌", hint: "暂停 / 继续 (Space)" },
+                { action: "toggle_info", params: {}, icon: "✌️", title: "剪刀手", hint: "科学标注开关 (I)" },
+                { action: "confirm", params: {}, icon: "👌", title: "OK 捏合", hint: "标记节气旗标 (Enter)" },
+                { action: "reset", params: {}, icon: "🔄", title: "双手握拳→张掌", hint: "全景复位 (R)" },
               ]
             : [
-                { action: "adjust", params: { delta: 1 }, icon: "👆👇", title: "向上/向下划", hint: "隔空升温 / 降温" },
-                { action: "zoom", params: { delta: 1 }, icon: "🙌", title: "双手拉开/合拢", hint: "放大微观水分子" },
-                { action: "navigate", params: { dir: 1 }, icon: "👈👉", title: "左右划", hint: "切换冰/水/汽" },
-                { action: "toggle_play", params: { state: "toggle" }, icon: "✊🖐", title: "握拳 / 张掌", hint: "定格 / 继续" },
-                { action: "toggle_info", params: {}, icon: "✌️", title: "剪刀手", hint: "科学原理卡片" },
-                { action: "confirm", params: {}, icon: "👌", title: "OK 捏合", hint: "切换 3D 太阳系" },
-                { action: "reset", params: {}, icon: "🔄", title: "双手握拳→张掌", hint: "复位 25℃ 常温" },
+                { action: "navigate", params: { dir: 1 }, icon: "👈👉", title: "左右划", hint: "宏观/微观/曲线 (←/→)" },
+                { action: "adjust", params: { delta: 1 }, icon: "👆👇", title: "向上/向下划", hint: "±5℃ 相变软停 (↑/↓)" },
+                { action: "zoom", params: { delta: 1 }, icon: "🙌", title: "双手拉开/合拢", hint: "缩放微观分子 (+/-)" },
+                { action: "fine_tune", params: { delta: 1 }, icon: "👉👈", title: "前推 / 后拉", hint: "时间流速 ([/])" },
+                { action: "toggle_play", params: { state: "toggle" }, icon: "✊🖐", title: "握拳 / 张掌", hint: "定格 / 继续 (Space)" },
+                { action: "toggle_info", params: {}, icon: "✌️", title: "剪刀手", hint: "科学原理卡片 (I)" },
+                { action: "confirm", params: {}, icon: "👌", title: "OK 捏合", hint: "曲线记录实验点 (Enter)" },
+                { action: "reset", params: {}, icon: "🔄", title: "双手握拳→张掌", hint: "复位默认状态 (R)" },
               ];
 
         gestureDock.innerHTML = "";
@@ -3340,15 +3614,34 @@
         }
       }
 
+      function syncHudText() {
+        if (state.activeScene === "solar") {
+          const p = PLANETS[solar.selectedIdx];
+          const seasonTag =
+            solar.selectedIdx === 3 ? ` · ${getEarthSeasonInfo(solar.angles[3]).name}` : "";
+          const markTag = solar.marks.length ? ` · 🚩${solar.marks.length}/6` : "";
+          hudMain.textContent = `${p.emoji} ${p.name}${seasonTag}`;
+          hudSub.textContent = `3D 缩放 ${solar.targetZoom.toFixed(1)}x · 流速 ${solar.speedScale.toFixed(1)}x${markTag} · ${
+            state.paused ? "已暂停" : "运行中"
+          }`;
+        } else if (state.activeScene === "water") {
+          const info = getWaterPhaseInfo(water.temp);
+          const viewLabel = WATER_VIEWS[water.viewMode].short;
+          const spd = WATER_SPEED_STEPS[water.speedIdx];
+          const markTag = water.marks.length ? ` · 📌${water.marks.length}/8` : "";
+          hudMain.textContent = `${info.title} (${Math.round(water.temp)}℃)`;
+          hudSub.textContent = `${viewLabel} · 流速 ${spd}x · 放大 ${water.targetZoom.toFixed(1)}x${markTag} · ${
+            state.paused ? "已定格" : "模拟中"
+          }`;
+        }
+      }
+
       function syncUI() {
         infoCard.classList.toggle("hidden", !state.showInfo);
+        syncHudText();
 
         if (state.activeScene === "solar") {
           const p = PLANETS[solar.selectedIdx];
-          hudMain.textContent = `${p.emoji} ${p.name}`;
-          hudSub.textContent = `3D 缩放 ${solar.targetZoom.toFixed(1)}x · 流速 ${solar.speedScale.toFixed(1)}x · ${
-            state.paused ? "已暂停" : "运行中"
-          }`;
           infoTag.textContent = p.tag;
           infoTitle.textContent = `${p.emoji} ${p.name}`;
           infoDesc.textContent = p.desc;
@@ -3356,10 +3649,8 @@
             .map(([k, v]) => `<div class="metric-box"><div class="metric-label">${k}</div><div class="metric-val">${v}</div></div>`)
             .join("");
           infoQuiz.innerHTML = `<strong>💡 课堂互动提示</strong>${p.quiz}`;
-        } else {
+        } else if (state.activeScene === "water") {
           const info = getWaterPhaseInfo(water.targetTemp);
-          hudMain.textContent = `${info.title} (${Math.round(water.targetTemp)}℃)`;
-          hudSub.textContent = `微观放大 ${water.targetZoom.toFixed(1)}x · ${state.paused ? "分子已定格" : "碰撞物理模拟中"}`;
           infoTag.textContent = info.tag;
           infoTitle.textContent = info.title;
           infoDesc.textContent = info.desc;
@@ -3384,25 +3675,114 @@
         syncUI();
       }
 
-      function switchScene(sceneName) {
-        state.activeScene = sceneName;
-        const isSolar = sceneName === "solar";
-        document.getElementById("tabSolar").classList.toggle("active", isSolar);
-        document.getElementById("tabWater").classList.toggle("active", !isSolar);
-        solar3dContainer.classList.toggle("hidden-layer", !isSolar);
-        solarHudCanvas.classList.toggle("hidden-layer", !isSolar);
-        waterCanvas.classList.toggle("hidden-layer", isSolar);
-        renderDock();
-        syncUI();
+      const SCENES = [
+        { id: "solar", icon: "🌌", label: "3D 太阳系与四季昼夜" },
+        { id: "water", icon: "💧", label: "水的三态与水分子" },
+        { id: "microscope", icon: "🔬", label: "3D 生物光学显微镜" },
+      ];
+      const microscopeFrame = document.getElementById("microscopeFrame");
+      const btnSwitchScene = document.getElementById("btnSwitchScene");
+      const sceneCycleIcon = document.getElementById("sceneCycleIcon");
+      const sceneCycleLabel = document.getElementById("sceneCycleLabel");
+      const sceneCycleTag = document.getElementById("sceneCycleTag");
+      const btnMicroView = document.getElementById("btnMicroView");
+      const btnMicroHand = document.getElementById("btnMicroHand");
+      let microscopeLoaded = false;
+
+      function postToMicroscope(payload) {
+        if (!microscopeLoaded || !microscopeFrame || !microscopeFrame.contentWindow) return;
+        try {
+          microscopeFrame.contentWindow.postMessage(payload, "*");
+        } catch (_) {}
       }
 
-      document.getElementById("tabSolar").onclick = () => { switchScene("solar"); SoundFX.playSwitch(); };
-      document.getElementById("tabWater").onclick = () => { switchScene("water"); SoundFX.playSwitch(); };
+      function ensureMicroscopeLoaded() {
+        if (microscopeLoaded) return;
+        microscopeLoaded = true;
+        const base = window.location.pathname.includes("/static/")
+          ? "./microscope_lab.html?embed=1"
+          : "/static/microscope_lab.html?embed=1";
+        microscopeFrame.onload = () => {
+          postToMicroscope({ type: "setSound", enabled: SoundFX.enabled });
+          postToMicroscope({ type: "setProjection", enabled: state.projectionMode });
+          postToMicroscope({ type: "setActive", active: state.activeScene === "microscope" });
+        };
+        microscopeFrame.src = base;
+      }
+
+      window.addEventListener("message", (ev) => {
+        const msg = ev.data;
+        if (!msg || typeof msg !== "object") return;
+        if (msg.type === "exitProjection") {
+          toggleProjectionMode(false);
+        } else if (msg.type === "toggleProjection") {
+          toggleProjectionMode();
+        } else if (msg.type === "microscopeState") {
+          btnMicroView.classList.toggle("active", Boolean(msg.eyepieceCloseup));
+          btnMicroView.textContent = msg.eyepieceCloseup ? "🔬 返回整机" : "👁️ 目镜特写";
+          btnMicroHand.classList.toggle("active", Boolean(msg.directHandActive));
+          btnMicroHand.textContent = msg.directHandActive ? "🖐️ 跟手开启中" : "🖐️ 自由跟手";
+          if (state.activeScene === "microscope") {
+            document.getElementById("btnChallenge").classList.toggle("active", Boolean(msg.challengeMode));
+          }
+        }
+      });
+
+      btnMicroView.onclick = () => postToMicroscope({ type: "toggleViewMode" });
+      btnMicroHand.onclick = () => postToMicroscope({ type: "toggleHandDirect" });
+
+      function switchScene(sceneName) {
+        const idx = SCENES.findIndex((s) => s.id === sceneName);
+        const safeScene = idx >= 0 ? SCENES[idx] : SCENES[0];
+        const safeIdx = idx >= 0 ? idx : 0;
+
+        state.activeScene = safeScene.id;
+        const isSolar = safeScene.id === "solar";
+        const isWater = safeScene.id === "water";
+        const isMicro = safeScene.id === "microscope";
+
+        sceneCycleIcon.textContent = safeScene.icon;
+        sceneCycleLabel.textContent = safeScene.label;
+        sceneCycleTag.textContent = `切换案例 ${safeIdx + 1}/${SCENES.length} ↻`;
+
+        document.body.classList.toggle("microscope-active", isMicro);
+        solar3dContainer.classList.toggle("hidden-layer", !isSolar);
+        solarHudCanvas.classList.toggle("hidden-layer", !isSolar);
+        waterCanvas.classList.toggle("hidden-layer", !isWater);
+        microscopeFrame.classList.toggle("hidden-layer", !isMicro);
+
+        if (isMicro) {
+          ensureMicroscopeLoaded();
+          postToMicroscope({ type: "setActive", active: true });
+        } else {
+          postToMicroscope({ type: "setActive", active: false });
+          document.getElementById("btnChallenge").classList.toggle("active", state.challengeMode);
+          renderDock();
+          syncUI();
+          resizeAll();
+        }
+      }
+
+      function cycleNextScene(sourceLabel) {
+        const curIdx = SCENES.findIndex((s) => s.id === state.activeScene);
+        const nextScene = SCENES[(curIdx + 1) % SCENES.length];
+        switchScene(nextScene.id);
+        SoundFX.playSwitch();
+        if (sourceLabel) {
+          showToast(sourceLabel, `${nextScene.icon} 切换至：${nextScene.label}`);
+        }
+      }
+
+      btnSwitchScene.onclick = () => {
+        btnSwitchScene.blur();
+        cycleNextScene("切换案例");
+      };
 
       // Mouse wheel fallback for smooth zooming
       stageWrap.addEventListener(
         "wheel",
         (ev) => {
+          if (state.activeScene === "microscope") return;
           ev.preventDefault();
           const delta = ev.deltaY < 0 ? 1 : -1;
           ctrl.emitAction("zoom", { delta }, { source_gesture: "ui_button", source_gesture_zh: "滚轮缩放" });
@@ -3452,52 +3832,53 @@
 
       ctrl.on("navigate", (ev) => {
         const dir = ev.dir >= 0 ? 1 : -1;
+        if (state.activeScene === "microscope") {
+          postToMicroscope({ type: "gestureAction", action: "navigate", params: { dir }, meta: { source_gesture: ev.source_gesture, source_gesture_zh: ev.source_gesture_zh } });
+          return;
+        }
         pulseDockAction("navigate");
         SoundFX.playSwitch();
         if (state.activeScene === "solar") {
           selectPlanet(solar.selectedIdx + dir);
           showToast(ev.source_gesture_zh, `聚焦观察：${PLANETS[solar.selectedIdx].name}`);
         } else {
-          let nearest = 0;
-          let minDiff = Infinity;
-          WATER_PRESETS.forEach((wp, i) => {
-            const d = Math.abs(water.targetTemp - wp.temp);
-            if (d < minDiff) { minDiff = d; nearest = i; }
-          });
-          const nextIdx = (nearest + dir + WATER_PRESETS.length) % WATER_PRESETS.length;
-          const nextTemp = WATER_PRESETS[nextIdx].temp;
-          water.lastDirection = nextTemp >= water.targetTemp ? 1 : -1;
-          water.targetTemp = nextTemp;
-          if (water.lastDirection > 0) water.heatFlash = 1.0;
-          else water.coolFlash = 1.0;
+          water.viewMode = (water.viewMode + dir + WATER_VIEWS.length) % WATER_VIEWS.length;
           syncUI();
-          showToast(ev.source_gesture_zh, `切换实验状态：${WATER_PRESETS[nextIdx].name}`);
+          showToast(ev.source_gesture_zh, `切换观察视图：${WATER_VIEWS[water.viewMode].name}`);
         }
       });
 
       ctrl.on("adjust", (ev) => {
         const delta = ev.delta >= 0 ? 1 : -1;
+        if (state.activeScene === "microscope") {
+          postToMicroscope({ type: "gestureAction", action: "adjust", params: { delta }, meta: { source_gesture: ev.source_gesture, source_gesture_zh: ev.source_gesture_zh } });
+          return;
+        }
         pulseDockAction("adjust");
         if (state.activeScene === "solar") {
-          solar.speedScale = Math.max(0.2, Math.min(4.0, +(solar.speedScale + delta * 0.4).toFixed(1)));
-          SoundFX.playZoom(delta);
-          syncUI();
-          showToast(ev.source_gesture_zh, `公转时间流速：${solar.speedScale.toFixed(1)}x`);
+          if (solar.selectedIdx === 3) {
+            solar.angles[3] += delta * (Math.PI / 12);
+            SoundFX.playSwitch();
+            const season = getEarthSeasonInfo(solar.angles[3]);
+            syncUI();
+            showToast(ev.source_gesture_zh, `🌍 地球公转 ${delta > 0 ? "+15°" : "-15°"} · ${season.name}`);
+          } else {
+            solar.speedScale = Math.max(0.2, Math.min(4.0, +(solar.speedScale + delta * 0.4).toFixed(1)));
+            SoundFX.playZoom(delta);
+            syncUI();
+            showToast(ev.source_gesture_zh, `公转时间流速：${solar.speedScale.toFixed(1)}x`);
+          }
         } else {
-          water.lastDirection = delta;
-          water.targetTemp = Math.max(-20, Math.min(120, water.targetTemp + delta * 15));
-          if (delta > 0) { water.heatFlash = 1.0; SoundFX.playHeat(); }
-          else { water.coolFlash = 1.0; SoundFX.playCool(); }
-          syncUI();
-          showToast(
-            ev.source_gesture_zh,
-            `${delta > 0 ? "🔥 隔空加热" : "❄️ 隔空制冷"} → ${Math.round(water.targetTemp)}℃`
-          );
+          stepWaterTemp(water.targetTemp + delta * 5, delta, ev.source_gesture_zh);
         }
       });
 
       ctrl.on("zoom", (ev) => {
         const delta = ev.delta >= 0 ? 1 : -1;
+        if (state.activeScene === "microscope") {
+          postToMicroscope({ type: "gestureAction", action: "zoom", params: { delta }, meta: { source_gesture: ev.source_gesture, source_gesture_zh: ev.source_gesture_zh } });
+          return;
+        }
         pulseDockAction("zoom");
         SoundFX.playZoom(delta);
         if (state.activeScene === "solar") {
@@ -3515,7 +3896,32 @@
         }
       });
 
+      ctrl.on("fine_tune", (ev) => {
+        const delta = ev.delta >= 0 ? 1 : -1;
+        if (state.activeScene === "microscope") {
+          postToMicroscope({ type: "gestureAction", action: "fine_tune", params: { delta }, meta: { source_gesture: ev.source_gesture, source_gesture_zh: ev.source_gesture_zh } });
+          return;
+        }
+        pulseDockAction("fine_tune");
+        if (state.activeScene === "solar") {
+          solar.targetCamYaw += delta * 0.31;
+          SoundFX.playZoom(delta);
+          syncUI();
+          showToast(ev.source_gesture_zh, `🧭 环绕观察视角 ${delta > 0 ? "+18°" : "-18°"}`);
+        } else {
+          const nextIdx = Math.max(0, Math.min(WATER_SPEED_STEPS.length - 1, water.speedIdx + delta));
+          water.speedIdx = nextIdx;
+          SoundFX.playZoom(delta);
+          syncUI();
+          showToast(ev.source_gesture_zh, `⏱️ 模拟时间流速：${WATER_SPEED_STEPS[water.speedIdx]}x`);
+        }
+      });
+
       ctrl.on("toggle_play", (ev) => {
+        if (state.activeScene === "microscope") {
+          postToMicroscope({ type: "gestureAction", action: "toggle_play", params: { state: ev.state }, meta: { source_gesture: ev.source_gesture, source_gesture_zh: ev.source_gesture_zh } });
+          return;
+        }
         pulseDockAction("toggle_play");
         if (ev.state === "pause") state.paused = true;
         else if (ev.state === "play") state.paused = false;
@@ -3526,6 +3932,10 @@
       });
 
       ctrl.on("toggle_info", (ev) => {
+        if (state.activeScene === "microscope") {
+          postToMicroscope({ type: "gestureAction", action: "toggle_info", params: {}, meta: { source_gesture: ev.source_gesture, source_gesture_zh: ev.source_gesture_zh } });
+          return;
+        }
         pulseDockAction("toggle_info");
         state.showInfo = !state.showInfo;
         SoundFX.playSwitch();
@@ -3534,14 +3944,58 @@
       });
 
       ctrl.on("confirm", (ev) => {
+        if (state.activeScene === "microscope") {
+          postToMicroscope({ type: "gestureAction", action: "confirm", params: {}, meta: { source_gesture: ev.source_gesture, source_gesture_zh: ev.source_gesture_zh } });
+          return;
+        }
         pulseDockAction("confirm");
-        SoundFX.playSwitch();
-        const nextScene = state.activeScene === "solar" ? "water" : "solar";
-        switchScene(nextScene);
-        showToast(ev.source_gesture_zh, nextScene === "solar" ? "🌌 切换至：3D 太阳系与四季昼夜" : "💧 切换至：水的三态与水分子");
+        SoundFX.playSuccess();
+        if (state.activeScene === "solar") {
+          const season = getEarthSeasonInfo(solar.angles[3]);
+          solar.markSeq += 1;
+          solar.marks.push({
+            seq: solar.markSeq,
+            angle: solar.angles[3],
+            shortName: season.name.split(" · ")[0],
+          });
+          if (solar.marks.length > 6) solar.marks.shift();
+          syncUI();
+          showToast(
+            ev.source_gesture_zh,
+            `🚩 已在地球轨道标记 #${solar.markSeq}：${season.name}（${solar.marks.length}/6）`
+          );
+        } else {
+          const info = getWaterPhaseInfo(water.temp);
+          const phaseShort =
+            info.phase === "solid"
+              ? "固态"
+              : info.phase === "melting"
+              ? "固液共存"
+              : info.phase === "liquid"
+              ? "液态"
+              : "气态";
+          water.markSeq += 1;
+          water.marks.push({
+            seq: water.markSeq,
+            temp: water.temp,
+            phaseShort,
+            sampleIdx: water.sampleCounter,
+          });
+          if (water.marks.length > 8) water.marks.shift();
+          water.viewMode = 2; // 自动平滑切至曲线视图展示刚记录的点
+          syncUI();
+          showToast(
+            ev.source_gesture_zh,
+            `📌 曲线已记录 #${water.markSeq}：${Math.round(water.temp)}℃（${phaseShort}）`
+          );
+        }
       });
 
       ctrl.on("reset", (ev) => {
+        if (state.activeScene === "microscope") {
+          postToMicroscope({ type: "gestureAction", action: "reset", params: {}, meta: { source_gesture: ev.source_gesture, source_gesture_zh: ev.source_gesture_zh } });
+          return;
+        }
         pulseDockAction("reset");
         SoundFX.playSwitch();
         state.paused = false;
@@ -3551,37 +4005,52 @@
           solar.speedScale = 1.0;
           solar.targetCamYaw = 0.18;
           solar.targetCamPitch = 0.56;
+          solar.marks = [];
+          solar.markSeq = 0;
         } else {
           water.targetTemp = 25;
           water.targetZoom = 1.0;
           water.lastDirection = 0;
+          water.viewMode = 0;
+          water.speedIdx = 1;
+          water.softStopHit = null;
+          water.softStopFlash = 0;
+          water.marks = [];
+          water.markSeq = 0;
         }
         syncUI();
         showToast(ev.source_gesture_zh, "🔄 已一键复位实验状态");
       });
 
-      // Boot sequence (supports ?scene=water or ?scene=solar from Teacher Case Hub)
+      // Boot sequence (supports ?scene=solar | ?scene=water | ?scene=microscope from Teacher Case Hub)
       const urlScene = new URLSearchParams(window.location.search).get("scene");
       resizeAll();
       initSolar3D();
       resizeAll();
-      switchScene(urlScene === "water" ? "water" : "solar");
+      switchScene(urlScene === "water" ? "water" : urlScene === "microscope" ? "microscope" : "solar");
       ctrl.connect();
 
       let lastFrame = performance.now();
+      let hudRefreshTimer = 0;
       function loop(now) {
         const dt = Math.min(0.05, (now - lastFrame) / 1000);
         lastFrame = now;
-        if (!state.paused) state.time += dt;
-
-        if (state.activeScene === "solar") {
-          updateSolar(dt);
-          drawSolar(dt);
-        } else {
-          updateWater(dt);
-          drawWater(dt);
+        if (state.activeScene !== "microscope") {
+          if (!state.paused) state.time += dt;
+          if (state.activeScene === "solar") {
+            updateSolar(dt);
+            drawSolar(dt);
+          } else {
+            updateWater(dt);
+            drawWater(dt);
+          }
+          hudRefreshTimer += dt;
+          if (hudRefreshTimer >= 0.25) {
+            hudRefreshTimer = 0;
+            syncHudText();
+          }
+          checkChallengeProgress();
         }
-        checkChallengeProgress();
         requestAnimationFrame(loop);
       }
       requestAnimationFrame(loop);

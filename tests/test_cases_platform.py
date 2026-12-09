@@ -128,28 +128,40 @@ def test_prompt_template_contains_topic_and_manifest() -> None:
     assert "小学六年级" in prompt
     assert "SCIENCE_CASE_MANIFEST" in prompt
     assert "GestureControlClient" in prompt
+    assert "fine_tune" in prompt
+    assert 'schemaVersion: "1.1"' in prompt
 
 
 def test_cases_platform_api_endpoints(tmp_path: Path) -> None:
     app = create_app(cases_dir=tmp_path / "cases")
     client = TestClient(app)
 
-    # Hub page loads
+    # Hub page loads and maps all 8 semantic gestures (including fine_tune)
     r_hub = client.get("/cases")
     assert r_hub.status_code == 200
     assert "教师科学案例共享平台" in r_hub.text
+    assert 'fine_tune: "👉👈 前推/后拉"' in r_hub.text
 
     # List built-in cases
     r_list = client.get("/api/cases")
     assert r_list.status_code == 200
     assert r_list.json()["total"] == 6
 
-    # 显微镜案例应可通过 /microscope 路由访问，且静态页存在
+    # Unified /science lab keeps single-button scene switcher, embedded microscope, and v1.1 fine_tune
+    r_science = client.get("/science")
+    assert r_science.status_code == 200
+    assert "btnSwitchScene" in r_science.text
+    assert "microscopeFrame" in r_science.text
+    assert 'ctrl.on("fine_tune"' in r_science.text
+
+    # 显微镜案例应可通过 /microscope 路由访问，且静态页与圆角路径正常
     ids = {c["id"] for c in r_list.json()["cases"]}
     assert "builtin-microscope-3d" in ids
     r_micro = client.get("/microscope")
     assert r_micro.status_code == 200
     assert "3D 生物光学显微镜实验室" in r_micro.text
+    assert "g.lineTo(x, y + cr);" in r_micro.text
+    assert "g.lineTo(x + cr, y);" not in r_micro.text
     micro_manifest = extract_manifest_from_html(r_micro.text)
     assert micro_manifest["id"] == "builtin-microscope-3d"
     assert micro_manifest["engine"] == "threejs"
@@ -200,6 +212,7 @@ def test_cases_platform_api_endpoints(tmp_path: Path) -> None:
     # Built-in protection
     r_del_builtin = client.delete("/api/cases/builtin-solar-3d")
     assert r_del_builtin.status_code == 400
+    assert client.delete("/api/cases/builtin-microscope-3d").status_code == 400
 
     # Delete uploaded case
     r_del = client.delete("/api/cases/simple-circuit")

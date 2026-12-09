@@ -6,6 +6,20 @@
 
 ---
 
+## 2026-12-09
+
+### 2026-12-09 11:22 | `fix`: 修复教学案例视觉改版分支缺陷并恢复 `/science` 内嵌 3D 显微镜与 v1.1 八手势闭环
+- **恢复 `/science` 统一单按钮切换与内嵌显微镜**（[src/gesture_gcn/web/static/science_lab.html](src/gesture_gcn/web/static/science_lab.html)）：保留新视觉体系的同时恢复 `#btnSwitchScene`（3 场景循环切换：太阳系 / 水的三态 / 3D 显微镜）、`#microscopeFrame` 内嵌视图、`?scene=microscope` 启动参数及 `btnMicroView` / `btnMicroHand` 工具按钮，并将包括 `fine_tune` 与 `confirm` 在内的全部 8 类语义手势透传给内嵌显微镜。
+- **补齐 `science_lab.html` v1.1 八手势与教学交互**：
+  - 底部手势坞扩充为完整 8 键（新增 `fine_tune` 前推/后拉，≤1380px 自动隐藏副标题确保一屏完整展示）。
+  - 太阳系：聚焦地球时上下划 ±15° 精调公转位置并实时刷新节气；`fine_tune` 环绕观察视角 ±18°；`confirm`（OK 捏合）在地球轨道钉金色节气观察点旗标（上限 6，投影模式可见）。
+  - 水的三态：`navigate` 左右划平滑切换宏观烧杯 / 微观分子 / 温度—时间曲线三视图；`adjust` 上下划 ±5℃ 并引入 `stepWaterTemp()` 0℃/100℃ 相变软停与温度金色闪烁；`fine_tune` 切换模拟时间流速 `0.25x / 1x / 4x`；`confirm` 在温度曲线上记录红色实验点（上限 8，随曲线滚动并自动切入曲线视图）；课堂闯关同步更新为 6 关。
+- **修复 `microscope_lab.html` 圆角路径笔误**（[src/gesture_gcn/web/static/microscope_lab.html](src/gesture_gcn/web/static/microscope_lab.html)）：`drawRoundedRect` 第 2226 行 `g.lineTo(x + cr, y)` 修正为 `g.lineTo(x, y + cr)`，消除 HUD 卡片与 3D 标注胶囊左边线斜切问题。
+- **修复案例广场与元数据一致性**（[src/gesture_gcn/web/static/cases_hub.html](src/gesture_gcn/web/static/cases_hub.html)、[src/gesture_gcn/web/case_store.py](src/gesture_gcn/web/case_store.py)）：`GESTURE_LABELS` 补齐 `fine_tune: "👉👈 前推/后拉"`，`.grid` 增加 `align-items: start` 防止展开单卡手势抽屉时拉伸同排卡片；`builtin-microscope-3d` 入口恢复 `/science?scene=microscope`（`/microscope` 独立路由同步保留），太阳系/水三态升级 `2.1.0` 八手势描述，`build_ai_prompt_template()` 同步升级至 `ScienceCase v1.1`（8 类语义动作与 `schemaVersion: "1.1"`）。
+- **回归测试补强**（[tests/test_cases_platform.py](tests/test_cases_platform.py)、[tests/test_inference_and_web.py](tests/test_inference_and_web.py)）：补回 `/science` 单按钮切换/内嵌显微镜/`fine_tune` 断言、`builtin-microscope-3d` 删除保护、`microscope_lab.html` 圆角路径防回退、`cases_hub.html` `fine_tune` 标签、AI 提示词 v1.1 与 `dynamic_push -> fine_tune` 翻译断言。
+
+---
+
 ## 2026-12-08
 
 ### 2026-12-08 16:42 | `feat`: 新增第六个官方案例「凸透镜成像」八手势光学实验台
