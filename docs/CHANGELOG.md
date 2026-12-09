@@ -8,6 +8,15 @@
 
 ## 2026-12-09
 
+### 2026-12-09 17:35 | `fix`: 默认仅监听本机、上传案例 CSP 沙箱同源隔离与手势坞动态文案
+- **默认监听收紧**（[scripts/run_web.py](scripts/run_web.py)）：`--host` 默认值由 `0.0.0.0` 改为 `127.0.0.1`。摄像头画面、`/ws/actions` 语义动作流与无鉴权的案例上传/删除接口不再默认暴露给局域网内任意设备；Dockerfile 与 `launchers/windows/start_web.bat` 的 WSL 分支本就显式传 `--host 0.0.0.0`，行为不变。
+- **上传案例同源隔离**（[src/gesture_gcn/web/app.py](src/gesture_gcn/web/app.py)）：`/cases/{case_id}` 新增响应头 `Content-Security-Policy: sandbox allow-scripts allow-forms allow-modals allow-popups allow-downloads allow-top-navigation`（**不含 `allow-same-origin`**），并补 `X-Content-Type-Options: nosniff`、`Referrer-Policy: no-referrer`。案例页被浏览器放进不透明源（`Origin: null`），读不到本站 API 响应（`/api/cases` 等因 CORS 失败）、用不了 localStorage / cookie，也拿不到需要源权限的摄像头；内置案例（`/science` 等）不返回该头，仍在主站源下运行。
+  - 手势链路不受影响：`gesture-sdk.js` 用 `location.host` 拼 `ws://…/ws/actions`，WebSocket 不受 CORS 限制，且 `/ws/actions` 服务端不校验 Origin；保留的沙箱能力对应 ScienceCase v1.1 单文件案例实际用到的脚本、CSV 导出与返回案例广场导航。
+- **手势坞文案按状态生成**（[src/gesture_gcn/web/static/science_lab.html](src/gesture_gcn/web/static/science_lab.html)）：「上下划」卡片由静态的「流速 / 地球节气 (↑/↓)」改为 `solarAdjustHint()`——未聚焦地球显示「调公转流速 ±0.4x (↑/↓)」，聚焦地球显示「拨地球节气 ±15° (↑/↓)」；`syncUI()` 新增 `syncDockHint()` 原地改 `textContent`（不重建 dock，避免吞掉进行中的点击），`selectPlanet()` 走 `syncUI()`，故左右划切换星球时文案即时刷新。
+- **测试**（[tests/test_cases_platform.py](tests/test_cases_platform.py)、[tests/test_cross_platform_and_benchmark.py](tests/test_cross_platform_and_benchmark.py)）：新增沙箱响应头（含「无 `allow-same-origin`」与「内置页无 CSP」）、动态文案、`run_web` 默认 host 与显式 `0.0.0.0` 仍可用三项断言。
+- **验收**：`pytest -q` **37 passed**；`python scripts/preflight_check.py` 8 项全 OK。未触发量化评测——本次改动不涉及 `models/`、`data/`、`inference/`、`configs/`、`checkpoints/`。
+- **未覆盖项**：沙箱下上传案例在真实浏览器中的表现（`/ws/actions` 握手、`three.min.js` 加载、CSV 下载）仅完成服务端与代码层面确认，未实机点开上传案例验证。
+
 ### 2026-12-09 16:48 | `fix`: 修正 PR #7 太阳系公转角弧度单位、全反射粒子方向与实验记录编号/CSV 细节
 - **`science_lab.html` 太阳系公转角单位修正**（[src/gesture_gcn/web/static/science_lab.html](src/gesture_gcn/web/static/science_lab.html)）：由直接显示未归一化弧度 `solar.angles[3].toFixed(1)` 改为基于 `season.angle` 换算 `0.0°–359.9°` 真实角度（`((season.angle * 180) / Math.PI).toFixed(1)`）。
 - **`optics_lab.html` 全反射粒子方向修正**（[src/gesture_gcn/web/static/optics_lab.html](src/gesture_gcn/web/static/optics_lab.html)）：由固定写死 `dir: -Math.PI * 0.25`（误向空气侧上方喷发）改为动态沿真实反射光线方向 `Math.atan2(geo.reflected.y, geo.reflected.x)` 扇形喷发。
