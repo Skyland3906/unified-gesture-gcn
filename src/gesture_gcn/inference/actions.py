@@ -2,7 +2,7 @@
 
 Translates low-level gesture recognition events (e.g. ``dynamic_swipe_right``,
 ``combo_two_hand_zoom_in``) into high-level, scene-agnostic semantic actions
-(e.g. ``navigate``, ``adjust``, ``zoom``, ``toggle_play``, ``toggle_info``, ``reset``)
+(e.g. ``navigate``, ``adjust``, ``zoom``, ``fine_tune``, ``toggle_play``, ``toggle_info``, ``reset``)
 so any HTML app, classroom model, or third-party client can bind to clean interaction
 APIs without hardcoding model gesture labels.
 """
@@ -54,10 +54,15 @@ SEMANTIC_ACTIONS: list[dict[str, Any]] = [
         "default_gestures": [
             "combo_two_hand_zoom_in",
             "combo_two_hand_zoom_out",
-            "dynamic_push",
-            "dynamic_pull",
         ],
-        "description": "放大观察细节/微观视角，或缩小回到全局视图",
+        "description": "双手拉开/合拢放大观察细节或缩小回到全局视图（前推/后拉已解绑至 fine_tune）",
+    },
+    {
+        "action": "fine_tune",
+        "zh": "精细调节",
+        "params": {"delta": "+1 (前推) | -1 (后拉)"},
+        "default_gestures": ["dynamic_push", "dynamic_pull"],
+        "description": "前推/后拉的独立精细调节：观察视角、时间流速或精细焦距，与普通缩放解绑",
     },
     {
         "action": "toggle_play",
@@ -75,10 +80,10 @@ SEMANTIC_ACTIONS: list[dict[str, Any]] = [
     },
     {
         "action": "confirm",
-        "zh": "确认 / 切换实验",
+        "zh": "确认 / 记录",
         "params": {},
         "default_gestures": ["static_ok_pinch"],
-        "description": "确认当前操作或在多实验场景间快速切换",
+        "description": "案例内正向确认：记录实验点、标记观察状态或切换标本，不再跳转其他实验",
     },
     {
         "action": "reset",
@@ -97,8 +102,8 @@ DEFAULT_GESTURE_ACTION_MAP: dict[str, dict[str, Any]] = {
     "dynamic_swipe_down": {"action": "adjust", "params": {"delta": -1}},
     "combo_two_hand_zoom_in": {"action": "zoom", "params": {"delta": 1}},
     "combo_two_hand_zoom_out": {"action": "zoom", "params": {"delta": -1}},
-    "dynamic_push": {"action": "zoom", "params": {"delta": 1}},
-    "dynamic_pull": {"action": "zoom", "params": {"delta": -1}},
+    "dynamic_push": {"action": "fine_tune", "params": {"delta": 1}},
+    "dynamic_pull": {"action": "fine_tune", "params": {"delta": -1}},
     "static_fist": {"action": "toggle_play", "params": {"state": "pause"}},
     "static_open_palm": {"action": "toggle_play", "params": {"state": "play"}},
     "dynamic_grab_close": {"action": "toggle_play", "params": {"state": "toggle"}},
@@ -169,7 +174,7 @@ def translate_gesture_event(
 def get_actions_schema() -> dict[str, Any]:
     """Return the REST API discovery payload for ``GET /api/actions``."""
     return {
-        "protocol_version": "1.0",
+        "protocol_version": "1.1",
         "ws_endpoint": "/ws/actions",
         "raw_ws_endpoint": "/ws/events",
         "actions": SEMANTIC_ACTIONS,

@@ -1,0 +1,2000 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>单摆的秘密 · 小学科学手势互动实验室</title>
+  <style>
+    :root {
+      --bg: #050912;
+      --bg-panel: rgba(12, 21, 40, 0.84);
+      --border: rgba(148, 163, 184, 0.16);
+      --border-strong: rgba(148, 163, 184, 0.30);
+      --text: #eef2f8;
+      --muted: #94a3b8;
+      --faint: #64748b;
+      --accent: #2dd4bf;
+      --warm: #fbbf24;
+      --ok: #34d399;
+      --danger: #f87171;
+      --violet: #a78bfa;
+      --orange: #fb923c;
+      --radius-lg: 16px;
+      --shadow-card: 0 22px 46px -24px rgba(2, 6, 23, 0.95), 0 2px 10px rgba(2, 6, 23, 0.35);
+      --font: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: var(--bg); color: var(--text);
+      font-family: var(--font);
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+
+    .app {
+      display: grid; grid-template-rows: 60px 1fr 88px;
+      width: 100vw; height: 100vh; transition: grid-template-rows 0.25s ease;
+    }
+    body.projection-mode .app { grid-template-rows: 0px 1fr 0px; }
+    body.projection-mode .topbar, body.projection-mode .dock {
+      opacity: 0; pointer-events: none; overflow: hidden; border: none; padding: 0;
+    }
+
+    /* ---------- topbar ---------- */
+    .topbar {
+      position: relative; display: flex; align-items: center; justify-content: space-between;
+      padding: 0 16px; gap: 12px; z-index: 25;
+      background: linear-gradient(180deg, rgba(17, 29, 54, 0.94), rgba(8, 14, 28, 0.95));
+      border-bottom: 1px solid var(--border);
+    }
+    .topbar::after {
+      content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; pointer-events: none;
+      background: linear-gradient(90deg, transparent 0%, rgba(45, 212, 191, 0.55) 24%, rgba(251, 191, 36, 0.5) 62%, transparent 100%);
+      opacity: 0.85;
+    }
+    .brand { display: flex; align-items: center; gap: 11px; font-weight: 700; font-size: 15px; letter-spacing: 0.02em; white-space: nowrap; }
+    .brand-logo {
+      width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; flex: none;
+      background: linear-gradient(135deg, rgba(251, 191, 36, 0.22), rgba(45, 212, 191, 0.22));
+      border: 1px solid rgba(148, 163, 184, 0.28); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 8px 18px -10px rgba(251, 191, 36, 0.75);
+    }
+    .brand-logo svg { width: 19px; height: 19px; display: block; }
+    .brand-badge {
+      font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 999px; letter-spacing: 0.04em;
+      background: linear-gradient(180deg, rgba(251, 191, 36, 0.24), rgba(251, 191, 36, 0.10)); color: #fcd34d; border: 1px solid rgba(251, 191, 36, 0.38);
+    }
+    .status-group { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
+    .tool-btn {
+      display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 11px;
+      border: 1px solid var(--border); border-radius: 10px; cursor: pointer; white-space: nowrap;
+      background: linear-gradient(180deg, rgba(30, 41, 59, 0.78), rgba(15, 23, 42, 0.78)); color: #dbe4f0; font-family: inherit; font-size: 12.5px; font-weight: 600;
+      transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease, color 0.16s ease;
+    }
+    .tool-btn:hover {
+      border-color: rgba(45, 212, 191, 0.45); color: #ffffff; transform: translateY(-1px);
+      box-shadow: 0 10px 20px -14px rgba(45, 212, 191, 0.85);
+    }
+    .tool-btn:active { transform: scale(0.98); }
+    .tool-btn.active {
+      color: #6ee7b7; border-color: rgba(52, 211, 153, 0.5);
+      background: linear-gradient(180deg, rgba(16, 185, 129, 0.26), rgba(16, 185, 129, 0.10)); box-shadow: 0 0 0 1px rgba(52, 211, 153, 0.10), 0 12px 24px -16px rgba(52, 211, 153, 0.95);
+    }
+    .conn-pill {
+      display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 12px; border-radius: 999px;
+      font-size: 11.5px; color: var(--muted); white-space: nowrap;
+      border: 1px solid var(--border); background: rgba(15, 23, 42, 0.72); transition: border-color 0.25s ease, color 0.25s ease;
+    }
+    .conn-dot { width: 7px; height: 7px; border-radius: 50%; background: #64748b; flex: none; transition: background 0.25s ease, box-shadow 0.25s ease; }
+    .conn-pill.connected { border-color: rgba(52, 211, 153, 0.4); color: #a7f3d0; }
+    .conn-pill.connected .conn-dot { background: var(--ok); box-shadow: 0 0 0 3px rgba(52, 211, 153, 0.16), 0 0 10px rgba(52, 211, 153, 0.9); }
+    .conn-pill.paused { border-color: rgba(251, 191, 36, 0.4); color: #fde68a; }
+    .conn-pill.paused .conn-dot { background: var(--warm); box-shadow: 0 0 0 3px rgba(251, 191, 36, 0.16), 0 0 10px rgba(251, 191, 36, 0.8); }
+    .studio-link {
+      font-size: 12px; color: var(--muted); text-decoration: none; padding: 6px 9px;
+      border-radius: 9px; border: 1px solid transparent; white-space: nowrap; transition: all 0.18s ease;
+    }
+    .studio-link:hover { color: var(--accent); border-color: rgba(45, 212, 191, 0.35); background: rgba(45, 212, 191, 0.08); }
+
+    /* ---------- stage ---------- */
+    .stage { position: relative; overflow: hidden; background: var(--bg); }
+    #pendulumCanvas { position: absolute; inset: 0; display: block; }
+
+    .hud-top {
+      position: absolute; top: 14px; left: 18px; display: flex; gap: 9px;
+      flex-wrap: wrap; z-index: 6; max-width: calc(100% - 340px);
+    }
+    .hud-chip {
+      --dot: var(--accent); display: inline-flex; align-items: center; gap: 8px; height: 34px; padding: 0 14px 0 12px;
+      border-radius: 11px; background: rgba(9, 16, 31, 0.74); border: 1px solid var(--border);
+      font-size: 11.5px; color: var(--muted); white-space: nowrap; letter-spacing: 0.03em;
+      backdrop-filter: blur(10px) saturate(140%); box-shadow: 0 12px 26px -18px rgba(2, 6, 23, 0.95);
+      transition: border-color 0.2s ease, background 0.2s ease, transform 0.2s ease;
+    }
+    .hud-chip::before {
+      content: ""; width: 6px; height: 6px; border-radius: 50%; flex: none; background: var(--dot); box-shadow: 0 0 8px var(--dot);
+    }
+    .hud-chip strong { font-size: 14.5px; color: var(--text); font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: 0; }
+    .hud-chip.warm { --dot: var(--warm); }
+    .hud-chip.warm strong { color: var(--warm); }
+    .hud-chip.ok { --dot: var(--ok); }
+    .hud-chip.ok strong { color: var(--ok); }
+    .hud-chip.bump { animation: chipBump 0.34s ease; }
+    @keyframes chipBump { 0% { transform: scale(1); } 40% { transform: scale(1.07); } 100% { transform: scale(1); } }
+
+    /* ---------- side panel ---------- */
+    .side-panel {
+      position: absolute; top: 14px; right: 16px; bottom: 14px; width: 300px;
+      display: flex; flex-direction: column; gap: 10px; z-index: 7; overflow-y: auto; overflow-x: hidden; scrollbar-width: none;
+    }
+    .side-panel::-webkit-scrollbar { width: 0; }
+    .param-card, .measure-card, .record-card {
+      position: relative; overflow: hidden;
+      background: linear-gradient(180deg, rgba(19, 32, 58, 0.88), rgba(10, 18, 34, 0.88));
+      border: 1px solid var(--border); border-radius: var(--radius-lg);
+      padding: 12px 13px 11px; backdrop-filter: blur(14px) saturate(140%);
+      box-shadow: var(--shadow-card);
+    }
+    .param-card::before, .measure-card::before, .record-card::before {
+      content: ""; position: absolute; top: 0; left: 16px; right: 16px; height: 1px; pointer-events: none;
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.24), transparent);
+    }
+    .param-card, .measure-card { flex: none; }
+    .record-card { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 96px; }
+    .card-title {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      font-size: 12.5px; font-weight: 700; color: #dbe4f0; letter-spacing: 0.05em; margin-bottom: 9px;
+    }
+    #zoomLabel {
+      font-size: 11px; font-weight: 700; letter-spacing: 0; color: #5eead4; font-variant-numeric: tabular-nums;
+      padding: 2px 9px; border-radius: 999px; background: rgba(45, 212, 191, 0.12); border: 1px solid rgba(45, 212, 191, 0.26);
+    }
+    .count-pill {
+      display: inline-block; min-width: 20px; text-align: center; letter-spacing: 0;
+      font-size: 11px; font-weight: 700; color: #5eead4; font-variant-numeric: tabular-nums;
+      padding: 1px 7px; border-radius: 999px; background: rgba(45, 212, 191, 0.12); border: 1px solid rgba(45, 212, 191, 0.26);
+    }
+    .mini-btn {
+      border: 1px solid var(--border); background: rgba(30, 41, 59, 0.7); color: var(--muted);
+      font-family: inherit; font-size: 10.5px; padding: 3px 9px; border-radius: 7px; cursor: pointer; transition: all 0.16s ease;
+    }
+    .mini-btn:hover { color: #fca5a5; border-color: rgba(248, 113, 113, 0.5); background: rgba(69, 10, 10, 0.5); }
+
+    .param-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; }
+    .param-box {
+      --box-accent: rgba(148, 163, 184, 0.4); position: relative; overflow: hidden; border-radius: 10px; padding: 7px 9px 7px 13px;
+      background: linear-gradient(180deg, rgba(15, 23, 42, 0.78), rgba(15, 23, 42, 0.56));
+      border: 1px solid rgba(148, 163, 184, 0.13); transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+    }
+    .param-box::before {
+      content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px; border-radius: 0 3px 3px 0;
+      background: var(--box-accent); box-shadow: 0 0 10px var(--box-accent); opacity: 0.9;
+    }
+    .param-label { font-size: 10px; color: var(--muted); margin-bottom: 2px; white-space: nowrap; letter-spacing: 0.02em; }
+    .param-val {
+      display: inline-block; font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums;
+      line-height: 1.25; transition: color 0.2s ease; white-space: nowrap;
+    }
+    .param-val.warm { color: var(--warm); }
+    .param-val.ok { color: var(--ok); }
+    .param-val.dim { color: var(--muted); font-size: 13px; }
+    .param-box.hot {
+      border-color: rgba(251, 191, 36, 0.55);
+      background: linear-gradient(180deg, rgba(50, 40, 18, 0.78), rgba(24, 20, 12, 0.6));
+      box-shadow: 0 0 14px rgba(251, 191, 36, 0.18);
+    }
+    .param-val.flash { animation: valFlash 0.42s ease; }
+    @keyframes valFlash { 0% { transform: scale(1); } 38% { transform: scale(1.16); } 100% { transform: scale(1); } }
+
+    .preset-row { display: flex; gap: 6px; margin-top: 8px; }
+    .preset-pill {
+      flex: 1 1 0; padding: 5px 2px; border-radius: 8px; cursor: pointer; white-space: nowrap;
+      border: 1px solid rgba(148, 163, 184, 0.16); background: rgba(30, 41, 59, 0.62);
+      color: #cbd5e1; font-family: inherit; font-size: 10px; font-weight: 600; transition: all 0.16s ease;
+    }
+    .preset-pill:hover { color: #fff; border-color: rgba(45, 212, 191, 0.5); background: rgba(45, 212, 191, 0.14); transform: translateY(-1px); }
+    .preset-pill:active { transform: scale(0.97); }
+
+    .progress-track {
+      position: relative; height: 7px; border-radius: 999px; overflow: hidden; margin: 1px 0 9px; background: rgba(148, 163, 184, 0.16);
+    }
+    .progress-fill {
+      height: 100%; width: 0%; border-radius: 999px;
+      background: linear-gradient(90deg, #2dd4bf, #fbbf24);
+      box-shadow: 0 0 12px rgba(251, 191, 36, 0.55);
+      transition: width 0.26s ease;
+    }
+    .progress-track::after {
+      content: ""; position: absolute; inset: 0; pointer-events: none;
+      background: repeating-linear-gradient(90deg, transparent 0, transparent calc(10% - 1.5px), rgba(5, 9, 18, 0.92) calc(10% - 1.5px), rgba(5, 9, 18, 0.92) 10%);
+    }
+    .meas-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 7px; }
+    .meas-grid > div {
+      background: rgba(15, 23, 42, 0.55); border: 1px solid rgba(148, 163, 184, 0.12); border-radius: 9px; padding: 5px 7px 6px; min-width: 0;
+    }
+    .meas-grid span { display: block; font-size: 9.5px; color: var(--muted); margin-bottom: 1px; white-space: nowrap; }
+    .meas-grid strong {
+      display: block; font-size: 12.5px; font-variant-numeric: tabular-nums;
+      color: #e2e8f0; font-weight: 700; white-space: nowrap;
+    }
+    .meas-grid strong.ok { color: var(--ok); }
+    .meas-grid strong.warm { color: var(--warm); }
+    .meas-grid strong.dim { color: var(--faint); }
+
+    .record-list { flex: 1 1 auto; overflow-y: auto; display: flex; flex-direction: column; gap: 7px; padding-right: 3px; }
+    .record-list::-webkit-scrollbar { width: 5px; }
+    .record-list::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.3); border-radius: 4px; }
+    .record-empty { font-size: 11.5px; color: var(--faint); line-height: 1.75; padding: 8px 4px; }
+    .record-item {
+      position: relative; overflow: hidden; border-radius: 10px; padding: 7px 9px 7px 13px;
+      background: linear-gradient(180deg, rgba(15, 23, 42, 0.86), rgba(15, 23, 42, 0.66)); border: 1px solid rgba(148, 163, 184, 0.15);
+      font-size: 11px; animation: recIn 0.26s ease;
+    }
+    .record-item::before {
+      content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px; border-radius: 0 3px 3px 0;
+      background: var(--accent); opacity: 0.85;
+    }
+    @keyframes recIn { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: none; } }
+    .record-item.snapshot { border-color: rgba(251, 191, 36, 0.34); background: linear-gradient(180deg, rgba(45, 36, 14, 0.55), rgba(26, 21, 10, 0.5)); }
+    .record-item.snapshot::before { background: var(--warm); }
+    .record-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 3px; }
+    .record-idx { color: var(--muted); font-size: 10px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .record-badge { font-size: 9.5px; font-weight: 700; padding: 1px 6px; border-radius: 999px; white-space: nowrap; flex: none; }
+    .record-badge.complete { background: rgba(52, 211, 153, 0.16); color: #6ee7b7; border: 1px solid rgba(52, 211, 153, 0.3); }
+    .record-badge.snapshot { background: rgba(251, 191, 36, 0.18); color: #fcd34d; border: 1px solid rgba(251, 191, 36, 0.32); }
+    .record-line { color: #cbd5e1; line-height: 1.55; font-variant-numeric: tabular-nums; }
+    .record-line b { color: #fde68a; font-weight: 700; }
+    .record-compare { color: var(--muted); font-size: 10px; line-height: 1.5; margin-top: 2px; }
+    .record-compare.warn { color: #fca5a5; }
+
+    /* ---------- toast ---------- */
+    .toast {
+      position: absolute; left: 50%; bottom: 24px; transform: translate(-50%, 14px);
+      display: flex; align-items: center; gap: 10px; padding: 9px 18px 9px 9px; border-radius: 14px;
+      background: rgba(9, 16, 31, 0.92); border: 1px solid rgba(45, 212, 191, 0.3);
+      box-shadow: 0 24px 48px -20px rgba(2, 6, 23, 0.95), 0 0 0 1px rgba(2, 6, 23, 0.35);
+      backdrop-filter: blur(12px) saturate(140%);
+      opacity: 0; pointer-events: none; transition: opacity 0.22s ease, transform 0.22s ease; z-index: 20; max-width: 74%;
+    }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+    .toast-source {
+      font-size: 11px; font-weight: 700; padding: 4px 9px; border-radius: 8px; white-space: nowrap;
+      background: linear-gradient(180deg, rgba(45, 212, 191, 0.26), rgba(45, 212, 191, 0.12)); border: 1px solid rgba(45, 212, 191, 0.3); color: #99f6e4;
+    }
+    .toast-msg { font-size: 13px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    /* ---------- challenge ---------- */
+    .challenge-bar {
+      position: absolute; left: 18px; bottom: 16px; max-width: calc(100% - 356px);
+      display: none; align-items: center; gap: 10px; padding: 9px 15px; border-radius: 13px;
+      background: linear-gradient(180deg, rgba(40, 30, 10, 0.92), rgba(20, 16, 10, 0.92)); border: 1px solid rgba(251, 191, 36, 0.42); z-index: 18;
+      font-size: 12.5px; color: #f1f5f9; line-height: 1.55;
+      box-shadow: 0 20px 42px -22px rgba(2, 6, 23, 0.95), 0 0 24px -12px rgba(251, 191, 36, 0.55); backdrop-filter: blur(10px);
+    }
+    .challenge-bar.show { display: flex; }
+    .challenge-bar.done {
+      border-color: rgba(52, 211, 153, 0.55);
+      background: linear-gradient(180deg, rgba(8, 42, 32, 0.92), rgba(6, 22, 18, 0.92));
+      box-shadow: 0 20px 42px -22px rgba(2, 6, 23, 0.95), 0 0 24px -12px rgba(52, 211, 153, 0.6);
+    }
+    .challenge-label { color: var(--warm); font-weight: 700; white-space: nowrap; }
+    .challenge-bar.done .challenge-label { color: var(--ok); }
+
+    .exit-proj-btn {
+      position: absolute; right: 18px; bottom: 16px; display: none; z-index: 30;
+      border: 1px solid rgba(248, 113, 113, 0.5); background: rgba(58, 12, 16, 0.8); color: #fca5a5;
+      font-family: inherit; font-size: 12px; font-weight: 600; padding: 7px 14px; border-radius: 10px; cursor: pointer;
+      transition: all 0.16s ease;
+    }
+    .exit-proj-btn:hover { background: rgba(88, 16, 20, 0.9); border-color: rgba(248, 113, 113, 0.8); }
+    body.projection-mode .exit-proj-btn { display: block; }
+    body.projection-mode .side-panel { top: 58px; bottom: 60px; }
+    body.projection-mode .hud-top { top: 18px; left: 22px; max-width: calc(100% - 360px); }
+    body.projection-mode .hud-chip { height: 42px; font-size: 13px; padding: 0 17px 0 15px; border-radius: 13px; background: rgba(9, 16, 31, 0.86); }
+    body.projection-mode .hud-chip strong { font-size: 19px; }
+    body.projection-mode .toast { bottom: 76px; }
+
+    /* ---------- dock ---------- */
+    .dock {
+      position: relative; display: flex; align-items: center; justify-content: flex-start; gap: 8px;
+      padding: 0 14px; background: linear-gradient(0deg, rgba(17, 29, 54, 0.94), rgba(8, 14, 28, 0.95));
+      border-top: 1px solid var(--border); overflow-x: auto; z-index: 25;
+    }
+    .dock > .gesture-key:first-child { margin-left: auto; }
+    .dock > .gesture-key:last-child { margin-right: auto; }
+    .dock::before {
+      content: ""; position: absolute; left: 0; right: 0; top: -1px; height: 1px; pointer-events: none;
+      background: linear-gradient(90deg, transparent 0%, rgba(45, 212, 191, 0.5) 26%, rgba(251, 191, 36, 0.42) 62%, transparent 100%);
+      opacity: 0.75;
+    }
+    .dock::-webkit-scrollbar { height: 0; }
+    .gesture-key {
+      position: relative; display: flex; align-items: center; gap: 9px; padding: 6px 12px 6px 7px; border-radius: 13px;
+      border: 1px solid var(--border); background: linear-gradient(180deg, rgba(30, 41, 59, 0.66), rgba(15, 23, 42, 0.66)); color: var(--text); font-family: inherit; cursor: pointer; white-space: nowrap; flex: none;
+      transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
+    }
+    .gesture-key:hover {
+      border-color: rgba(45, 212, 191, 0.5); transform: translateY(-2px);
+      background: linear-gradient(180deg, rgba(38, 52, 76, 0.9), rgba(20, 30, 52, 0.9));
+      box-shadow: 0 14px 24px -16px rgba(45, 212, 191, 0.9);
+    }
+    .gesture-key:active { transform: scale(0.97); }
+    .gesture-key.pulse {
+      border-color: var(--warm); background: linear-gradient(180deg, rgba(251, 191, 36, 0.24), rgba(251, 191, 36, 0.1));
+      box-shadow: 0 0 0 1px rgba(251, 191, 36, 0.25), 0 0 22px rgba(251, 191, 36, 0.32);
+    }
+    .g-icon {
+      width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; flex: none;
+      font-size: 15px; line-height: 1; background: rgba(45, 212, 191, 0.10); border: 1px solid rgba(45, 212, 191, 0.18);
+    }
+    .g-meta { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+    .g-title { font-size: 12.5px; font-weight: 700; }
+    .g-hint { font-size: 10px; color: var(--muted); }
+
+    @media (max-width: 1180px) {
+      .side-panel { width: 262px; } .hud-top { max-width: calc(100% - 292px); }
+      .brand-badge, .g-hint { display: none; }
+      .gesture-key { padding: 6px 9px 6px 6px; } .challenge-bar { max-width: calc(100% - 306px); }
+    }
+    @media (max-width: 980px) {
+      .side-panel { width: 224px; } .hud-top { max-width: calc(100% - 252px); }
+      .brand { font-size: 13px; } .conn-pill { padding: 0 9px; }
+      .studio-link { padding: 6px 6px; font-size: 11px; } .param-grid { gap: 6px; }
+      .param-val { font-size: 14.5px; } .meas-grid strong { font-size: 11.5px; }
+      .challenge-bar { max-width: calc(100% - 262px); }
+    }
+    @media (max-width: 760px) {
+      .side-panel { display: none; } .hud-top { max-width: calc(100% - 32px); }
+      .brand .brand-badge, .conn-pill { display: none; } .g-title { font-size: 11px; }
+      .challenge-bar { max-width: calc(100% - 36px); }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke-linecap="round">
+            <path d="M3 4.5h18" stroke="rgba(226,232,240,0.75)" stroke-width="1.6" />
+            <path d="M12 5.6 16.4 15" stroke="#e2e8f0" stroke-width="1.1" />
+            <circle cx="12" cy="5.4" r="1.1" fill="#fbbf24" />
+            <circle cx="16.7" cy="15.6" r="2.6" fill="#fbbf24" stroke="rgba(254,243,199,0.9)" stroke-width="0.8" />
+            <path d="M12 8.2a5.6 5.6 0 0 1 2.2 5.6" stroke="rgba(45,212,191,0.85)" stroke-width="1.1" stroke-dasharray="1.6 1.6" />
+          </svg>
+        </span>
+        <span>单摆的秘密 · 力学实验室</span>
+        <span class="brand-badge">八手势版</span>
+      </div>
+      <div class="status-group">
+        <button class="tool-btn" id="btnChallenge" title="开启课堂手势闯关任务">🎯 课堂闯关</button>
+        <button class="tool-btn active" id="btnSound" title="开关拟真教学音效">🔊 音效</button>
+        <button class="tool-btn" id="btnProjection" title="大屏投影纯净模式 (快捷键 F)">📺 投影</button>
+        <div class="conn-pill" id="connPill" title="通过 /ws/actions 语义手势 API 连接识别引擎">
+          <span class="conn-dot"></span>
+          <span id="connText">等待手势引擎（键鼠可用）</span>
+        </div>
+        <a class="studio-link" href="/cases">← 返回案例广场</a>
+        <a class="studio-link" href="/" target="_blank" rel="noopener">🎥 识别台</a>
+      </div>
+    </header>
+
+    <main class="stage" id="stage">
+      <canvas id="pendulumCanvas"></canvas>
+
+      <div class="hud-top">
+        <div class="hud-chip" id="chipLen"><span>摆长 L</span><strong id="hudLen">50 cm</strong></div>
+        <div class="hud-chip warm"><span>释放摆幅 A</span><strong id="hudAmp">10°</strong></div>
+        <div class="hud-chip" id="chipMeasure"><span>全振动</span><strong id="hudProgress">0 / 10</strong></div>
+      </div>
+
+      <aside class="side-panel">
+        <section class="param-card">
+          <div class="card-title"><span>📐 实时参数</span><span id="zoomLabel">1.00×</span></div>
+          <div class="param-grid">
+            <div class="param-box" id="boxLen" style="--box-accent: var(--warm)">
+              <div class="param-label">摆长 L</div>
+              <div class="param-val warm" id="pLen">50 cm</div>
+            </div>
+            <div class="param-box" id="boxMass" style="--box-accent: #fbbf24">
+              <div class="param-label">摆球质量 m</div>
+              <div class="param-val" id="pMass">100 g</div>
+            </div>
+            <div class="param-box" id="boxAmp" style="--box-accent: var(--accent)">
+              <div class="param-label">释放摆幅 A</div>
+              <div class="param-val warm" id="pAmp">10°</div>
+            </div>
+            <div class="param-box" id="boxT0" style="--box-accent: rgba(148,163,184,0.45)">
+              <div class="param-label">理论周期 T₀</div>
+              <div class="param-val dim" id="pT0">1.419 s</div>
+            </div>
+            <div class="param-box" id="boxT" style="--box-accent: var(--ok)">
+              <div class="param-label">实测平均 T̄</div>
+              <div class="param-val dim" id="pT">—</div>
+            </div>
+            <div class="param-box" id="boxG" style="--box-accent: rgba(148,163,184,0.45)">
+              <div class="param-label">重力加速度 g</div>
+              <div class="param-val dim" id="pG">9.8</div>
+            </div>
+          </div>
+          <div class="preset-row" id="presetRow"></div>
+        </section>
+
+        <section class="measure-card">
+          <div class="card-title"><span>⏱️ 自动计时</span><span class="count-pill" id="measPill">0 / 10</span></div>
+          <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+          <div class="meas-grid">
+            <div><span>累计时间</span><strong id="mTotal">0.00 s</strong></div>
+            <div><span>实测周期</span><strong id="mAvg" class="dim">—</strong></div>
+            <div><span>状态</span><strong id="mStatus">测量中</strong></div>
+          </div>
+        </section>
+
+        <section class="record-card">
+          <div class="card-title">
+            <span>📒 实验记录 <span class="count-pill" id="recordCount">0</span></span>
+            <button class="mini-btn" id="btnClearRecords">清空</button>
+          </div>
+          <div class="record-list" id="recordList">
+            <div class="record-empty">完成 1 次全振动后捏合 OK 手势保存一组数据；改变摆长 / 质量 / 摆幅会自动重新测量。</div>
+          </div>
+        </section>
+      </aside>
+
+      <div class="toast" id="actionToast">
+        <span class="toast-source" id="toastSource">系统</span>
+        <span class="toast-msg" id="toastMessage"></span>
+      </div>
+
+      <div class="challenge-bar" id="challengeBar">
+        <span class="challenge-label">🎯 课堂闯关</span>
+        <span id="challengeText"></span>
+      </div>
+
+      <button class="exit-proj-btn" id="exitProjBtn">✕ 退出投影</button>
+    </main>
+
+    <footer class="dock" id="gestureDock"></footer>
+  </div>
+
+  <script src="/static/gesture-sdk.js"></script>
+  <script>
+    // =====================================================================
+    // 单摆的秘密 · 八手势教学案例
+    // 设计原则：摆长 / 质量 / 摆幅分别由一个手势控制，摆动与周期完全由
+    // θ'' = -(g/L)·sinθ 数值积分产生，没有任何预制动画或写死数值。
+    // =====================================================================
+    window.SCIENCE_CASE_MANIFEST = {
+      schemaVersion: "1.1",
+      id: "builtin-pendulum",
+      title: "单摆的秘密",
+      emoji: "🕰️",
+      grade: "小学五年级",
+      subject: "物质科学 · 运动与力",
+      engine: "canvas2d",
+      author: "AI + 科学教师",
+      version: "1.0.0",
+      offlineReady: true,
+      tags: ["单摆", "周期", "摆长", "摆幅", "质量", "控制变量", "重力加速度"],
+      summary:
+        "侧视单摆实验台：左右划调摆长、上下划换摆球质量、前推后拉改释放摆幅，双手缩放视野，" +
+        "握拳定格，剪刀手开关标注，OK 捏合记录实验组，双手握拳→张掌复位。摆动与周期全部由 " +
+        "θ'' = -(g/L)·sinθ 数值积分实时产生，自动测量 10 次全振动并计算平均周期。",
+      gestures: {
+        navigate: "向左 / 向右划：缩短 / 增大摆长（每次 10 cm，20～100 cm）",
+        adjust: "向上 / 向下划：增大 / 减小摆球质量（50→100→200 g 循环）",
+        fine_tune: "前推 / 后拉：增大 / 减小释放摆幅（每次 5°，5°～30°）",
+        zoom: "双手拉开 / 合拢：观察视野 0.8×～2.5×（只改变显示）",
+        toggle_play: "握拳 / 张开手掌：定格 / 继续摆动与计时",
+        toggle_info: "剪刀手：显示 / 隐藏角度盘、平衡位置与理论公式标注",
+        confirm: "OK 捏合：记录当前实验数据（至少完成 1 次全振动）",
+        reset: "双手握拳→张掌：恢复 50 cm / 100 g / 10° / 1.0×（记录保留）",
+      },
+      presets: [
+        { id: "baseline", label: "🎯 基准组 50 cm / 100 g / 10°" },
+        { id: "mass200", label: "⚖️ 只改质量 200 g" },
+        { id: "amp20", label: "📐 只改摆幅 20°" },
+        { id: "short", label: "📏 摆长 20 cm" },
+        { id: "long", label: "📏 摆长 80 cm" },
+      ],
+      challenges: [
+        { id: "ch1", title: "默认条件完成 10 次全振动并记录基准组" },
+        { id: "ch2", title: "只把质量改成 200 g，比较周期是否明显改变" },
+        { id: "ch3", title: "保持摆长和质量不变，只改变摆幅再比较周期" },
+        { id: "ch4", title: "恢复 100 g / 10°，把摆长调到 20 cm 并记录" },
+        { id: "ch5", title: "摆长从 20 cm 调到 80 cm，验证 4 倍摆长≈2 倍周期" },
+      ],
+    };
+
+    // ---------------------------------------------------------------- 常量
+    const G = 9.8;
+    const SUBSTEP = 0.0005;              // 固定子步长 0.5 ms（≤ 1 ms）
+    const MEASURE_TARGET = 10;
+    const LEN_MIN = 0.20, LEN_MAX = 1.00, LEN_STEP = 0.10;
+    const AMP_MIN = 5, AMP_MAX = 30, AMP_STEP = 5;
+    const ZOOM_STOPS = [0.8, 1.0, 1.25, 1.5, 1.8, 2.1, 2.5];
+    const MASSES = [
+      { g: 50, color: "#2dd4bf", light: "#a7f3d0", dark: "#0d6e63", glow: "rgba(45, 212, 191, 0.55)" },
+      { g: 100, color: "#fbbf24", light: "#fde68a", dark: "#a16207", glow: "rgba(251, 191, 36, 0.55)" },
+      { g: 200, color: "#fb923c", light: "#fed7aa", dark: "#b45309", glow: "rgba(251, 146, 60, 0.55)" },
+    ];
+    const PRESETS = [
+      { short: "基准", title: "50 cm / 100 g / 10°", L: 0.50, massIdx: 1, A: 10 },
+      { short: "200 g", title: "50 cm / 200 g / 10°", L: 0.50, massIdx: 2, A: 10 },
+      { short: "20°", title: "50 cm / 100 g / 20°", L: 0.50, massIdx: 1, A: 20 },
+      { short: "20 cm", title: "20 cm / 100 g / 10°", L: 0.20, massIdx: 1, A: 10 },
+      { short: "80 cm", title: "80 cm / 100 g / 10°", L: 0.80, massIdx: 1, A: 10 },
+    ];
+    const DEFAULTS = { L: 0.50, massIdx: 1, A: 10, zoom: 1.0 };
+
+    // ---------------------------------------------------------------- 工具
+    const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+    const lerp = (a, b, t) => a + (b - a) * t;
+    const rad = (d) => (d * Math.PI) / 180;
+    const deg = (r) => (r * 180) / Math.PI;
+
+    // ---------------------------------------------------------------- DOM
+    const stageEl = document.getElementById("stage");
+    const canvas = document.getElementById("pendulumCanvas");
+    const ctx = canvas.getContext("2d");
+    const hudLenEl = document.getElementById("hudLen");
+    const hudAmpEl = document.getElementById("hudAmp");
+    const hudProgressEl = document.getElementById("hudProgress");
+    const chipLenEl = document.getElementById("chipLen");
+    const chipMeasureEl = document.getElementById("chipMeasure");
+    const pLenEl = document.getElementById("pLen");
+    const pMassEl = document.getElementById("pMass");
+    const pAmpEl = document.getElementById("pAmp");
+    const pT0El = document.getElementById("pT0");
+    const pTEl = document.getElementById("pT");
+    const pGEl = document.getElementById("pG");
+    const boxLenEl = document.getElementById("boxLen");
+    const boxMassEl = document.getElementById("boxMass");
+    const boxAmpEl = document.getElementById("boxAmp");
+    const zoomLabelEl = document.getElementById("zoomLabel");
+    const presetRowEl = document.getElementById("presetRow");
+    const measPillEl = document.getElementById("measPill");
+    const progressFillEl = document.getElementById("progressFill");
+    const mTotalEl = document.getElementById("mTotal");
+    const mAvgEl = document.getElementById("mAvg");
+    const mStatusEl = document.getElementById("mStatus");
+    const recordListEl = document.getElementById("recordList");
+    const recordCountEl = document.getElementById("recordCount");
+    const toastEl = document.getElementById("actionToast");
+    const toastSourceEl = document.getElementById("toastSource");
+    const toastMessageEl = document.getElementById("toastMessage");
+    const connPillEl = document.getElementById("connPill");
+    const connTextEl = document.getElementById("connText");
+    const dockEl = document.getElementById("gestureDock");
+    const challengeBarEl = document.getElementById("challengeBar");
+    const challengeTextEl = document.getElementById("challengeText");
+
+    // ---------------------------------------------------------------- 状态
+    const sim = { theta: rad(DEFAULTS.A), omega: 0, t: 0, acc: 0 };
+    const state = {
+      width: 1280, height: 652, dpr: 1,
+      L: DEFAULTS.L,
+      massIdx: DEFAULTS.massIdx,
+      A: DEFAULTS.A,
+      targetZoom: DEFAULTS.zoom,
+      zoom: DEFAULTS.zoom,
+      paused: false,
+      showInfo: true,
+      projectionMode: false,
+      hotParam: "len",
+      trace: [],
+      ghost: null,
+      prevA: null,
+      lastSample: 0,
+      refT: null,
+      lastT: null,
+      sign: 0,
+      count: 0,
+      total: 0,
+      complete: false,
+      countPulse: 0,
+      uiClock: 0,
+      records: [],
+      confetti: [],
+      challengeMode: false,
+      challengeIdx: 0,
+      challengeCompleted: [],
+      layout: null,
+    };
+
+    // ---------------------------------------------------------------- 音效
+    const SoundFX = {
+      enabled: true,
+      ctx: null,
+      lastTickTs: 0,
+      ensure() {
+        if (!this.enabled) return null;
+        if (!this.ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) this.ctx = new AC();
+        }
+        if (this.ctx && this.ctx.state === "suspended") this.ctx.resume().catch(() => {});
+        return this.ctx;
+      },
+      tone(freq, dur, type = "sine", vol = 0.05, slideTo = null, delay = 0) {
+        const ac = this.ensure();
+        if (!ac) return;
+        const now = ac.currentTime + delay;
+        const osc = ac.createOscillator();
+        const gain = ac.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + dur);
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.exponentialRampToValueAtTime(vol, now + 0.008);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+        osc.connect(gain);
+        gain.connect(ac.destination);
+        osc.start(now);
+        osc.stop(now + dur + 0.02);
+      },
+      playTick(p = 0.5) {
+        const now = performance.now();
+        if (now - this.lastTickTs < 55) return;
+        this.lastTickTs = now;
+        const f = 320 + p * 240;
+        this.tone(f, 0.035, "triangle", 0.022, f * 1.06);
+      },
+      playAdjust(p = 0.5) {
+        this.tone(360 + p * 180, 0.06, "sine", 0.045, 470 + p * 190);
+      },
+      // 全振动计数音：音量刻意低于操作提示音，避免课堂连续干扰
+      playCount(n) {
+        this.tone(380 + n * 16, 0.028, "triangle", 0.011, 420 + n * 16);
+      },
+      playSwitch() {
+        this.tone(430, 0.07, "sine", 0.045, 600);
+        this.tone(680, 0.08, "triangle", 0.026, 800, 0.035);
+      },
+      playToggle() {
+        this.tone(540, 0.07, "sine", 0.045, 360);
+      },
+      playBound() {
+        this.tone(220, 0.08, "sine", 0.035, 176);
+        this.tone(165, 0.1, "sine", 0.028, 132, 0.055);
+      },
+      playSuccess() {
+        [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.2, "triangle", 0.052, null, i * 0.07));
+      },
+      playRecord() {
+        this.tone(700, 0.07, "sine", 0.04, 900);
+        this.tone(1000, 0.09, "triangle", 0.03, null, 0.05);
+      },
+    };
+
+    // ---------------------------------------------------------------- toast
+    let toastTimer = null;
+    function showToast(source, msg) {
+      toastSourceEl.textContent = source || "系统";
+      toastMessageEl.textContent = msg;
+      toastEl.classList.add("show");
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2300);
+    }
+
+    // =====================================================================
+    // 物理：固定子步长数值积分 + 过零插值测周期
+    // =====================================================================
+    function theoryPeriod() {
+      return 2 * Math.PI * Math.sqrt(state.L / G);
+    }
+    function meanPeriod() {
+      return state.count > 0 ? state.total / state.count : 0;
+    }
+    function ballMeters(theta) {
+      return { x: state.L * Math.sin(theta), y: state.L * Math.cos(theta) };
+    }
+
+    /** 一次全振动 = 沿同一方向再次通过平衡位置；两次过零时刻做线性插值。 */
+    function recordCrossing(t, dir) {
+      if (state.complete) return;
+      if (state.refT === null) {
+        state.refT = t;
+        state.lastT = t;
+        state.sign = dir;
+        return;
+      }
+      if (dir !== state.sign) return;
+      const period = t - state.lastT;
+      if (period < 0.04) return;
+      state.lastT = t;
+      state.count += 1;
+      state.total = t - state.refT;
+      state.countPulse = 1;
+      SoundFX.playCount(state.count);
+      if (state.count >= MEASURE_TARGET) {
+        state.complete = true;
+        SoundFX.playSuccess();
+        showToast(
+          "自动计时",
+          `✅ 已完成 10 次全振动：实测平均周期 ${meanPeriod().toFixed(3)} s（理论 ${theoryPeriod().toFixed(3)} s）`
+        );
+      }
+    }
+
+    function physicsStep(h) {
+      const L = state.L;
+      const a0 = -(G / L) * Math.sin(sim.theta);
+      const th1 = sim.theta + sim.omega * h + 0.5 * a0 * h * h;
+      const a1 = -(G / L) * Math.sin(th1);
+      const w1 = sim.omega + 0.5 * (a0 + a1) * h;
+      const th0 = sim.theta;
+      const t0 = sim.t;
+      sim.theta = th1;
+      sim.omega = w1;
+      sim.t = t0 + h;
+      // 严格异号才算过零，避免恰好落在 0 时重复计一次
+      if (th0 * th1 < 0) {
+        const f = th0 / (th0 - th1);
+        recordCrossing(t0 + h * f, th1 > th0 ? 1 : -1);
+      }
+    }
+
+    function restartFromRelease() {
+      sim.theta = rad(state.A);
+      sim.omega = 0;
+      sim.acc = 0;
+      state.refT = null;
+      state.lastT = null;
+      state.sign = 0;
+      state.count = 0;
+      state.total = 0;
+      state.complete = false;
+      state.countPulse = 0;
+      state.trace.length = 0;
+      state.lastSample = sim.t;
+      state.paused = false;
+    }
+
+    function pushTrace() {
+      const b = ballMeters(sim.theta);
+      state.trace.push({ x: b.x, y: b.y, t: sim.t });
+      const cut = sim.t - 3.4;
+      while (state.trace.length && state.trace[0].t < cut) state.trace.shift();
+    }
+
+    function captureGhost() {
+      if (state.trace.length > 3) state.ghost = { pts: state.trace.slice(), L: state.L };
+    }
+
+    // =====================================================================
+    // 操作
+    // =====================================================================
+    function flash(el) {
+      if (!el) return;
+      el.classList.remove("flash");
+      void el.offsetWidth;
+      el.classList.add("flash");
+    }
+    function bumpChip(el) {
+      el.classList.remove("bump");
+      void el.offsetWidth;
+      el.classList.add("bump");
+    }
+
+    function setLength(dir, source) {
+      const next = Math.round((state.L + dir * LEN_STEP) * 100) / 100;
+      if (next < LEN_MIN - 1e-9) {
+        SoundFX.playBound();
+        showToast(source, "摆长已到下限 20 cm，无法继续缩短（支架位置保持不变）");
+        return;
+      }
+      if (next > LEN_MAX + 1e-9) {
+        SoundFX.playBound();
+        showToast(source, "摆长已到上限 100 cm，无法继续增大");
+        return;
+      }
+      captureGhost();
+      state.L = clamp(next, LEN_MIN, LEN_MAX);
+      state.hotParam = "len";
+      restartFromRelease();
+      SoundFX.playAdjust((state.L - LEN_MIN) / (LEN_MAX - LEN_MIN));
+      flash(pLenEl);
+      bumpChip(chipLenEl);
+      showToast(source, `摆长 → ${Math.round(state.L * 100)} cm · 从 ${state.A}° 静止重新释放，测量计数已清零`);
+      syncAll();
+    }
+
+    function setMass(dir, source) {
+      const n = MASSES.length;
+      const idx = (state.massIdx + (dir >= 0 ? 1 : -1) + n) % n;
+      if (idx === state.massIdx) return;
+      captureGhost();
+      state.massIdx = idx;
+      state.hotParam = "mass";
+      restartFromRelease();
+      const m = MASSES[idx];
+      SoundFX.playAdjust(idx / (n - 1));
+      flash(pMassEl);
+      showToast(source, `摆球质量 → ${m.g} g · 摆球大小不变（只有颜色不同），运动方程与周期不受影响`);
+      syncAll();
+    }
+
+    function setAmplitude(dir, source) {
+      const next = state.A + dir * AMP_STEP;
+      if (next < AMP_MIN - 1e-9) {
+        SoundFX.playBound();
+        showToast(source, "释放摆幅已到下限 5°");
+        return;
+      }
+      if (next > AMP_MAX + 1e-9) {
+        SoundFX.playBound();
+        showToast(source, "释放摆幅已到上限 30°，无法继续增大");
+        return;
+      }
+      captureGhost();
+      state.prevA = state.A;
+      state.A = next;
+      state.hotParam = "amp";
+      restartFromRelease();
+      SoundFX.playAdjust((state.A - AMP_MIN) / (AMP_MAX - AMP_MIN));
+      flash(pAmpEl);
+      showToast(
+        source,
+        next > 15
+          ? `释放摆幅 → ${next}° · 较大摆幅下周期会有微小变化，可以继续探究`
+          : `释放摆幅 → ${next}° · 摆球已沿角度盘移动到新的释放点`
+      );
+      syncAll();
+    }
+
+    function stepZoom(dir, source) {
+      let idx = ZOOM_STOPS.reduce(
+        (best, v, i) => (Math.abs(v - state.targetZoom) < Math.abs(ZOOM_STOPS[best] - state.targetZoom) ? i : best),
+        0
+      );
+      idx = clamp(idx + (dir >= 0 ? 1 : -1), 0, ZOOM_STOPS.length - 1);
+      if (ZOOM_STOPS[idx] === state.targetZoom) {
+        showToast(source, dir >= 0 ? "已到最大视野 2.5×" : "已到最小视野 0.8×");
+        return;
+      }
+      state.targetZoom = ZOOM_STOPS[idx];
+      SoundFX.playTick(clamp((state.targetZoom - 0.8) / 1.7, 0, 1));
+      showToast(source, `观察视野 → ${state.targetZoom.toFixed(2)}×（只改变显示，摆长、周期和记录都不变）`);
+      syncAll();
+    }
+
+    function togglePause(playState, source) {
+      if (playState === "pause") state.paused = true;
+      else if (playState === "play") state.paused = false;
+      else state.paused = !state.paused;
+      SoundFX.playToggle();
+      showToast(
+        source,
+        state.paused
+          ? "⏸ 已定格：摆球、仿真时间与累计计时全部暂停"
+          : "▶️ 继续摆动：从定格位置和原测量进度继续，不重新计时"
+      );
+      syncAll();
+    }
+
+    function toggleInfo(source) {
+      state.showInfo = !state.showInfo;
+      SoundFX.playSwitch();
+      showToast(
+        source,
+        state.showInfo ? "已显示角度盘、平衡位置、摆幅弧与理论公式" : "已隐藏科学标注，专注摆球与摆绳本身"
+      );
+      syncAll();
+    }
+
+    function makeCompare(rec, prev) {
+      if (!prev) return "基准组 · 之后每次只改变一个量，才能直接比较";
+      const changed = [];
+      if (rec.L !== prev.L) changed.push(`摆长 ${rec.L > prev.L ? "+" : ""}${rec.L - prev.L} cm`);
+      if (rec.m !== prev.m) changed.push(`质量 ${prev.m}→${rec.m} g`);
+      if (rec.A !== prev.A) changed.push(`摆幅 ${prev.A}°→${rec.A}°`);
+      const dT = (rec.T - prev.T) / prev.T;
+      const trend =
+        Math.abs(dT) < 0.005
+          ? "周期基本相同"
+          : dT > 0
+          ? `周期变长 ${(Math.abs(dT) * 100).toFixed(1)}%`
+          : `周期变短 ${(Math.abs(dT) * 100).toFixed(1)}%`;
+      if (!changed.length) return `与上一组：参数相同 · ${trend}`;
+      if (changed.length === 1) return `与上一组相比：仅改变${changed[0]} · ${trend}`;
+      return `与上一组相比：${changed.join("、")}——同时改变多个量，不能直接比较`;
+    }
+
+    function recordExperiment(source) {
+      if (state.count < 1) {
+        SoundFX.playBound();
+        showToast(source, "还不能记录：请先完成至少一次全振动（当前 0 / 10）");
+        return;
+      }
+      const rec = {
+        idx: state.records.length + 1,
+        L: Math.round(state.L * 100),
+        m: MASSES[state.massIdx].g,
+        A: state.A,
+        count: state.count,
+        total: state.total,
+        T: meanPeriod(),
+        T0: theoryPeriod(),
+        complete: state.complete,
+      };
+      rec.compare = makeCompare(rec, state.records[state.records.length - 1] || null);
+      state.records.push(rec);
+      SoundFX.playRecord();
+      renderRecords();
+      showToast(
+        source,
+        `📒 已记录第 ${rec.idx} 组：L=${rec.L} cm · m=${rec.m} g · A=${rec.A}° · T̄=${rec.T.toFixed(3)} s`
+      );
+      checkChallenges();
+    }
+
+    function resetLab(source) {
+      captureGhost();
+      state.L = DEFAULTS.L;
+      state.massIdx = DEFAULTS.massIdx;
+      state.A = DEFAULTS.A;
+      state.targetZoom = DEFAULTS.zoom;
+      state.showInfo = true;
+      state.hotParam = "";
+      state.prevA = null;
+      state.ghost = null;
+      restartFromRelease();
+      SoundFX.playSwitch();
+      showToast(source, "🔄 已恢复默认：50 cm / 100 g / 10° / 1.0× / 正常播放（实验记录已保留）");
+      syncAll();
+    }
+
+    function applyPreset(p, source) {
+      if (state.L === p.L && state.massIdx === p.massIdx && state.A === p.A) {
+        showToast(source, `已经是「${p.short}」参数`);
+        return;
+      }
+      captureGhost();
+      state.L = p.L;
+      state.massIdx = p.massIdx;
+      state.A = p.A;
+      state.hotParam = p.massIdx !== DEFAULTS.massIdx ? "mass" : "len";
+      restartFromRelease();
+      SoundFX.playSwitch();
+      showToast(source, `已切到 ${p.title} · 从 ${p.A}° 重新释放，测量清零（记录保留）`);
+      syncAll();
+    }
+
+    // =====================================================================
+    // 课堂闯关：判定全部读取真实记录与实测周期
+    // =====================================================================
+    const CHALLENGES = [
+      {
+        text: "用默认条件（50 cm / 100 g / 10°）完成 10 次全振动，捏合 OK 记录基准组。",
+        check: () => state.records.some((r) => r.L === 50 && r.m === 100 && r.A === 10 && r.count === 10),
+      },
+      {
+        text: "只把质量改成 200 g（向上划），再完成 10 次并记录：两组周期应几乎一样。",
+        check: () => {
+          const base = state.records.find((r) => r.L === 50 && r.m === 100 && r.A === 10 && r.count === 10);
+          if (!base) return false;
+          return state.records.some(
+            (r) => r.L === 50 && r.A === 10 && r.m === 200 && r.count === 10 && Math.abs(r.T - base.T) / base.T < 0.02
+          );
+        },
+      },
+      {
+        text: "保持摆长 50 cm、质量不变，只用前推改变摆幅并记录：小摆幅下周期是否几乎不变？",
+        check: () => {
+          const done = state.records.filter((r) => r.count === 10);
+          for (let i = 0; i < done.length; i++) {
+            for (let j = i + 1; j < done.length; j++) {
+              const a = done[i], b = done[j];
+              if (a.L === b.L && a.m === b.m && a.A !== b.A && Math.abs(a.T - b.T) / a.T < 0.03) return true;
+            }
+          }
+          return false;
+        },
+      },
+      {
+        text: "恢复 100 g / 10°，把摆长调到 20 cm（向左划三次），完成 10 次并记录。",
+        check: () => state.records.some((r) => r.L === 20 && r.m === 100 && r.A === 10 && r.count === 10),
+      },
+      {
+        text: "其他条件不变，把摆长从 20 cm 调到 80 cm 并记录：验证摆长 4 倍，周期约 2 倍。",
+        check: () => {
+          const done = state.records.filter((r) => r.count === 10);
+          for (const a of done) {
+            for (const b of done) {
+              if (a.L === 20 && b.L === 80 && a.m === b.m && a.A === b.A) {
+                const ratio = b.T / a.T;
+                if (ratio >= 1.85 && ratio <= 2.15) return true;
+              }
+            }
+          }
+          return false;
+        },
+      },
+    ];
+
+    function checkChallenges() {
+      if (!state.challengeMode) return;
+      const idx = state.challengeIdx;
+      if (idx >= CHALLENGES.length || state.challengeCompleted[idx]) return;
+      if (!CHALLENGES[idx].check()) return;
+      state.challengeCompleted[idx] = true;
+      SoundFX.playSuccess();
+      const next = idx + 1;
+      if (next >= CHALLENGES.length) {
+        state.challengeIdx = CHALLENGES.length;
+        challengeBarEl.classList.add("done");
+        challengeTextEl.textContent = "🎉 全部通关！摆的快慢主要与摆长有关，在小摆幅下与质量、摆幅基本无关。";
+        spawnCelebration();
+      } else {
+        state.challengeIdx = next;
+        challengeBarEl.classList.remove("done");
+        challengeTextEl.textContent = CHALLENGES[next].text;
+        showToast("课堂闯关", `✅ 完成第 ${idx + 1} 关，进入第 ${next + 1} 关`);
+        checkChallenges();   // 新一关可能已被刚才那次记录满足
+      }
+    }
+
+    function spawnCelebration() {
+      showToast("课堂闯关", "🎉 恭喜通关！你已经会用控制变量法研究单摆了");
+      SoundFX.playSuccess();
+      const cx = state.width * 0.42;
+      const cy = state.height * 0.34;
+      const colors = ["#2dd4bf", "#fbbf24", "#fb923c", "#f87171", "#a78bfa", "#fde68a"];
+      for (let i = 0; i < 90; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const sp = 90 + Math.random() * 280;
+        state.confetti.push({
+          x: cx,
+          y: cy,
+          vx: Math.cos(a) * sp,
+          vy: Math.sin(a) * sp - 90,
+          life: 1.5 + Math.random() * 1.0,
+          rot: Math.random() * 6.28,
+          vr: (Math.random() - 0.5) * 9,
+          color: colors[i % colors.length],
+        });
+      }
+    }
+
+    function updateConfetti(dt) {
+      const arr = state.confetti;
+      for (let i = arr.length - 1; i >= 0; i--) {
+        const p = arr[i];
+        p.life -= dt;
+        if (p.life <= 0) { arr.splice(i, 1); continue; }
+        p.vy += 620 * dt;
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.rot += p.vr * dt;
+      }
+    }
+
+    // =====================================================================
+    // UI 同步
+    // =====================================================================
+    function syncHud() {
+      hudLenEl.textContent = `${Math.round(state.L * 100)} cm`;
+      hudAmpEl.textContent = `${state.A}°`;
+      hudProgressEl.textContent = `${state.count} / 10`;
+      chipMeasureEl.classList.toggle("ok", state.complete);
+      chipMeasureEl.classList.toggle("warm", state.paused && !state.complete);
+    }
+
+    function syncPanel() {
+      const m = MASSES[state.massIdx];
+      pLenEl.textContent = `${Math.round(state.L * 100)} cm`;
+      pMassEl.textContent = `${m.g} g`;
+      pMassEl.style.color = m.color;
+      boxMassEl.style.setProperty("--box-accent", m.color);
+      pAmpEl.textContent = `${state.A}°`;
+      pT0El.textContent = `${theoryPeriod().toFixed(3)} s`;
+      pTEl.textContent = state.count ? `${meanPeriod().toFixed(3)} s` : "—";
+      pTEl.classList.toggle("dim", !state.count);
+      pTEl.classList.toggle("ok", state.count > 0);
+      pGEl.textContent = `${G}`;
+      zoomLabelEl.textContent = `${state.targetZoom.toFixed(2)}×`;
+      boxLenEl.classList.toggle("hot", state.hotParam === "len");
+      boxMassEl.classList.toggle("hot", state.hotParam === "mass");
+      boxAmpEl.classList.toggle("hot", state.hotParam === "amp");
+    }
+
+    function syncMeasure() {
+      progressFillEl.style.width = `${clamp(state.count / MEASURE_TARGET, 0, 1) * 100}%`;
+      measPillEl.textContent = `${state.count} / ${MEASURE_TARGET}`;
+      mTotalEl.textContent = `${state.total.toFixed(2)} s`;
+      mAvgEl.textContent = state.count ? `${meanPeriod().toFixed(3)} s` : "—";
+      let status = "测量中";
+      let cls = "";
+      if (state.complete) { status = "测量完成"; cls = "ok"; }
+      else if (state.paused) { status = "已定格"; cls = "warm"; }
+      else if (state.count === 0) { status = "等待过零"; cls = "dim"; }
+      mStatusEl.textContent = status;
+      mStatusEl.className = cls;
+      mAvgEl.className = cls === "ok" ? "ok" : state.count ? "" : "dim";
+    }
+
+    function syncAll() {
+      syncHud();
+      syncPanel();
+      syncMeasure();
+      checkChallenges();
+    }
+
+    function renderRecords() {
+      recordCountEl.textContent = String(state.records.length);
+      if (!state.records.length) {
+        recordListEl.innerHTML =
+          `<div class="record-empty">完成 1 次全振动后捏合 OK 手势保存一组数据；改变摆长 / 质量 / 摆幅会自动重新测量。</div>`;
+        return;
+      }
+      recordListEl.innerHTML = state.records
+        .slice()
+        .reverse()
+        .map((r) => {
+          const cls = r.complete ? "complete" : "snapshot";
+          const badge = r.complete ? "已完成" : `${r.count}/10 快照`;
+          const warn = /同时改变/.test(r.compare) ? " warn" : "";
+          return `<div class="record-item ${cls}">
+            <div class="record-head">
+              <span class="record-idx">#${r.idx} · ${r.L} cm · ${r.m} g · ${r.A}°</span>
+              <span class="record-badge ${cls}">${badge}</span>
+            </div>
+            <div class="record-line">全振动 ${r.count} 次 · 累计 ${r.total.toFixed(2)} s</div>
+            <div class="record-line"><b>实测 ${r.T.toFixed(3)} s</b> · 理论 ${r.T0.toFixed(3)} s</div>
+            <div class="record-compare${warn}">${r.compare}</div>
+          </div>`;
+        })
+        .join("");
+    }
+
+    // =====================================================================
+    // 画布：布局与绘制
+    // =====================================================================
+    function resize() {
+      const rect = stageEl.getBoundingClientRect();
+      state.width = Math.max(320, rect.width);
+      state.height = Math.max(280, rect.height);
+      state.dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.floor(state.width * state.dpr);
+      canvas.height = Math.floor(state.height * state.dpr);
+      canvas.style.width = `${state.width}px`;
+      canvas.style.height = `${state.height}px`;
+    }
+
+    function computeLayout() {
+      const w = state.width;
+      const h = state.height;
+      const panelW = w > 1180 ? 332 : w > 980 ? 294 : 256;
+      const usableRight = Math.max(320, w - panelW);
+      const cx = usableRight * 0.52;
+      const pivotY = Math.max(72, h * 0.15);
+      const pxBase = Math.max(150, Math.min(h * 0.87 - pivotY, usableRight * 0.82));
+      const px = pxBase * state.zoom;
+      const eqY = pivotY + state.L * pxBase;
+      return {
+        w, h, cx, usableRight, pivotY, pxBase, px, eqY,
+        ballR: clamp(0.027 * px, 7, 44),
+        dialR: clamp(state.L * px * 0.86, 88, 430),
+      };
+    }
+
+    function pivotPoint(lay) {
+      return { x: lay.cx, y: lay.eqY - state.L * lay.px };
+    }
+
+    function roundRectPath(x, y, w, h, r) {
+      const rr = Math.max(0, Math.min(r, w / 2, h / 2));
+      ctx.beginPath();
+      ctx.moveTo(x + rr, y);
+      ctx.arcTo(x + w, y, x + w, y + h, rr);
+      ctx.arcTo(x + w, y + h, x, y + h, rr);
+      ctx.arcTo(x, y + h, x, y, rr);
+      ctx.arcTo(x, y, x + w, y, rr);
+      ctx.closePath();
+    }
+
+    function drawPill(text, x, y, opt = {}) {
+      const font = opt.font || "600 11.5px -apple-system, 'Microsoft YaHei', sans-serif";
+      const h = opt.h || 22;
+      const padX = opt.padX === undefined ? 9 : opt.padX;
+      ctx.save();
+      ctx.font = font;
+      ctx.textBaseline = "middle";
+      ctx.textAlign = "left";
+      const tw = ctx.measureText(text).width;
+      const dotSpace = opt.dot ? 11 : 0;
+      const w = tw + padX * 2 + dotSpace;
+      let left = x;
+      if (opt.align === "right") left = x - w;
+      else if (opt.align === "center") left = x - w / 2;
+      roundRectPath(left, y - h / 2, w, h, opt.radius === undefined ? 7 : opt.radius);
+      ctx.fillStyle = opt.bg || "rgba(6, 12, 24, 0.74)";
+      ctx.fill();
+      if (opt.border) {
+        ctx.strokeStyle = opt.border;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+      let tx = left + padX;
+      if (opt.dot) {
+        ctx.beginPath();
+        ctx.fillStyle = opt.dot;
+        ctx.arc(tx + 3.5, y, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+        tx += 11;
+      }
+      ctx.fillStyle = opt.color || "#e2e8f0";
+      ctx.fillText(text, tx, y + 0.5);
+      ctx.restore();
+      return w;
+    }
+
+    function drawBackdrop(lay) {
+      const { w, h } = lay;
+      ctx.fillStyle = "#050912";
+      ctx.fillRect(0, 0, w, h);
+
+      const halo = ctx.createRadialGradient(lay.cx, lay.pivotY + 40, 16, lay.cx, lay.pivotY + 40, Math.max(w, h) * 0.72);
+      halo.addColorStop(0, "rgba(251, 191, 36, 0.09)");
+      halo.addColorStop(0.36, "rgba(45, 212, 191, 0.04)");
+      halo.addColorStop(1, "rgba(5, 9, 18, 0)");
+      ctx.fillStyle = halo;
+      ctx.fillRect(0, 0, w, h);
+
+      // 实验台坐标网格
+      ctx.save();
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.05)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let x = 0.5; x < w; x += 48) { ctx.moveTo(x, 0); ctx.lineTo(x, h); }
+      for (let y = 0.5; y < h; y += 48) { ctx.moveTo(0, y); ctx.lineTo(w, y); }
+      ctx.stroke();
+      ctx.restore();
+
+      // 底部压暗，让摆球与读数更聚焦
+      const vg = ctx.createLinearGradient(0, h * 0.58, 0, h);
+      vg.addColorStop(0, "rgba(2, 6, 23, 0)"); vg.addColorStop(1, "rgba(2, 6, 23, 0.62)");
+      ctx.fillStyle = vg; ctx.fillRect(0, h * 0.58, w, h * 0.42);
+    }
+
+    function drawSupport(lay) {
+      const pivot = pivotPoint(lay);
+      if (pivot.y < -24) return;
+      const beamW = clamp(lay.dialR * 1.7, 250, 380);
+      const beamH = 14;
+      const bx = pivot.x - beamW / 2;
+      const by = pivot.y - 34;
+      const g = ctx.createLinearGradient(0, by, 0, by + beamH);
+      g.addColorStop(0, "#46586f");
+      g.addColorStop(0.42, "#26364e");
+      g.addColorStop(1, "#111a29");
+      roundRectPath(bx, by, beamW, beamH, 4);
+      ctx.fillStyle = g;
+      ctx.fill();
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.28)";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      // 斜纹纹理
+      ctx.save();
+      roundRectPath(bx + 2, by + 2, beamW - 4, beamH - 4, 3);
+      ctx.clip();
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.13)";
+      ctx.lineWidth = 1;
+      for (let x = bx - beamH; x < bx + beamW + beamH; x += 13) {
+        ctx.beginPath();
+        ctx.moveTo(x, by + beamH);
+        ctx.lineTo(x + beamH, by);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // 两端固定螺栓
+      ctx.fillStyle = "rgba(203, 213, 225, 0.35)";
+      for (const sx of [bx + 10, bx + beamW - 10]) {
+        ctx.beginPath(); ctx.arc(sx, by + beamH / 2, 2.6, 0, Math.PI * 2); ctx.fill();
+      }
+
+      // 夹块与吊杆
+      ctx.fillStyle = "#1c2a3f";
+      roundRectPath(pivot.x - 13, by + beamH - 1, 26, 12, 3);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.35)";
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(203, 213, 225, 0.65)";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(pivot.x, by + beamH + 10);
+      ctx.lineTo(pivot.x, pivot.y);
+      ctx.stroke();
+
+      // 支点
+      ctx.beginPath();
+      ctx.fillStyle = "#e2e8f0";
+      ctx.arc(pivot.x, pivot.y, 3.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.strokeStyle = "rgba(251, 191, 36, 0.9)";
+      ctx.lineWidth = 1.4;
+      ctx.arc(pivot.x, pivot.y, 6.4, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    function drawDial(lay) {
+      const pivot = pivotPoint(lay);
+      const R = lay.dialR;
+      if (pivot.y + R < -30) return;
+      const A = state.A;
+      const th = sim.theta;
+
+      // 平衡位置竖直虚线
+      ctx.save();
+      ctx.setLineDash([5, 7]);
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.3)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(pivot.x, Math.max(pivot.y, -24));
+      ctx.lineTo(pivot.x, lay.eqY + 30);
+      ctx.stroke();
+      ctx.restore();
+
+      // 半圆角度盘（-30°..30°）
+      const arc = (r, a0, a1, steps) => {
+        ctx.beginPath();
+        const n = steps || Math.max(8, Math.ceil(Math.abs(a1 - a0) / rad(1.5)));
+        for (let i = 0; i <= n; i++) {
+          const a = a0 + ((a1 - a0) * i) / n;
+          const x = pivot.x + Math.sin(a) * r;
+          const y = pivot.y + Math.cos(a) * r;
+          if (i) ctx.lineTo(x, y);
+          else ctx.moveTo(x, y);
+        }
+      };
+      ctx.save();
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.09)";
+      ctx.lineWidth = 26;
+      ctx.lineCap = "butt";
+      arc(R, -rad(30), rad(30));
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.28)";
+      ctx.lineWidth = 1;
+      arc(R - 13, -rad(30), rad(30));
+      ctx.stroke();
+      arc(R + 13, -rad(30), rad(30));
+      ctx.stroke();
+
+      // 刻度
+      for (let d = -30; d <= 30; d += 5) {
+        const a = rad(d);
+        const major = d % 10 === 0;
+        const r1 = R - (major ? 15 : 9);
+        const r2 = R + (major ? 5 : 1);
+        ctx.strokeStyle =
+          d === 0 ? "rgba(251, 191, 36, 0.8)" : major ? "rgba(203, 213, 225, 0.5)" : "rgba(148, 163, 184, 0.32)";
+        ctx.lineWidth = d === 0 ? 1.6 : 1;
+        ctx.beginPath();
+        ctx.moveTo(pivot.x + Math.sin(a) * r1, pivot.y + Math.cos(a) * r1);
+        ctx.lineTo(pivot.x + Math.sin(a) * r2, pivot.y + Math.cos(a) * r2);
+        ctx.stroke();
+      }
+
+      // 角度文字
+      ctx.font = "600 9.5px -apple-system, 'Microsoft YaHei', sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      const step = R >= 170 ? 10 : R >= 110 ? 15 : 30;
+      for (let d = -30; d <= 30; d += step) {
+        const a = rad(d);
+        ctx.fillStyle = d === 0 ? "#fcd34d" : "rgba(148, 163, 184, 0.82)";
+        ctx.fillText(`${d}°`, pivot.x + Math.sin(a) * (R + 21), pivot.y + Math.cos(a) * (R + 21));
+      }
+
+      // 当前角楔形
+      if (Math.abs(th) > 0.002) {
+        const n = Math.max(6, Math.ceil(Math.abs(th) / rad(1.5)));
+        ctx.beginPath();
+        ctx.moveTo(pivot.x, pivot.y);
+        for (let i = 0; i <= n; i++) {
+          const a = (th * i) / n;
+          ctx.lineTo(pivot.x + Math.sin(a) * (R - 14), pivot.y + Math.cos(a) * (R - 14));
+        }
+        ctx.closePath();
+        ctx.fillStyle = "rgba(251, 191, 36, 0.11)";
+        ctx.fill();
+      }
+
+      // 摆幅弧（0° → 释放角 A）
+      ctx.save();
+      // ±30° 最大摆幅包络：提示摆球最多能到达的位置
+      ctx.setLineDash([2, 7]);
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.22)";
+      ctx.lineWidth = 1;
+      arc(state.L * lay.px, -rad(30), rad(30), 40);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.strokeStyle = "rgba(45, 212, 191, 0.55)";
+      ctx.lineWidth = 1.5;
+      arc(R * 0.62, 0, rad(A), 26);
+      ctx.stroke();
+      ctx.setLineDash([3, 5]);
+      ctx.strokeStyle = "rgba(45, 212, 191, 0.32)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(pivot.x, pivot.y);
+      ctx.lineTo(pivot.x + Math.sin(rad(A)) * R, pivot.y + Math.cos(rad(A)) * R);
+      ctx.stroke();
+      ctx.restore();
+
+      // 当前释放点 / 上一个释放点
+      ctx.beginPath();
+      ctx.fillStyle = "#2dd4bf";
+      ctx.arc(pivot.x + Math.sin(rad(A)) * R, pivot.y + Math.cos(rad(A)) * R, 3.4, 0, Math.PI * 2);
+      ctx.fill();
+      if (state.prevA !== null && state.prevA !== A) {
+        ctx.beginPath();
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.55)";
+        ctx.lineWidth = 1.2;
+        const pa = rad(state.prevA);
+        ctx.arc(pivot.x + Math.sin(pa) * R, pivot.y + Math.cos(pa) * R, 3, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // 当前摆角 θ
+      if (Math.abs(th) > 0.004) {
+        const mid = th / 2;
+        const rr = R * 0.5;
+        const tx = pivot.x + Math.sin(mid) * rr + Math.cos(mid) * 12;
+        const ty = pivot.y + Math.cos(mid) * rr - Math.sin(mid) * 12;
+        ctx.save();
+        ctx.font = "700 10.5px -apple-system, 'Microsoft YaHei', sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = "rgba(253, 230, 138, 0.92)";
+        ctx.shadowColor = "rgba(5, 9, 18, 0.95)";
+        ctx.shadowBlur = 5;
+        ctx.fillText(`θ ${deg(th).toFixed(1)}°`, tx, ty);
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
+    function drawGhostTrace(lay) {
+      const g = state.ghost;
+      if (!g || g.pts.length < 2) return;
+      ctx.save();
+      ctx.strokeStyle = "rgba(125, 211, 252, 0.17)";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      for (let i = 0; i < g.pts.length; i++) {
+        const p = g.pts[i];
+        const x = lay.cx + p.x * lay.px;
+        const y = lay.eqY + (p.y - state.L) * lay.px;
+        if (i) ctx.lineTo(x, y);
+        else ctx.moveTo(x, y);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    function drawTrace(lay) {
+      const pts = state.trace;
+      if (pts.length < 2) return;
+      const color = MASSES[state.massIdx].color;
+      ctx.save();
+      ctx.lineCap = "round";
+      ctx.lineWidth = 2;
+      for (let i = 1; i < pts.length; i++) {
+        const age = sim.t - pts[i].t;
+        const p0 = pts[i - 1];
+        const p1 = pts[i];
+        ctx.globalAlpha = clamp(0.48 - age * 0.10, 0.05, 0.48);
+        ctx.strokeStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(lay.cx + p0.x * lay.px, lay.eqY + (p0.y - state.L) * lay.px);
+        ctx.lineTo(lay.cx + p1.x * lay.px, lay.eqY + (p1.y - state.L) * lay.px);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function drawRopeAndBall(lay) {
+      const pivot = pivotPoint(lay);
+      const bm = ballMeters(sim.theta);
+      const bx = lay.cx + bm.x * lay.px;
+      const by = lay.eqY + (bm.y - state.L) * lay.px;
+      const r = lay.ballR * (1 + state.countPulse * 0.07);
+      const mass = MASSES[state.massIdx];
+
+      // 绳子发光
+      ctx.save();
+      ctx.lineCap = "round";
+      ctx.strokeStyle = "rgba(45, 212, 191, 0.16)";
+      ctx.lineWidth = clamp(4 + lay.px * 0.006, 4, 10);
+      ctx.beginPath();
+      ctx.moveTo(pivot.x, pivot.y);
+      ctx.lineTo(bx, by);
+      ctx.stroke();
+
+      // 主绳
+      const rg = ctx.createLinearGradient(pivot.x, pivot.y, bx, by);
+      rg.addColorStop(0, "rgba(226, 232, 240, 0.7)");
+      rg.addColorStop(1, "rgba(203, 213, 225, 0.96)");
+      ctx.strokeStyle = rg;
+      ctx.lineWidth = clamp(1.2 + lay.px * 0.0018, 1.2, 2.4);
+      ctx.beginPath();
+      ctx.moveTo(pivot.x, pivot.y);
+      ctx.lineTo(bx, by);
+      ctx.stroke();
+      ctx.restore();
+
+      // 摆球外光晕
+      const glow = ctx.createRadialGradient(bx, by, r * 0.5, bx, by, r * 2.6);
+      glow.addColorStop(0, mass.glow);
+      glow.addColorStop(0.45, "rgba(251, 191, 36, 0.10)");
+      glow.addColorStop(1, "rgba(251, 191, 36, 0)");
+      ctx.save();
+      ctx.globalAlpha = 0.55;
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(bx, by, r * 2.6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+
+      // 摆球本体（三种质量同半径，仅颜色不同）
+      const sg = ctx.createRadialGradient(bx - r * 0.36, by - r * 0.4, r * 0.12, bx, by, r * 1.02);
+      sg.addColorStop(0, mass.light);
+      sg.addColorStop(0.52, mass.color);
+      sg.addColorStop(1, mass.dark);
+      ctx.beginPath();
+      ctx.fillStyle = sg;
+      ctx.arc(bx, by, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.38)";
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+
+      // 高光
+      ctx.beginPath();
+      ctx.fillStyle = "rgba(255, 255, 255, 0.52)";
+      ctx.ellipse(bx - r * 0.3, by - r * 0.36, r * 0.26, r * 0.18, -0.6, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 质量标签
+      const labelW = 56;
+      const toRight = bx + r + 10 + labelW < lay.usableRight - 6;
+      drawPill(`${mass.g} g`, toRight ? bx + r + 10 : bx - r - 10, by, {
+        align: toRight ? "left" : "right",
+        dot: mass.color,
+        h: 21,
+        padX: 8,
+        font: "700 10.5px -apple-system, 'Microsoft YaHei', sans-serif",
+        color: "#f1f5f9",
+        border: "rgba(148, 163, 184, 0.28)",
+      });
+    }
+
+    function drawInfoCard(lay) {
+      const x = 16;
+      const y = 76;
+      const w = 200;
+      const h = 128;
+      ctx.save();
+      roundRectPath(x, y, w, h, 12);
+      ctx.fillStyle = "rgba(9, 16, 31, 0.62)";
+      ctx.fill();
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.18)";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      ctx.font = "700 11px -apple-system, 'Microsoft YaHei', sans-serif";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#dbe4f0";
+      ctx.fillText("单摆计时", x + 12, y + 17);
+      ctx.fillStyle = "rgba(148, 163, 184, 0.85)";
+      ctx.font = "500 9.5px -apple-system, 'Microsoft YaHei', sans-serif";
+      ctx.textAlign = "right";
+      ctx.fillText("实时", x + w - 12, y + 17);
+
+      const rows = [
+        ["理论周期 T₀", `${theoryPeriod().toFixed(3)} s`, "#94a3b8"],
+        ["实测平均 T̄", state.count ? `${meanPeriod().toFixed(3)} s` : "—", state.complete ? "#34d399" : "#fbbf24"],
+        ["全振动进度", `${state.count} / 10`, "#e2e8f0"],
+      ];
+      rows.forEach((row, i) => {
+        const ry = y + 42 + i * 21;
+        ctx.textAlign = "left";
+        ctx.font = "500 10px -apple-system, 'Microsoft YaHei', sans-serif";
+        ctx.fillStyle = "rgba(148, 163, 184, 0.85)";
+        ctx.fillText(row[0], x + 12, ry);
+        ctx.textAlign = "right";
+        ctx.font = "700 11.5px -apple-system, 'Microsoft YaHei', sans-serif";
+        ctx.fillStyle = row[2];
+        ctx.fillText(row[1], x + w - 12, ry);
+      });
+
+      // 10 次进度点
+      for (let i = 0; i < 10; i++) {
+        ctx.beginPath();
+        const dotX = x + 13 + i * 18;
+        const dotY = y + 110;
+        if (i < state.count) {
+          ctx.fillStyle = state.complete ? "#34d399" : "#fbbf24";
+          ctx.arc(dotX, dotY, 3.1, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.strokeStyle = "rgba(148, 163, 184, 0.35)";
+          ctx.lineWidth = 1;
+          ctx.arc(dotX, dotY, 2.7, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      }
+
+      ctx.textAlign = "left";
+      ctx.font = "500 9px -apple-system, 'Microsoft YaHei', sans-serif";
+      ctx.fillStyle = "rgba(100, 116, 139, 0.95)";
+      ctx.fillText("T₀ = 2π√(L / g)", x + 12, y + 122);
+      ctx.restore();
+    }
+
+    function drawStatusBadge(lay) {
+      let text = null, color = null, border = null;
+      if (state.paused) { text = "⏸ 已定格 · 张掌继续"; color = "#fcd34d"; border = "rgba(251, 191, 36, 0.42)"; }
+      else if (state.complete) { text = "✅ 测量完成 · 捏合 OK 记录"; color = "#6ee7b7"; border = "rgba(52, 211, 153, 0.42)"; }
+      if (!text) return;
+      drawPill(text, lay.usableRight - 14, 32, {
+        align: "right",
+        h: 27,
+        padX: 11,
+        font: "700 11.5px -apple-system, 'Microsoft YaHei', sans-serif",
+        color,
+        border,
+        bg: "rgba(9, 16, 31, 0.82)",
+      });
+    }
+
+    function drawConfetti() {
+      if (!state.confetti.length) return;
+      ctx.save();
+      for (const p of state.confetti) {
+        ctx.globalAlpha = clamp(p.life, 0, 1);
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate(p.rot);
+        ctx.fillStyle = p.color;
+        ctx.fillRect(-3.2, -2, 6.4, 4);
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
+    function drawScene() {
+      const lay = computeLayout();
+      state.layout = lay;
+      ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+      ctx.clearRect(0, 0, lay.w, lay.h);
+      drawBackdrop(lay);
+      drawSupport(lay);
+      if (state.showInfo) drawDial(lay);
+      drawGhostTrace(lay);
+      drawTrace(lay);
+      drawRopeAndBall(lay);
+      if (state.showInfo) drawInfoCard(lay);
+      drawStatusBadge(lay);
+      drawConfetti();
+    }
+
+    // =====================================================================
+    // 手势坞
+    // =====================================================================
+    function pulseDockKey(actionName) {
+      const el = dockEl.querySelector(`[data-action="${actionName}"]`);
+      if (!el) return;
+      el.classList.add("pulse");
+      setTimeout(() => el.classList.remove("pulse"), 320);
+    }
+
+    function buildDock() {
+      const items = [
+        { action: "navigate", icon: "👈👉", title: "左右划", hint: "摆长 ±10 cm (←/→)", params: { dir: 1 } },
+        { action: "adjust", icon: "👆👇", title: "上下划", hint: "质量 50→100→200 g (↑/↓)", params: { delta: 1 } },
+        { action: "fine_tune", icon: "👉👈", title: "前推 / 后拉", hint: "摆幅 ±5° ( [ / ] )", params: { delta: 1 } },
+        { action: "zoom", icon: "🙌", title: "双手拉开/合拢", hint: "视野 0.8×–2.5× (+/-)", params: { delta: 1 } },
+        { action: "toggle_play", icon: "✊🖐", title: "握拳 / 张掌", hint: "定格 / 继续 (Space)", params: { state: "toggle" } },
+        { action: "toggle_info", icon: "✌️", title: "剪刀手", hint: "标注显隐 (I)", params: {} },
+        { action: "confirm", icon: "👌", title: "OK 捏合", hint: "记录数据 (Enter)", params: {} },
+        { action: "reset", icon: "🔄", title: "双手握拳→张掌", hint: "恢复默认 (R)", params: {} },
+      ];
+      dockEl.innerHTML = "";
+      for (const it of items) {
+        const btn = document.createElement("button");
+        btn.className = "gesture-key";
+        btn.dataset.action = it.action;
+        btn.title = `${it.title} · ${it.hint}`;
+        btn.innerHTML = `<span class="g-icon">${it.icon}</span><span class="g-meta"><span class="g-title">${it.title}</span><span class="g-hint">${it.hint}</span></span>`;
+        btn.onclick = () => ctrl.emitAction(it.action, it.params, { source_gesture_zh: "界面点击" });
+        dockEl.appendChild(btn);
+      }
+    }
+
+    function buildPresets() {
+      presetRowEl.innerHTML = "";
+      for (const p of PRESETS) {
+        const btn = document.createElement("button");
+        btn.className = "preset-pill";
+        btn.textContent = p.short;
+        btn.title = `快捷预设：${p.title}`;
+        btn.onclick = () => applyPreset(p, "快捷预设");
+        presetRowEl.appendChild(btn);
+      }
+    }
+
+    // =====================================================================
+    // 手势 SDK 接入
+    // =====================================================================
+    // 同一次手势/按键有时会被上层派发两次（例如键盘注入会额外产生一个空 key 的合成
+    // 事件），对完全相同的动作做 90ms 去抖，避免一次操作被执行两遍。
+    const lastActionAt = new Map();
+    function isDuplicate(action, payload) {
+      const key = `${action}|${payload.dir}|${payload.delta}|${payload.state}`;
+      const now = Date.now();
+      const prev = lastActionAt.get(key);
+      if (prev !== undefined && now - prev < 90) return true;
+      lastActionAt.set(key, now);
+      return false;
+    }
+
+    // SDK 没加载时（页面被单独拷出去打开）不让整页脚本中断：
+    // 用最小客户端兜底，界面按钮与键盘仍然可用，只是收不到引擎推送的手势。
+    function createFallbackCtrl() {
+      const bus = new Map();
+      const fire = (name, payload) => {
+        const set = bus.get(name);
+        if (set) set.forEach((fn) => { try { fn(payload); } catch (err) { console.error(err); } });
+      };
+      const keyMap = {
+        ArrowRight: ["navigate", { dir: 1 }], ArrowLeft: ["navigate", { dir: -1 }],
+        ArrowUp: ["adjust", { delta: 1 }], ArrowDown: ["adjust", { delta: -1 }],
+        "+": ["zoom", { delta: 1 }], "=": ["zoom", { delta: 1 }], "-": ["zoom", { delta: -1 }],
+        "]": ["fine_tune", { delta: 1 }], "[": ["fine_tune", { delta: -1 }],
+        " ": ["toggle_play", { state: "toggle" }], Space: ["toggle_play", { state: "toggle" }],
+        i: ["toggle_info", {}], I: ["toggle_info", {}], Enter: ["confirm", {}],
+        r: ["reset", {}], R: ["reset", {}],
+      };
+      const client = {
+        _keyboardAttached: false,
+        on(name, fn) {
+          if (typeof fn !== "function") return () => {};
+          if (!bus.has(name)) bus.set(name, new Set());
+          bus.get(name).add(fn);
+          return () => {};
+        },
+        off() {},
+        emitAction(action, params = {}, meta = {}) {
+          fire(action, Object.assign({ source_gesture_zh: "界面点击" }, params, meta));
+          return true;
+        },
+        getStatus() {
+          return { connected: false, controlEnabled: true, labels: [], lastError: "GestureControlClient 未加载" };
+        },
+        _onKeyDown(ev) {
+          if (ev.target && /INPUT|TEXTAREA|SELECT/.test(ev.target.tagName)) return;
+          if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+          const hit = keyMap[ev.key] || keyMap[ev.code];
+          if (!hit) return;
+          ev.preventDefault();
+          client.emitAction(hit[0], hit[1], { source_gesture_zh: "键盘模拟" });
+        },
+        connect() {
+          if (client._keyboardAttached) return client;
+          client._keyboardAttached = true;
+          window.addEventListener("keydown", client._onKeyDown);
+          return client;
+        },
+        disconnect() {
+          if (!client._keyboardAttached) return;
+          window.removeEventListener("keydown", client._onKeyDown);
+          client._keyboardAttached = false;
+        },
+      };
+      return client;
+    }
+
+    const ctrl = window.GestureControlClient
+      ? new window.GestureControlClient({ enableKeyboardFallback: true, minIntervalMs: 140 })
+      : createFallbackCtrl();
+
+    ctrl.on("status", (st) => {
+      connPillEl.classList.toggle("connected", Boolean(st.connected && st.controlEnabled));
+      connPillEl.classList.toggle("paused", Boolean(st.connected && !st.controlEnabled));
+      if (!st.connected) connTextEl.textContent = "等待手势引擎（键鼠可用）";
+      else if (!st.controlEnabled) connTextEl.textContent = "引擎已连接（暂停中）";
+      else connTextEl.textContent = "手势引擎已连接";
+    });
+
+    // 左右划 → 摆长 ±10 cm
+    ctrl.on("navigate", (ev) => {
+      if (isDuplicate("navigate", ev)) return;
+      pulseDockKey("navigate");
+      setLength(ev.dir >= 0 ? 1 : -1, ev.source_gesture_zh);
+    });
+
+    // 上下划 → 摆球质量 50 / 100 / 200 g 循环
+    ctrl.on("adjust", (ev) => {
+      if (isDuplicate("adjust", ev)) return;
+      pulseDockKey("adjust");
+      setMass(ev.delta >= 0 ? 1 : -1, ev.source_gesture_zh);
+    });
+
+    // 前推 / 后拉 → 释放摆幅 ±5°
+    ctrl.on("fine_tune", (ev) => {
+      if (isDuplicate("fine_tune", ev)) return;
+      pulseDockKey("fine_tune");
+      setAmplitude(ev.delta >= 0 ? 1 : -1, ev.source_gesture_zh);
+    });
+
+    // 双手拉开 / 合拢 → 观察视野
+    ctrl.on("zoom", (ev) => {
+      if (isDuplicate("zoom", ev)) return;
+      pulseDockKey("zoom");
+      stepZoom(ev.delta >= 0 ? 1 : -1, ev.source_gesture_zh);
+    });
+
+    // 握拳 / 张掌 → 定格 / 继续
+    ctrl.on("toggle_play", (ev) => {
+      if (isDuplicate("toggle_play", ev)) return;
+      pulseDockKey("toggle_play");
+      togglePause(ev.state, ev.source_gesture_zh);
+    });
+
+    // 剪刀手 → 标注显隐
+    ctrl.on("toggle_info", (ev) => {
+      if (isDuplicate("toggle_info", ev)) return;
+      pulseDockKey("toggle_info");
+      toggleInfo(ev.source_gesture_zh);
+    });
+
+    // OK 捏合 → 记录当前实验组
+    ctrl.on("confirm", (ev) => {
+      if (isDuplicate("confirm", ev)) return;
+      pulseDockKey("confirm");
+      recordExperiment(ev.source_gesture_zh);
+    });
+
+    // 双手握拳→张掌 → 复位（记录保留）
+    ctrl.on("reset", (ev) => {
+      if (isDuplicate("reset", ev)) return;
+      pulseDockKey("reset");
+      resetLab(ev.source_gesture_zh);
+    });
+
+    // =====================================================================
+    // 顶栏按钮 / 投影 / 闯关 / 记录清空
+    // =====================================================================
+    const btnSound = document.getElementById("btnSound");
+    btnSound.onclick = () => {
+      SoundFX.enabled = !SoundFX.enabled;
+      btnSound.classList.toggle("active", SoundFX.enabled);
+      btnSound.textContent = SoundFX.enabled ? "🔊 音效" : "🔇 静音";
+      if (SoundFX.enabled) SoundFX.playSwitch();
+    };
+
+    function toggleProjectionMode() {
+      state.projectionMode = !state.projectionMode;
+      document.body.classList.toggle("projection-mode", state.projectionMode);
+      document.getElementById("btnProjection").classList.toggle("active", state.projectionMode);
+      setTimeout(resize, 280);
+      showToast("投影模式", state.projectionMode ? "📺 已进入投影纯净模式（按 F 或右上角退出）" : "已退出投影模式");
+    }
+    document.getElementById("btnProjection").onclick = toggleProjectionMode;
+    document.getElementById("exitProjBtn").onclick = toggleProjectionMode;
+
+    // 投影模式快捷键（SDK 键盘映射不含 F，这里补齐）
+    window.addEventListener("keydown", (ev) => {
+      if (ev.target && /INPUT|TEXTAREA|SELECT/.test(ev.target.tagName)) return;
+      if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+      if (ev.key === "f" || ev.key === "F") {
+        ev.preventDefault();
+        toggleProjectionMode();
+      }
+    });
+
+    const btnChallenge = document.getElementById("btnChallenge");
+    btnChallenge.onclick = () => {
+      state.challengeMode = !state.challengeMode;
+      btnChallenge.classList.toggle("active", state.challengeMode);
+      if (state.challengeMode) {
+        if (state.challengeCompleted.length !== CHALLENGES.length) {
+          state.challengeCompleted = CHALLENGES.map(() => false);
+        }
+        state.challengeIdx = state.challengeCompleted.findIndex((v) => !v);
+        if (state.challengeIdx < 0) state.challengeIdx = CHALLENGES.length;
+        challengeBarEl.classList.add("show");
+        challengeBarEl.classList.remove("done");
+        challengeTextEl.textContent =
+          state.challengeIdx >= CHALLENGES.length
+            ? "🎉 全部闯关完成！可复位后重新挑战。"
+            : CHALLENGES[state.challengeIdx].text;
+        SoundFX.playSwitch();
+        checkChallenges();
+      } else {
+        challengeBarEl.classList.remove("show");
+      }
+    };
+
+    document.getElementById("btnClearRecords").onclick = () => {
+      if (!state.records.length) {
+        showToast("界面按钮", "暂无实验记录");
+        return;
+      }
+      state.records = [];
+      renderRecords();
+      SoundFX.playSwitch();
+      showToast("界面按钮", "已清空全部实验记录（复位不会清空记录，只有这个按钮会）");
+    };
+
+    // =====================================================================
+    // 主循环
+    // =====================================================================
+    let lastFrame = performance.now();
+    let uiTick = 0;
+    function loop(now) {
+      const dt = Math.min(0.05, Math.max(0, (now - lastFrame) / 1000));
+      lastFrame = now;
+      state.uiClock += dt;
+
+      if (!state.paused) {
+        sim.acc += Math.min(dt, 0.12);          // 帧间按真实时间追赶
+        let guard = 0;
+        while (sim.acc >= SUBSTEP && guard < 3000) {
+          physicsStep(SUBSTEP);
+          sim.acc -= SUBSTEP;
+          guard++;
+        }
+        if (sim.t - state.lastSample >= 0.022) {
+          state.lastSample = sim.t;
+          pushTrace();
+        }
+      }
+
+      state.zoom = lerp(state.zoom, state.targetZoom, Math.min(1, dt * 9));
+      if (Math.abs(state.zoom - state.targetZoom) < 0.002) state.zoom = state.targetZoom;
+      state.countPulse = Math.max(0, state.countPulse - dt * 2.2);
+      updateConfetti(dt);
+
+      uiTick += dt;
+      if (uiTick > 0.12) {
+        uiTick = 0;
+        syncHud();
+        syncMeasure();
+        if (state.count) pTEl.textContent = `${meanPeriod().toFixed(3)} s`;
+      }
+
+      drawScene();
+      requestAnimationFrame(loop);
+    }
+
+    // =====================================================================
+    // 初始化
+    // =====================================================================
+    function init() {
+      resize();
+      buildDock();
+      buildPresets();
+      renderRecords();
+      syncAll();
+      window.addEventListener("resize", resize);
+      // 接入手势引擎：挂载键盘兜底监听 + 连接 /ws/actions。
+      // 引擎没启动时 WebSocket 会自动重连，这段时间键盘与界面按钮照常可用。
+      ctrl.connect();
+      requestAnimationFrame(loop);
+      setTimeout(() => {
+        showToast("欢迎使用", "八组手势全部接入 · 左右划调摆长，握拳定格，OK 捏合记录");
+      }, 700);
+    }
+
+    init();
+  </script>
+</body>
+</html>

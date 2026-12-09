@@ -100,6 +100,20 @@ SEMANTIC_ACTION_PRESETS: list[dict[str, Any]] = [
         "params": {"delta": -1},
     },
     {
+        "id": "fine_tune_push",
+        "zh": "精细调节 + (前推：视角 / 流速 / 焦距)",
+        "short_zh": "微调+",
+        "action": "fine_tune",
+        "params": {"delta": 1},
+    },
+    {
+        "id": "fine_tune_pull",
+        "zh": "精细调节 - (后拉：视角 / 流速 / 焦距)",
+        "short_zh": "微调-",
+        "action": "fine_tune",
+        "params": {"delta": -1},
+    },
+    {
         "id": "toggle_play",
         "zh": "暂停 / 继续动画模拟",
         "short_zh": "启停",
@@ -115,7 +129,7 @@ SEMANTIC_ACTION_PRESETS: list[dict[str, Any]] = [
     },
     {
         "id": "confirm",
-        "zh": "确认 / 切换实验状态",
+        "zh": "确认 / 记录实验观察点",
         "short_zh": "确认",
         "action": "confirm",
         "params": {},
@@ -136,6 +150,7 @@ _SEMANTIC_SHORT_ZH: dict[str, str] = {
     "navigate": "切换",
     "adjust": "调参",
     "zoom": "缩放",
+    "fine_tune": "微调",
     "toggle_play": "启停",
     "toggle_info": "标注",
     "confirm": "确认",

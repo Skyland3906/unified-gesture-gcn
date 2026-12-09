@@ -1,5 +1,5 @@
 /**
- * GestureControlClient — Decoupled Semantic Gesture Interaction SDK (v1.0)
+ * GestureControlClient — Decoupled Semantic Gesture Interaction SDK (v1.1)
  *
  * Bridges the Unified Gesture GCN backend (/ws/actions) and any interactive
  * HTML scene (e.g. primary school science demos, 3D viewers, slide decks).
@@ -9,6 +9,7 @@
  *   ctrl.on("navigate", ({ dir }) => ...);
  *   ctrl.on("adjust",   ({ delta }) => ...);
  *   ctrl.on("zoom",     ({ delta }) => ...);
+ *   ctrl.on("fine_tune", ({ delta }) => ...);
  *   ctrl.on("toggle_play", ({ state }) => ...);
  *   ctrl.on("toggle_info", () => ...);
  *   ctrl.on("confirm",  () => ...);
@@ -25,8 +26,8 @@
     dynamic_swipe_down: { action: "adjust", params: { delta: -1 } },
     combo_two_hand_zoom_in: { action: "zoom", params: { delta: 1 } },
     combo_two_hand_zoom_out: { action: "zoom", params: { delta: -1 } },
-    dynamic_push: { action: "zoom", params: { delta: 1 } },
-    dynamic_pull: { action: "zoom", params: { delta: -1 } },
+    dynamic_push: { action: "fine_tune", params: { delta: 1 } },
+    dynamic_pull: { action: "fine_tune", params: { delta: -1 } },
     static_fist: { action: "toggle_play", params: { state: "pause" } },
     static_open_palm: { action: "toggle_play", params: { state: "play" } },
     dynamic_grab_close: { action: "toggle_play", params: { state: "toggle" } },
@@ -156,7 +157,7 @@
     emitAction(action, params = {}, meta = {}) {
       const now = Date.now();
       const throttleKey = `${action}:${JSON.stringify(params || {})}`;
-      const isContinuous = action === "zoom" || action === "adjust";
+      const isContinuous = action === "zoom" || action === "adjust" || action === "fine_tune";
       const minGap = meta.bypassThrottle ? 0 : isContinuous ? 90 : this.minIntervalMs;
       const prevTs = this._lastActionTs.get(throttleKey) || 0;
       if (minGap > 0 && now - prevTs < minGap) {
@@ -365,7 +366,13 @@
       } else if (key === "-" || key === "_") {
         ev.preventDefault();
         this.emitAction("zoom", { delta: -1 }, meta);
-      } else if (key === " ") {
+      } else if (key === "]") {
+        ev.preventDefault();
+        this.emitAction("fine_tune", { delta: 1 }, meta);
+      } else if (key === "[") {
+        ev.preventDefault();
+        this.emitAction("fine_tune", { delta: -1 }, meta);
+      } else if (key === " " || ev.code === "Space") {
         ev.preventDefault();
         this.emitAction("toggle_play", { state: "toggle" }, meta);
       } else if (key === "i" || key === "I") {
