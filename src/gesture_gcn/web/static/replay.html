@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>视频评测 · 手势识别工作室</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f2f5fa;color:#182e49;font:15px/1.55 system-ui,"PingFang SC",sans-serif}
+main{width:min(1160px,94%);margin:28px auto 60px}
+header,.bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header{justify-content:space-between;margin:0 0 18px}
+a{color:#245ae5;text-decoration:none}
+h1,h2,p{margin:0}h1{font-size:28px;letter-spacing:.02em}h2{font-size:18px}
+small,p,#clock{font-size:14px;color:#536781}
+.grid{display:grid;grid-template-columns:1.15fr 1fr;gap:16px}
+section{min-width:0;background:white;border:1px solid #dfe7f1;border-radius:18px;padding:20px;box-shadow:0 4px 20px #19325506}
+section>*+*{margin-top:14px}
+button,select,input{font:inherit;border-radius:9px;border:1px solid #d5dfed;background:white;color:#203e63;padding:8px 12px;min-width:0}
+button{cursor:pointer;font-weight:550}
+button:hover:enabled{border-color:#205cec;color:#1648bb;background:#edf4ff}
+button:disabled,fieldset:disabled button{opacity:.48;cursor:default}
+.primary{background:#205cec;border-color:#205cec;color:white}
+#stop,#cancel{color:#ad2431;background:#fff1ef}
+.stage{position:relative;background:#112036;aspect-ratio:16/9;border-radius:12px;overflow:hidden;display:grid;place-items:center}
+video{position:absolute;width:100%;height:100%;object-fit:contain;}
+#empty{color:#b3c6de;z-index:1;text-align:center;pointer-events:none}
+#clock{font-variant-numeric:tabular-nums;margin-left:auto}
+fieldset{padding:0;border:0;min-width:0;margin:14px 0 0}
+fieldset>*+*{margin-top:12px}
+label{display:grid;gap:5px;flex:1;color:#455e7b;font-size:14px;min-width:110px}
+label button{font-size:13px;padding:6px}
+input{width:100%;font-variant-numeric:tabular-nums}
+.scroll{overflow:auto;max-height:230px}
+table{border-collapse:collapse;width:100%;font-size:14px;text-align:left;white-space:nowrap;font-variant-numeric:tabular-nums}
+th,td{padding:8px;border-bottom:1px solid #e7edf6}th{background:#f6f9fe;color:#526984;font-weight:500}
+td button{padding:3px 7px;font-size:13px}
+#summary{margin-top:16px}
+#metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px}
+#metrics div{background:#eff5ff;border-radius:12px;padding:14px}
+strong{display:block;color:#124dbf;font-size:22px}
+progress{width:100%;accent-color:#205cec}
+#status{flex:1;min-width:160px}
+#status.error{color:#ad2431}
+.badge{font-size:13px;color:#156650;background:#dff4ed;padding:6px 12px;border-radius:22px}
+[hidden]{display:none!important}
+@media(max-width:900px){.grid{grid-template-columns:1fr}section{padding:15px}}
+</style>
+</head>
+<body>
+<main>
+<header><div><a href="/">‹ 返回手势识别工作室</a><h1>视频评测</h1></div><span class="badge">仅评测 · 不触发电脑控制</span></header>
+<div class="grid">
+<section>
+  <h2>1　准备视频</h2>
+  <div class="stage"><video id="clip" playsinline muted></video><div id="empty">录制一段手势，或导入本地视频<br>建议每个动作之间留出 1 秒</div></div>
+  <div class="bar">
+    <button id="record" class="primary">开始录制</button><button id="stop" hidden>停止录制</button>
+    <button id="open">导入视频</button><input hidden type="file" id="file" accept="video/*">
+    <button id="save" disabled>保存视频</button>
+  </div>
+  <div class="bar">
+    <button id="back" disabled>− 0.033 秒</button><button id="next" disabled>+ 0.033 秒</button><span id="clock">0.000 / 0.000 秒</span>
+  </div>
+  <p>预览显示原始画面。录制不含声音，视频留在浏览器中，只有手部关键点和时间发给识别服务。离开前请保存视频和标注。</p>
+</section>
+<section>
+  <h2>2　标注预期动作</h2>
+  <p>暂停在动作开始和结束处，分别取当前时间。每段只标一个动作，空白时段视为无动作。</p>
+  <fieldset id="editor" disabled>
+    <div class="bar">
+      <label>手势<select id="gesture"></select></label>
+      <label>开始（秒）<input type="number" id="start" step=".001" min="0" value="0"><button id="markStart">取当前时间</button></label>
+      <label>结束（秒）<input type="number" id="end" step=".001" min="0"><button id="markEnd">取当前时间</button></label>
+    </div>
+    <div class="bar"><button id="add" class="primary">添加动作</button><button id="saveMarks">保存标注</button><button id="loadMarks">导入标注</button><input hidden type="file" id="json" accept=".json"></div>
+    <div class="scroll"><table><thead><tr><th>预期动作</th><th>时间段（秒）</th><th>触发延迟</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+    <p id="hint">无标注时只列出触发记录和处理耗时。</p>
+  </fieldset>
+</section>
+</div>
+<section id="summary">
+  <div class="bar"><button id="run" class="primary" disabled>开始评测</button><button id="cancel" hidden>取消</button><span id="status" role="status">等待视频</span><button id="export" disabled>导出报告</button></div>
+  <progress hidden id="progress" value="0" max="1"></progress>
+  <div id="metrics"></div>
+  <p id="details"></p>
+  <div class="scroll" id="log" hidden><table><thead><tr><th>视频时间（秒）</th><th>实际触发</th><th>手别</th><th>判定</th></tr></thead><tbody id="events"></tbody></table></div>
+  <p>触发延迟按视频中的动作起点到首次正确触发计算。命中率按标注动作数计算，精确率按全部触发数计算。错识、重复和区间外触发均计为额外触发。</p>
+</section>
+</main>
+<script type="module" src="/static/replay.mjs"></script>
+</body></html>

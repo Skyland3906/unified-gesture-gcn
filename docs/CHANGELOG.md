@@ -8,6 +8,15 @@
 
 ## 2026-12-14
 
+### 2026-12-14 19:52 | `feat`: 视频回放评测（/replay 页面与 /ws/replay 端点）
+
+用同一段视频反复测试手势，取代「真人比划一次只能测一次」。功能做到一半，先落在 `feat/gesture-intent-early-swipe` 上。
+
+- **后端**（[src/gesture_gcn/web/app.py](src/gesture_gcn/web/app.py)）：新增 `GET /replay` 与 `WS /ws/replay`，把原 `/ws/predict` 的会话抽成 `prediction_session(websocket, replay=...)`。回放模式用 `GestureEventEngine(engine.config.model_copy(update={"enabled": True}))` 起一份**独立**的模拟触发状态 —— 实时操控关闭时也能评测，且**从不向控机端发布事件**。新增 `ReplayFrame`（`ms` 严格整数、`hands` 限定 Left/Right 且每手恰好 21 个 `FiniteFloat` 点）。
+- **前端**（replay.html / replay.mjs / replay-score.mjs）：录制或导入视频，标注动作区间，按每秒 30 次定位并跳过重复帧；命中率 = 命中数 / 动作数，精确率 = 命中数 / 全部触发数；触发延迟与单帧处理耗时分开统计，均不含实际控机时间；视频与标注 JSON 分别保存，报告 JSON 可直接当标注导入复测。
+- **测试**：`tests/replay-score.test.mjs`（2 组）与 `tests/test_video_replay.py`；当前工作树 `pytest -q` **77 passed**，`replay-score.test.mjs` 2/2，`pointer_sdk.cjs` 通过。
+- **Origin 校验**：`/ws/replay` 与 `/ws/predict` 同为「客户端喂关键点」入口，已在合入 main 时一并挂上 `_ws_origin_allowed`（现共 6 个端点），否则会重新打开跨站订阅/注入的攻击面。
+
 ### 2026-12-14 19:28 | `fix`: 实验记录跨场景挤出时同步回收画布标记，并加固记录序号
 
 审查 `feat/optics-particles-science-records`（已由 `3c71329` 并入 main）时发现三处问题，均已实测复现后修复。
@@ -49,6 +58,11 @@
 - **细节修正**：`microscope_lab.html` 的 `toggleViewMode` / `toggleHandDirect` 消息分支不再重复调用 `notifyParentState()`（函数内部已上报）；`science_lab.html` 的 `solarAdjustHint()` 由硬编码 `solar.selectedIdx === 3` 改为 `PLANETS.findIndex(p => p.id === "earth")`，避免调整星球顺序后静默失效。
 - **测试**（[tests/test_inference_and_web.py](tests/test_inference_and_web.py)、[tests/test_cases_platform.py](tests/test_cases_platform.py)）：新增 4 项引擎回归（混合来源可触发、置信度不虚高、瞬时剪刀手不打断缩放、OK 忽略张开手掌）与 10 项 Origin 校验参数化断言（5 端点 × 拒绝/放行）；沙箱断言同步改为 `allow-top-navigation-by-user-activation`。其中 9 项（4 引擎 + 5 拒绝）在未修复代码上失败、修复后通过；另 5 项放行断言两边均通过，作为「未过度拦截」的护栏。
 - **验收**：`pytest -q` **95 passed**（81 → 85 → 95）。未实机验证上传案例在真实浏览器沙箱下的 `/ws/actions` 握手。
+### 2026-12-14 16:15 | `perf` 挥手提前触发与误触回放验收
+
+- 记录 `0489c4f` 的 8 帧掌心轨迹、同向防重、静态手形与推拉检查。张掌最早确认从第 4 帧延至第 12 帧。
+- 新增两种骨架布局的逐帧评测。调参用的 48 段本地动作均只触发一次且正确，其中 13 段挥手此前均存在额外事件。未提交样本。
+- 合成右挥由 7/12 提升至 12/12，命中均值由 543 ms 降至 358 ms。60 秒合成干扰由 4 次降至 0 次。真实无指令场景尚待验证。
 
 ### 2026-12-14 15:43 | `feat` 场景切换、连续指针和低延迟手势判定
 

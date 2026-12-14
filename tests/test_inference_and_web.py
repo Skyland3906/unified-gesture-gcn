@@ -1475,7 +1475,14 @@ def test_two_hand_ok_ignores_open_palm() -> None:
 # Browsers do not apply CORS to WebSocket, so without an Origin check any page the
 # user visits could connect to ws://127.0.0.1:8000/ws/... and read the gesture
 # stream — or, on /ws/predict, inject synthetic landmarks that drive real actions.
-_WS_ENDPOINTS = ("/ws/overlay", "/ws/events", "/ws/actions", "/ws/predict", "/ws/pointer")
+_WS_ENDPOINTS = (
+    "/ws/overlay",
+    "/ws/events",
+    "/ws/actions",
+    "/ws/predict",
+    "/ws/pointer",
+    "/ws/replay",
+)
 
 
 def _ws_client(tmp_path: Path) -> TestClient:

@@ -23,7 +23,7 @@ import torch
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, FiniteFloat, ValidationError
 
 from gesture_gcn.config import ExperimentConfig
 from gesture_gcn.data.skeleton import get_skeleton_spec
@@ -111,6 +111,18 @@ def _ws_origin_allowed(websocket: WebSocket) -> bool:
     # Origin is a full URL ("http://host:port"); compare against the Host header.
     parsed = urlsplit(origin)
     return parsed.netloc == host
+
+
+HandSide = Literal["Left", "Right"]
+HandPoints = Annotated[
+    list[tuple[FiniteFloat, FiniteFloat, FiniteFloat]], Field(min_length=21, max_length=21)
+]
+
+
+class ReplayFrame(BaseModel):
+    ms: int = Field(strict=True, ge=0, le=2**53)
+    hands: dict[HandSide, HandPoints]
+    reset: list[HandSide] = Field(default_factory=list)
 
 
 class RecordSampleRequest(BaseModel):
@@ -488,6 +500,10 @@ def create_app(
             STATIC_DIR / "index.html",
             headers={"Cache-Control": "no-store"},
         )
+
+    @app.get("/replay")
+    async def replay_page() -> FileResponse:
+        return FileResponse(STATIC_DIR / "replay.html", headers={"Cache-Control": "no-store"})
 
     @app.get("/science")
     async def science_lab() -> FileResponse:
@@ -1283,8 +1299,12 @@ def create_app(
             "use_shape_branch": use_shape,
         }
 
-    def _run_predict_batch(seqs_by_key: dict[str, torch.Tensor]) -> dict[str, Any]:
+    def _run_predict_batch(
+        seqs_by_key: dict[str, torch.Tensor], frame_time: float | None = None
+    ) -> dict[str, Any]:
         with state.infer_lock:
+            if frame_time is not None:
+                return state.recognizer.predict_batch(seqs_by_key, frame_time=frame_time)
             return state.recognizer.predict_batch(seqs_by_key)
 
     @app.websocket("/ws/predict")
@@ -1294,7 +1314,26 @@ def create_app(
         if not _ws_origin_allowed(websocket):
             await websocket.close(code=1008, reason="cross-origin WebSocket rejected")
             return
+        await prediction_session(websocket, replay=False)
+
+    @app.websocket("/ws/replay")
+    async def ws_replay(websocket: WebSocket) -> None:
+        # Same threat as /ws/predict: a cross-site page could feed a forged video
+        # timeline and read back which gestures it produces.
+        if not _ws_origin_allowed(websocket):
+            await websocket.close(code=1008, reason="cross-origin WebSocket rejected")
+            return
+        await prediction_session(websocket, replay=True)
+
+    async def prediction_session(websocket: WebSocket, *, replay: bool) -> None:
         await websocket.accept()
+        engine = state.event_engine
+        frame_time = None
+        last_ms = -1
+        if replay:
+            # Simulate control even if the live switch is off. Never publish replay events.
+            engine = GestureEventEngine(engine.config.model_copy(update={"enabled": True}))
+            await websocket.send_json({"control": engine.config.model_dump()})
         conn_id = id(websocket)
         hands = ("Left", "Right")
         bufs: dict[str, SlidingWindowBuffer] = {
@@ -1320,9 +1359,13 @@ def create_app(
                         bufs[name].clear()
                         state.recognizer.reset_smoothing(hand_key(name))
                     if hand is not None:
-                        state.event_engine.reset(name)
+                        # Per-hand reset; must hit this session's engine so a replay
+                        # session never disturbs live control state.
+                        engine.reset(name)
                 if hand is None:
-                    state.event_engine.reset(None)
+                    # Full reset also clears trigger times and the two-hand exit
+                    # holdoff, which per-hand reset() intentionally leaves alone.
+                    engine.reset(None)
 
         def serialize_pred(
             hand: str,
@@ -1346,6 +1389,25 @@ def create_app(
         try:
             while True:
                 msg = await websocket.receive_json()
+                if replay:
+                    try:
+                        frame = ReplayFrame.model_validate(msg)
+                    except ValidationError:
+                        await websocket.send_json({"error": "视频时间或手部关键点格式错误"})
+                        continue
+                    if frame.ms <= last_ms:
+                        await websocket.send_json({"error": "视频时间必须严格递增"})
+                        continue
+                    last_ms = frame.ms
+                    # Leave room before frame zero for cooldowns initialized to zero.
+                    frame_time = 60.0 + last_ms / 1000
+                    for name in frame.reset:
+                        reset_hand(name)
+                    if not frame.hands:
+                        await websocket.send_json({"events": []})
+                        continue
+                    # Only the batch protocol may reach the shared prediction path.
+                    msg = {"hands": frame.hands}
                 action = msg.get("action")
                 if action == "reset":
                     reset_hand(msg.get("hand"))
@@ -1403,8 +1465,9 @@ def create_app(
                         continue
 
                     t_infer = time.perf_counter()
-                    preds = await asyncio.to_thread(_run_predict_batch, seqs_by_key)
-                    state.latency.record("infer", (time.perf_counter() - t_infer) * 1000.0)
+                    preds = await asyncio.to_thread(_run_predict_batch, seqs_by_key, frame_time)
+                    if not replay:
+                        state.latency.record("infer", (time.perf_counter() - t_infer) * 1000.0)
                     results: dict[str, Any] = {}
                     fired_events: list[dict[str, Any]] = []
                     t_decision = time.perf_counter()
@@ -1414,14 +1477,15 @@ def create_app(
                     zoom_evt: dict[str, Any] | None = None
                     zoom_ui: dict[str, Any] = {"active": False}
                     if "Left" in landmarks_by_hand and "Right" in landmarks_by_hand:
-                        suppress_single, zoom_evt, zoom_ui = state.event_engine.process_two_hand_zoom(
+                        suppress_single, zoom_evt, zoom_ui = engine.process_two_hand_zoom(
                             landmarks_by_hand["Left"],
                             landmarks_by_hand["Right"],
                             preds[hand_key("Left")],
                             preds[hand_key("Right")],
+                            now=frame_time,
                         )
                     else:
-                        state.event_engine.reset_two_hand_zoom()
+                        engine.reset_two_hand_zoom()
 
                     if was_two_hand_zoom and not suppress_single:
                         # Trim residual zoom spread/pinch motion from buffers so releasing one hand
@@ -1437,15 +1501,25 @@ def create_app(
 
                     for k, pred in preds.items():
                         hand = key_to_hand[k]
-                        evt = None if suppress_single else state.event_engine.process(hand, pred)
+                        evt = None if suppress_single else engine.process(hand, pred, now=frame_time)
                         if evt is not None:
                             fired_events.append(evt)
-                        results[hand] = serialize_pred(hand, pred, triggered_event=evt)
+                        if not replay:
+                            results[hand] = serialize_pred(hand, pred, triggered_event=evt)
                         if evt is not None and evt.get("is_dynamic"):
                             # Clear old gesture tail so consecutive actions start from a clean 3-frame anchor
                             bufs[hand].truncate(keep_last=3)
                             with state.infer_lock:
                                 state.recognizer.reset_smoothing(k, keep_swipe_guard=True)
+
+                    if replay:
+                        await websocket.send_json({
+                            "events": [
+                                {"gesture": e["gesture"], "hand": e["hand"], "ms": last_ms}
+                                for e in fired_events
+                            ]
+                        })
+                        continue
 
                     state.latency.record(
                         "decision", (time.perf_counter() - t_decision) * 1000.0
@@ -1529,12 +1603,13 @@ def create_app(
             return
         finally:
             reset_hand(None)
-            snap = state.overlay_hub.reset(None)
-            try:
-                loop = asyncio.get_running_loop()
-                loop.create_task(state.overlay_broadcaster.broadcast(snap))
-            except RuntimeError:
-                logger.debug("Event loop closed before overlay reset broadcast")
+            if not replay:
+                snap = state.overlay_hub.reset(None)
+                try:
+                    loop = asyncio.get_running_loop()
+                    loop.create_task(state.overlay_broadcaster.broadcast(snap))
+                except RuntimeError:
+                    logger.debug("Event loop closed before overlay reset broadcast")
 
     @app.websocket("/ws/pointer")
     async def ws_pointer(websocket: WebSocket) -> None:

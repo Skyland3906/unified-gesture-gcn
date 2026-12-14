@@ -1503,6 +1503,7 @@
           </label>
           <button id="btnThemeToggle" class="secondary" title="在 VisionOS 晨光玻璃与极光光学 HUD 两种风格间切换">🌙 极光光学</button>
           <button id="btnOverlay" class="orb-btn" title="在桌面最上层打开左右手合一的半透明液体圆形悬浮窗（支持全屏 PPT/WPS 置顶，快捷键 O）">🫧 圆形状态悬浮窗</button>
+          <a class="science-btn" href="/replay" title="离开实时识别，录制或导入视频进行离线评测">视频评测</a>
           <a id="btnScienceLab" class="science-btn" href="/cases" target="_blank" rel="noopener" title="打开互动实验室（科学案例共享平台，可进入官方标杆案例或上传自定义教学案例）">🔬 互动实验室 <span class="ext-arrow">↗</span></a>
           <button id="btnAdvancedSettings" class="secondary" title="打开高级设置悬浮窗（摄像头、视觉防误检、形状分支、安全锁、悬浮窗显示项）">⚙️ 高级设置</button>
         </div>
@@ -1878,7 +1879,11 @@
       });
     })();
 
-    const video = document.getElementById("video");
+    // A fresh, same-origin frame per replay isolates MediaPipe tracking and ROI history.
+    const replayMode = window.parent !== window && location.search === "?replay";
+    let replayFrame = null;
+    const trackingTime = () => replayFrame ? 10000 + replayFrame.ms : performance.now();
+    let video = document.getElementById("video");
     const canvas = document.getElementById("canvas");
     const ctx = canvas.getContext("2d");
     const camStatus = document.getElementById("camStatus");
@@ -3147,9 +3152,11 @@
     document.getElementById("profileSelect").addEventListener("change", (ev) => {
       setActiveProfile(ev.target.value);
     });
-    setInterval(pollLatency, 2000);
-    setInterval(syncProfileSelection, 8000);
-    loadProfiles().then(pollLatency);
+    if (!replayMode) {
+      setInterval(pollLatency, 2000);
+      setInterval(syncProfileSelection, 8000);
+      loadProfiles().then(pollLatency);
+    }
 
     // 左右手时空追踪器：入场严检防人脸误检 + 确认后硬锁定防画圈(快/慢)切手
     let handTrack = { Left: null, Right: null };        // { cx, cy, ts, createdAt, flipVotes, outsideFaceConfirmed }
@@ -3369,6 +3376,7 @@
     }
 
     function resetHand(side) {
+      if (replayFrame) replayFrame.reset.push(side);
       if (ws && ws.readyState === WebSocket.OPEN) {
         ws.send(JSON.stringify({ action: "reset", hand: side }));
       }
@@ -4147,7 +4155,7 @@
       if (!video || !video.videoWidth || !video.videoHeight) return null;
       const box = roiLastBox[side];
       if (!box) return null;
-      const age = performance.now() - roiLastBoxTs[side];
+      const age = trackingTime() - roiLastBoxTs[side];
       if (age > ROI_TRACK_MAX_AGE_MS) return null;
 
       const frameW = video.videoWidth;
@@ -4190,7 +4198,7 @@
      * 否则会抛出 "Packet timestamp mismatch" 并使推理图失效。
      */
     function nextMpegTs() {
-      const now = Math.round(performance.now());
+      const now = Math.round(trackingTime());
       const next = Math.max(lastVideoTs + 1, roiTsCounter + 1, now);
       lastVideoTs = next;
       roiTsCounter = next;
@@ -4199,7 +4207,7 @@
 
     function onHandResults(results) {
       if (!running) return;
-      const now = performance.now();
+      const now = trackingTime();
       const lms = results.multiHandLandmarks || [];
       const handed = results.multiHandedness || [];
       // 本帧中哪些候选来自 ROI 精修/追踪搜索（这些候选可放宽尺寸阈值）
@@ -4301,7 +4309,8 @@
       }
 
       // 将本帧检测到的单手或双手打包为一次请求，后端合并 Batch=2 推理
-      sendHandsBatch(handsBatch);
+      if (replayFrame) replayFrame.hands = handsBatch;
+      else sendHandsBatch(handsBatch);
 
       // 某只手离开画面超过 25 帧，清空它自己的滑动窗口，避免再次出现时接上旧数据
       for (const side of ["Left", "Right"]) {
@@ -4673,6 +4682,7 @@
     });
 
     function scheduleNextFrame(sessionId, delayMs) {
+      if (replayMode) return;
       if (!running || sessionId !== activeSessionId) return;
       // 帧泵接管节奏：下一帧由摄像头帧到达触发（定时器在后台会被节流到 1 FPS）
       if (framePump.active && framePump.sessionId === sessionId) return;
@@ -4748,7 +4758,7 @@
         scheduleNextFrame(sessionId, 80);
         return;
       }
-      if (!pumpFrame && (video.readyState < 2 || video.videoWidth === 0 || video.videoHeight === 0 || video.paused || video.ended)) {
+      if (!pumpFrame && (video.readyState < 2 || video.videoWidth === 0 || video.videoHeight === 0 || (!replayMode && (video.paused || video.ended)))) {
         scheduleNextFrame(sessionId, 80);
         return;
       }
@@ -4825,7 +4835,7 @@
           faceFrameCounter = (faceFrameCounter + 1) % 8;
           if (faceFrameCounter === 1) {
             try {
-              const fts = Math.max(lastFaceTs + 1, Math.round(performance.now()));
+              const fts = Math.max(lastFaceTs + 1, Math.round(trackingTime()));
               lastFaceTs = fts;
               const fRes = faceDetector.detectForVideo(procCanvas, fts);
               const dets = (fRes && fRes.detections) || [];
@@ -4844,7 +4854,7 @@
                     y1: y0 + bh * 1.28
                   };
                 });
-              cachedFaceTs = performance.now();
+              cachedFaceTs = trackingTime();
             } catch (_) {}
           }
         }
@@ -4929,7 +4939,7 @@
               const bbH = handBoundingBox(roiTrackHoldLms);
               if (bbH && roiTrackedSide) {
                 roiLastBox[roiTrackedSide] = bbH;
-                roiLastBoxTs[roiTrackedSide] = performance.now();
+                roiLastBoxTs[roiTrackedSide] = trackingTime();
               }
             } else if (roiTrackFrame % roiTrackInterval() === 0) {
               const sides = ["Right", "Left"].sort((a, b) => {
@@ -4965,7 +4975,7 @@
                 roiTrackHoldHanded = handedObj;
                 roiTrackHoldCount = ROI_TRACK_HOLD_FRAMES;
                 roiTrackMissCount = 0;
-                roiTrackLastHitTs = performance.now();
+                roiTrackLastHitTs = trackingTime();
               } else {
                 roiTrackHits = 0;
                 roiTrackedSide = null;
@@ -4973,7 +4983,7 @@
                 roiTrackHoldHanded = null;
                 roiTrackHoldCount = 0;
                 roiTrackMissCount += 1;
-                if (roiTrackLastHitTs && (performance.now() - roiTrackLastHitTs) > ROI_TRACK_MAX_MISS_MS) {
+                if (roiTrackLastHitTs && (trackingTime() - roiTrackLastHitTs) > ROI_TRACK_MAX_MISS_MS) {
                   roiLastBox.Left = null;
                   roiLastBox.Right = null;
                   roiTrackLastHitTs = 0;
@@ -4991,7 +5001,7 @@
         // -----------------------------------------------------------------
         if (!frameLms.length && ROI_GRID_SCAN) {
           try {
-            const now = performance.now();
+            const now = trackingTime();
             if (!roiNoHandSince) roiNoHandSince = now;
             const waitedMs = now - roiNoHandSince;
             const gridInterval = Math.min(
@@ -5023,7 +5033,7 @@
         // -----------------------------------------------------------------
         if (!frameLms.length && ROI_SLIDE_SCAN && roiGridMissCount >= 2) {
           try {
-            const now = performance.now();
+            const now = trackingTime();
             const slideInterval = Math.min(
               ROI_SLIDE_INTERVAL_MS * Math.pow(2, Math.min(Math.floor(roiSlideMissCount / 7), 2)),
               ROI_SLIDE_BACKOFF_MAX_MS
@@ -5074,7 +5084,7 @@
               let bestAge = Infinity;
               for (const k of ["Left", "Right"]) {
                 if (!roiLastBox[k]) continue;
-                const age = performance.now() - roiLastBoxTs[k];
+                const age = trackingTime() - roiLastBoxTs[k];
                 if (age < bestAge) { bestAge = age; bestKey = k; }
               }
               if (bestKey && bestAge < ROI_TRACK_MAX_AGE_MS) {
@@ -5084,7 +5094,7 @@
               }
             }
             roiLastBox[key] = bb;
-            roiLastBoxTs[key] = performance.now();
+            roiLastBoxTs[key] = trackingTime();
           }
         }
       }
@@ -5108,6 +5118,7 @@
         }
         consecutiveErrors = 0;
       } catch (err) {
+        if (replayMode) throw err;
         consecutiveErrors += 1;
         console.error("MediaPipe frame error:", err);
         if (consecutiveErrors >= 3) {
@@ -6463,10 +6474,37 @@
       }
     };
 
-    renderHeroControlUI();
-    fetchStatus();
-    fetchCustomGestures();
-    refreshCameraList(true);
+    if (replayMode) {
+      window.replayTracker = {
+        async init(source) {
+          video = source;
+          await ensureHandsReady();
+          running = true;
+          return {
+            engine: trackerEngineName, hq: hqModeEl.checked, roi: roiIsEnabled(),
+            enhance: autoEnhanceEl.checked, antiFace: antiFaceEl.checked,
+            swapHands: swapHandsEl.checked
+          };
+        },
+        async detect(ms) {
+          replayFrame = { ms, reset: [] };
+          await loopFrame(activeSessionId);
+          if (!replayFrame.hands) throw new Error("手部追踪未能处理当前帧");
+          return replayFrame;
+        },
+        close() {
+          running = false;
+          for (const tracker of [handLandmarker, roiLandmarker, faceDetector, hands]) {
+            tracker?.close?.();
+          }
+        }
+      };
+    } else {
+      renderHeroControlUI();
+      fetchStatus();
+      fetchCustomGestures();
+      refreshCameraList(true);
+    }
   </script>
 </body>
 </html>
