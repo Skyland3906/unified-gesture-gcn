@@ -13,10 +13,13 @@ from __future__ import annotations
 import argparse
 import asyncio
 import ctypes
+import fnmatch
 import json
 import subprocess
 import sys
 import time
+import urllib.error
+import urllib.request
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -635,6 +638,97 @@ def create_executor(
     )
 
 
+DEFAULT_MAX_EVENT_AGE_SEC = 0.35
+
+
+def http_base_from_ws(ws_url: str) -> str:
+    """``ws://host:8000/ws/events`` -> ``http://host:8000``."""
+    base = ws_url.split("/ws/", 1)[0]
+    if base.startswith("wss://"):
+        return "https://" + base[len("wss://"):]
+    if base.startswith("ws://"):
+        return "http://" + base[len("ws://"):]
+    return base
+
+
+def post_json(url: str, payload: dict[str, Any], timeout: float = 1.2) -> dict[str, Any] | None:
+    body = json.dumps(payload).encode("utf-8")
+    req = urllib.request.Request(
+        url, data=body, headers={"Content-Type": "application/json"}, method="POST"
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            return json.loads(resp.read().decode("utf-8") or "{}")
+    except (urllib.error.URLError, OSError, ValueError):
+        return None
+
+
+def foreground_context() -> tuple[str | None, str | None]:
+    """Read the foreground window only when --auto-profile is enabled."""
+    if sys.platform == "darwin":
+        script = """
+        tell application "System Events"
+            set frontApp to first application process whose frontmost is true
+            set frontTitle to ""
+            try
+                set frontTitle to name of front window of frontApp
+            end try
+            return (name of frontApp) & linefeed & frontTitle
+        end tell
+        """
+        try:
+            result = subprocess.run(
+                ["osascript", "-e", script], capture_output=True, text=True,
+                timeout=1.0, check=True,
+            )
+        except (OSError, subprocess.SubprocessError):
+            return None, None
+        app, _, title = result.stdout.strip().partition("\n")
+        return app[:160] or None, title[:240] or None
+    if sys.platform != "win32":
+        return None, None
+    try:
+        user32 = ctypes.windll.user32
+        kernel32 = ctypes.windll.kernel32
+        user32.GetForegroundWindow.restype = ctypes.c_void_p
+        kernel32.OpenProcess.restype = ctypes.c_void_p
+        hwnd = ctypes.c_void_p(user32.GetForegroundWindow())
+        if not hwnd:
+            return None, None
+
+        length = user32.GetWindowTextLengthW(hwnd)
+        buf = ctypes.create_unicode_buffer(length + 1)
+        user32.GetWindowTextW(hwnd, buf, length + 1)
+
+        pid = ctypes.c_ulong(0)
+        user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        handle = ctypes.c_void_p(kernel32.OpenProcess(0x1000, False, pid.value))
+        exe = None
+        if handle:
+            try:
+                size = ctypes.c_ulong(1024)
+                path_buf = ctypes.create_unicode_buffer(1024)
+                if kernel32.QueryFullProcessImageNameW(handle, 0, path_buf, ctypes.byref(size)):
+                    exe = path_buf.value.replace("/", "\\").rsplit("\\", 1)[-1]
+            finally:
+                kernel32.CloseHandle(handle)
+        return exe, (buf.value[:240] or None)
+    except Exception:
+        return None, None
+
+
+def profile_blocks(profile: dict[str, Any], action: str) -> bool:
+    """Local mirror of ``ProfileManager.allows_action`` (this script stays dependency-free)."""
+    if not profile:
+        return False
+    if not profile.get("system_control", True):
+        return True
+    for pattern in profile.get("blocked_actions") or []:
+        if pattern == "*" or fnmatch.fnmatchcase(action, str(pattern)):
+            return True
+    return False
+
+
 def load_controller_config(path: Path) -> dict[str, Any]:
     with path.open("r", encoding="utf-8") as fh:
         return yaml.safe_load(fh) or {}
@@ -650,17 +744,40 @@ def match_rule(mappings: dict[str, Any], hand: str, gesture: str) -> dict[str, A
     return rule
 
 
+def action_timings(
+    event: dict[str, Any], actuation_ms: float, finished_ms: float
+) -> dict[str, float]:
+    """Use the triggering frame timestamp, not a sum of unrelated stage percentiles."""
+    samples = {"actuation": actuation_ms}
+    for key, stage, scale in (
+        ("timestamp", "event_to_key", 1000),
+        ("frame_ts_ms", "frame_to_key", 1),
+    ):
+        start = event.get(key)
+        if isinstance(start, (int, float)):
+            duration = finished_ms - start * scale
+            if 0 <= duration <= 60000:
+                samples[stage] = duration
+    return samples
+
+
 async def run_controller(
     config_path: Path,
     ws_url_override: str | None,
     dry_run_override: bool | None,
     app_override: str | None = None,
+    auto_profile: bool = False,
 ) -> None:
     cfg = load_controller_config(config_path)
     ws_url = ws_url_override or str(cfg.get("ws_url", "ws://127.0.0.1:8000/ws/events"))
     dry_run = cfg.get("dry_run", False) if dry_run_override is None else dry_run_override
     presentation_app = app_override or str(cfg.get("presentation_app", "auto"))
     mappings: dict[str, Any] = cfg.get("mappings", {})
+    max_event_age = float(cfg.get("max_event_age_sec", DEFAULT_MAX_EVENT_AGE_SEC))
+    http_base = http_base_from_ws(ws_url)
+    # Latest scenario profile pushed by the server (used to veto conflicting shortcuts locally)
+    profile_state: dict[str, Any] = {}
+    telemetry: dict[str, list[float]] = {"actuation": [], "event_to_key": [], "frame_to_key": []}
 
     executor = create_executor(
         zoom_method=str(cfg.get("zoom_method", "ctrl_wheel")),
@@ -690,6 +807,8 @@ async def run_controller(
     print("  已加载规则:")
     for g, r in mappings.items():
         print(f"    - {g:22s} ({r.get('hand', 'Any'):5s}) => {r.get('description', r.get('action'))}")
+    print(f"  事件防抖 : 丢弃迟到 >{max_event_age * 1000:.0f} ms 的过期事件")
+    print(f"  场景联动 : {'自动跟随前台应用（PPT / 科学实验 / 纯演示）' if auto_profile else '关闭'}")
     print("  按 Ctrl+C 退出。")
     print("============================================================")
 
@@ -704,50 +823,124 @@ async def run_controller(
     except Exception:
         pass
 
-    while True:
-        try:
-            async with websockets.connect(ws_url, **connect_kwargs) as ws:
-                print(f"[已连接] 正在监听手势事件流 {ws_url} ...")
-                async for raw in ws:
-                    msg = json.loads(raw)
-                    ev_type = msg.get("event")
-                    if ev_type == "connected":
-                        labels = msg.get("labels", [])
-                        print(f"[握手成功] 当前模型已训练类别 ({len(labels)}): {', '.join(labels)}")
-                        continue
-                    if ev_type == "config_updated":
-                        c = msg.get("config", {})
-                        print(
-                            f"[配置同步] enabled={c.get('enabled')} "
-                            f"require_left_lock={c.get('require_left_lock')} "
-                            f"cooldown={c.get('cooldown_sec')}s"
+    async def telemetry_loop() -> None:
+        """Report the foreground app and every actuation latency once per second."""
+        while True:
+            await asyncio.sleep(1.0)
+            if auto_profile:
+                proc, title = await asyncio.to_thread(foreground_context)
+                if proc:
+                    resp = await asyncio.to_thread(
+                        post_json,
+                        f"{http_base}/api/profiles/context",
+                        {"process": proc, "title": title, "auto": True},
+                    )
+                    if resp and resp.get("switched"):
+                        print(f"[场景切换] 前台 {proc} -> {resp.get('active')}")
+            if any(telemetry.values()):
+                batch = {key: list(values) for key, values in telemetry.items()}
+                for values in telemetry.values():
+                    values.clear()
+                for stage in batch:
+                    if batch[stage]:
+                        await asyncio.to_thread(
+                            post_json,
+                            f"{http_base}/api/latency",
+                            {"stage": stage, "samples": batch[stage]},
                         )
-                        continue
-                    if ev_type != "gesture_triggered":
-                        continue
 
-                    hand = str(msg.get("hand", "Right"))
-                    gesture = str(msg.get("gesture", ""))
-                    conf = float(msg.get("confidence", 0.0))
-                    # Support hot-bound custom gesture PC actions pushed directly from the server
-                    inline_rule = msg.get("pc_action")
-                    rule: dict[str, Any] | None = None
-                    if isinstance(inline_rule, dict) and inline_rule.get("action"):
-                        req_hand = str(inline_rule.get("hand", "Any"))
-                        if req_hand == "Any" or req_hand == hand:
-                            rule = inline_rule
-                    if rule is None:
-                        rule = match_rule(mappings, hand, gesture)
-                    if rule is None:
-                        print(f"[忽略] {hand} · {gesture} ({conf * 100:.0f}%) — 未配置映射动作")
-                        continue
+    monitor = asyncio.create_task(telemetry_loop())
+    try:
+        while True:
+            try:
+                async with websockets.connect(ws_url, **connect_kwargs) as ws:
+                    print(f"[已连接] 正在监听手势事件流 {ws_url} ...")
+                    async for raw in ws:
+                        msg = json.loads(raw)
+                        if not isinstance(msg, dict):
+                            continue
+                        ev_type = msg.get("event")
+                        if ev_type == "connected":
+                            profile_state.clear()
+                            profile_state.update(msg.get("profile") or {})
+                            labels = msg.get("labels", [])
+                            print(f"[握手成功] 当前模型已训练类别 ({len(labels)}): {', '.join(labels)}")
+                            continue
+                        if ev_type == "config_updated":
+                            c = msg.get("config", {})
+                            print(
+                                f"[配置同步] enabled={c.get('enabled')} "
+                                f"require_left_lock={c.get('require_left_lock')} "
+                                f"cooldown={c.get('cooldown_sec')}s"
+                            )
+                            continue
+                        if ev_type == "profile_changed":
+                            active = msg.get("active_profile") or {}
+                            if active:
+                                profile_state.clear()
+                                profile_state.update(active)
+                                print(
+                                    f"[场景同步] 当前场景: "
+                                    f"{active.get('name', msg.get('active'))}"
+                                )
+                            continue
+                        if ev_type != "gesture_triggered":
+                            continue
 
-                    action_desc = executor.execute(rule)
-                    prefix = "[模拟执行]" if dry_run else "[已执行]"
-                    print(f"{prefix} {hand} · {gesture} ({conf * 100:.0f}%) => {action_desc}")
-        except (OSError, websockets.WebSocketException) as exc:
-            print(f"[连接断开] {exc}，2 秒后自动重连...")
-            await asyncio.sleep(2.0)
+                        hand = str(msg.get("hand", "Right"))
+                        gesture = str(msg.get("gesture", ""))
+                        conf = float(msg.get("confidence", 0.0))
+                        evt_ts = msg.get("timestamp")
+                        now = time.time()
+                        # A backlogged socket must never replay a burst of stale key presses
+                        if isinstance(evt_ts, (int, float)) and now - float(evt_ts) > max_event_age:
+                            print(
+                                f"[丢弃过期事件] {gesture} 迟到 "
+                                f"{((now - float(evt_ts)) * 1000):.0f} ms"
+                            )
+                            continue
+
+                        # Support hot-bound custom gesture PC actions pushed directly from the server
+                        inline_rule = msg.get("pc_action")
+                        rule: dict[str, Any] | None = None
+                        if isinstance(inline_rule, dict) and inline_rule.get("action"):
+                            req_hand = str(inline_rule.get("hand", "Any"))
+                            if req_hand == "Any" or req_hand == hand:
+                                rule = inline_rule
+                        if rule is None:
+                            rule = match_rule(mappings, hand, gesture)
+                        if rule is None:
+                            print(f"[忽略] {hand} · {gesture} ({conf * 100:.0f}%) — 未配置映射动作")
+                            continue
+
+                        action = str(rule.get("action", ""))
+                        if profile_blocks(profile_state, action):
+                            label = (
+                                profile_state.get("name")
+                                or profile_state.get("id")
+                                or "当前场景"
+                            )
+                            print(f"[场景屏蔽] {gesture} -> {action} 已被「{label}」屏蔽")
+                            continue
+
+                        t0 = time.perf_counter()
+                        action_desc = executor.execute(rule)
+                        actuation_ms = (time.perf_counter() - t0) * 1000.0
+                        if (not dry_run and sys.platform in ("win32", "darwin")
+                                and getattr(executor, "accessibility_trusted", None) is not False):
+                            samples = action_timings(msg, actuation_ms, time.time() * 1000)
+                            for stage, duration in samples.items():
+                                telemetry[stage].append(duration)
+                        prefix = "[模拟执行]" if dry_run else "[已执行]"
+                        print(
+                            f"{prefix} {hand} · {gesture} ({conf * 100:.0f}%) => {action_desc} "
+                            f"[{actuation_ms:.0f} ms]"
+                        )
+            except (OSError, websockets.WebSocketException) as exc:
+                print(f"[连接断开] {exc}，2 秒后自动重连...")
+                await asyncio.sleep(2.0)
+    finally:
+        monitor.cancel()
 
 
 def parse_args() -> argparse.Namespace:
@@ -768,6 +961,12 @@ def parse_args() -> argparse.Namespace:
         help="Presentation software shortcut profile (default: auto-detect foreground app).",
     )
     parser.add_argument(
+        "--auto-profile",
+        action="store_true",
+        help="Report the foreground app once per second so the server can switch scenarios "
+        "(PPT / 科学实验 / 纯演示) and mute conflicting shortcuts automatically.",
+    )
+    parser.add_argument(
         "--dry-run",
         action="store_true",
         help="Only log matched actions without sending real keyboard/mouse inputs.",
@@ -784,6 +983,7 @@ def main() -> None:
                 ws_url_override=args.ws_url,
                 dry_run_override=True if args.dry_run else None,
                 app_override=args.app,
+                auto_profile=bool(args.auto_profile),
             )
         )
     except KeyboardInterrupt:

@@ -880,7 +880,7 @@
 
   <!-- Local Offline Three.js + Gesture Interaction SDK -->
   <script src="/static/vendor/three.min.js" onerror="this.onerror=null;this.src='./vendor/three.min.js'"></script>
-  <script src="/static/gesture-sdk.js" onerror="this.onerror=null;this.src='./gesture-sdk.js'"></script>
+  <script src="/static/gesture-sdk.js?v=2" onerror="this.onerror=null;this.src='./gesture-sdk.js?v=2'"></script>
   <script>
     (function () {
       "use strict";
@@ -1925,6 +1925,81 @@
         solar.targetCamYaw = 0.18;
         solar.targetCamPitch = 0.56;
       });
+
+      // =====================================================================
+      // 隔空捏合抓放：订阅连续指针流，捏合抓住 3D 场景，移动手旋转，张开释放
+      // 帧由开着摄像头的 index.html 页推送到 /ws/pointer，这里只订阅（服务端 fan-out）
+      // =====================================================================
+      (function initAirGrab() {
+        if (typeof PointerStreamClient !== "function") {
+          console.warn("[air-grab] PointerStreamClient 未加载，隔空抓放不可用");
+          return;
+        }
+        const GAIN_YAW = 2.6;
+        const GAIN_PITCH = 1.5;
+        const badge = document.createElement("div");
+        badge.style.cssText = [
+          "position:fixed",
+          "left:50%",
+          "bottom:18px",
+          "transform:translateX(-50%)",
+          "padding:7px 14px",
+          "border-radius:999px",
+          "background:rgba(15,23,42,.72)",
+          "color:#e2e8f0",
+          "font-size:13px",
+          "line-height:1.2",
+          "letter-spacing:.2px",
+          "pointer-events:none",
+          "z-index:9999",
+          "transition:background .15s ease",
+          "backdrop-filter:blur(6px)"
+        ].join(";");
+        badge.textContent = "✋ 捏合抓住可拖动旋转";
+        document.body.appendChild(badge);
+
+        const ptr = new PointerStreamClient({ hand: "Any" });
+        let grabbing = false;
+        let frames = 0;
+        let grabs = 0;
+        let drags = 0;
+
+        const setGrabbing = (value) => {
+          grabbing = value;
+          document.body.style.cursor = value ? "grabbing" : "";
+          badge.textContent = value ? "✊ 已抓住 · 移动手旋转 · 张开释放" : "✋ 捏合抓住可拖动旋转";
+          badge.style.background = value ? "rgba(34,197,94,.92)" : "rgba(15,23,42,.72)";
+        };
+
+        ptr.on("frame", () => { frames += 1; });
+        ptr.on("pinchstart", () => { grabs += 1; setGrabbing(true); });
+        ptr.on("pinchend", () => setGrabbing(false));
+        ptr.on("drag", ({ dx, dy }) => {
+          if (!grabbing) return;
+          drags += 1;
+          solar.targetCamYaw -= dx * GAIN_YAW;
+          solar.targetCamPitch = Math.max(0.12, Math.min(1.42, solar.targetCamPitch + dy * GAIN_PITCH));
+        });
+        ptr.connect();
+
+        window.__airGrab = {
+          client: ptr,
+          get grabbing() { return grabbing; },
+          get stats() {
+            return {
+              frames: frames,
+              grabs: grabs,
+              drags: drags,
+              grabbing: grabbing,
+              yaw: solar.targetCamYaw,
+              pitch: solar.targetCamPitch
+            };
+          },
+          reset() { solar.targetCamYaw = 0.18;
+            solar.targetCamPitch = 0.56; }
+        };
+      })();
+
 
       function getEarthSeasonInfo(angle) {
         const a = ((angle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);

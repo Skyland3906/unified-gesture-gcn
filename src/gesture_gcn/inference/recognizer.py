@@ -14,8 +14,22 @@ import torch
 from gesture_gcn.config import DataConfig, ModelConfig
 from gesture_gcn.data.skeleton import HandSkeletonSpec, get_skeleton_spec
 from gesture_gcn.data.transforms import SkeletonPreprocessor
+from gesture_gcn.inference.labels import (
+    IDLE_LABELS,
+    SINGLE_POINT_LABEL_CANDIDATES,
+    UNKNOWN_LABEL,
+)
 from gesture_gcn.models.network import UnifiedGestureGCN
 
+__all__ = [
+    "IDLE_LABELS",
+    "OPPOSITE_GESTURES",
+    "SINGLE_POINT_LABEL_CANDIDATES",
+    "UNKNOWN_LABEL",
+    "CustomPrototype",
+    "GestureRecognizer",
+    "PredictionResult",
+]
 
 OPPOSITE_GESTURES: dict[str, str] = {
     "dynamic_swipe_right": "dynamic_swipe_left",
@@ -27,22 +41,6 @@ OPPOSITE_GESTURES: dict[str, str] = {
 }
 
 
-# Labels that mean "no action" for every downstream consumer (event engine, overlay, web UI).
-IDLE_LABELS: frozenset[str] = frozenset({"static_idle", "idle", "none", "无动作"})
-
-# issue-07 P0: when a single-index-point pose is detected but the trained taxonomy has no
-# pointing class, the whole window degrades to "no action" so no control event can fire.
-UNKNOWN_LABEL = "static_idle"
-
-# Label spellings that count as "this taxonomy already knows the pointing class".
-SINGLE_POINT_LABEL_CANDIDATES: tuple[str, ...] = (
-    "static_point",
-    "single_point",
-    "static_single_point",
-    "static_index_point",
-)
-
-
 @dataclass(frozen=True)
 class PredictionResult:
     label: str
@@ -51,6 +49,7 @@ class PredictionResult:
     motion_energy: float
     is_dynamic: bool
     latency_ms: float
+    swipe_travel_palms: float | None = None
 
 
 @dataclass(frozen=True)
@@ -336,12 +335,29 @@ class GestureRecognizer:
         self._ema_by_hand[hand] = smoothed
         return smoothed
 
+    @staticmethod
+    def _swipe_travel(label: str, seq: torch.Tensor | None) -> float | None:
+        """Signed wrist displacement along the predicted axis, in palm lengths."""
+        if seq is None or seq.shape[2] != 21 or not label.startswith("dynamic_swipe_"):
+            return None
+        axis = 0 if label.endswith(("left", "right")) else 1
+        sign = -1 if label.endswith(("right", "up")) else 1
+        wrist = seq[axis, :, 0]
+        # Match the prior's recent and full windows. An old EMA winner with no
+        # supporting translation must not page a slide after the hand has stopped.
+        scale = torch.linalg.norm(seq[:2, :, 9] - seq[:2, :, 0], dim=0).median().item()
+        if scale <= 1e-4:
+            return 0.0
+        delta = max(sign * (wrist[-1] - wrist[start]).item() for start in (0, -min(12, len(wrist))))
+        return delta / scale
+
     def _format_result(
         self,
         smoothed: torch.Tensor,
         motion_energy: float,
         latency_ms: float,
         unknown: bool = False,
+        raw_seq: torch.Tensor | None = None,
     ) -> PredictionResult:
         labels = self.active_labels
         conf, idx = smoothed.max(dim=0)
@@ -359,6 +375,7 @@ class GestureRecognizer:
             motion_energy=round(motion_energy, 4),
             is_dynamic=motion_energy >= self.dynamic_threshold,
             latency_ms=round(latency_ms, 2),
+            swipe_travel_palms=self._swipe_travel(label, raw_seq),
         )
 
     def _finger_geometry(self, raw_seq: torch.Tensor) -> dict[str, float]:
@@ -1203,7 +1220,9 @@ class GestureRecognizer:
                     )
                 )
             )
-            res = self._format_result(smoothed, energies[i], latency_ms, unknown=unknown)
+            res = self._format_result(
+                smoothed, energies[i], latency_ms, unknown=unknown, raw_seq=seqs_by_hand[hand]
+            )
             if res.label in OPPOSITE_GESTURES and res.confidence >= 0.58:
                 self._swipe_guard[hand] = (res.label, now, 0)
             results[hand] = res

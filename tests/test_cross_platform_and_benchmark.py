@@ -121,3 +121,13 @@ def test_quantitative_benchmark_and_markdown_report() -> None:
     assert "防误触能力对比" in md
     assert "端到端响应延迟拆解" in md
     assert "不同演示距离识别准确率" in md
+
+
+def test_controller_pairs_frame_and_key_timestamps() -> None:
+    pc = _load_script_module("pc_controller_timings", "scripts/pc_controller.py")
+    event = {"frame_ts_ms": 9900, "timestamp": 10}
+    assert pc.action_timings(event, 3, 10020) == {
+        "frame_to_key": 120, "event_to_key": 20, "actuation": 3
+    }
+    assert pc.action_timings({}, 3, 10020) == {"actuation": 3}
+    assert "frame_to_key" not in pc.action_timings(event, 3, 9890)

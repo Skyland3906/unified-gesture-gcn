@@ -27,7 +27,11 @@ from typing import Any
 import torch
 
 from gesture_gcn.inference.buffer import SlidingWindowBuffer
-from gesture_gcn.inference.events import ControlConfig, GestureEventEngine
+from gesture_gcn.inference.events import (
+    DEFAULT_RESPONSIVE_CONFIG,
+    ControlConfig,
+    GestureEventEngine,
+)
 from gesture_gcn.inference.recognizer import IDLE_LABELS, GestureRecognizer
 
 # MediaPipe 21-joint canonical open-hand template in palm units (wrist at origin, +y fingers).
@@ -420,7 +424,7 @@ def evaluate_false_triggers(
             opposite_cooldown_sec=0.15,
         )
     )
-    optimized_engine = GestureEventEngine(ControlConfig())
+    optimized_engine = GestureEventEngine(DEFAULT_RESPONSIVE_CONFIG.model_copy())
 
     base_res = _run_stream(baseline_rec, baseline_engine)
     opt_res = _run_stream(recognizer, optimized_engine)
@@ -478,7 +482,7 @@ def evaluate_latency(
     single_ms: list[float] = []
     dual_ms: list[float] = []
     event_ms: list[float] = []
-    engine = GestureEventEngine(ControlConfig())
+    engine = GestureEventEngine(DEFAULT_RESPONSIVE_CONFIG.model_copy())
 
     for i in range(num_iters):
         t0 = time.perf_counter()
@@ -738,6 +742,7 @@ def run_full_benchmark(
             "num_classes": len(recognizer.labels),
             "labels": recognizer.labels,
         },
+        "control": DEFAULT_RESPONSIVE_CONFIG.model_dump(),
         "false_trigger_evaluation": false_trigger_res,
         "latency_evaluation": latency_res,
         "multi_distance_evaluation": distance_res,

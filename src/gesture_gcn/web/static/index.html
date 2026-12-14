@@ -514,6 +514,41 @@
       100% { transform: scale(1); opacity: 1; }
     }
 
+    /* Latency + scenario chips (P0/P1) */
+    .lat-chip, .profile-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      border: 1px solid var(--border);
+      background: var(--subtle-bg);
+      color: var(--text-soft);
+      white-space: nowrap;
+    }
+    .lat-chip .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #16a34a;
+      box-shadow: 0 0 8px rgba(22, 163, 74, .8);
+    }
+    .lat-chip.warn .dot { background: #f59e0b; box-shadow: 0 0 8px rgba(245, 158, 11, .8); }
+    .lat-chip.bad .dot { background: #ef4444; box-shadow: 0 0 8px rgba(239, 68, 68, .8); }
+    .lat-chip b { color: var(--text); font-variant-numeric: tabular-nums; }
+    .profile-chip select {
+      border: none;
+      background: transparent;
+      color: var(--text);
+      font-weight: 700;
+      font-size: 12px;
+      outline: none;
+      cursor: pointer;
+      max-width: 150px;
+    }
+
     /* Stage Top Badges */
     .overlay-badge {
       position: absolute;
@@ -1443,6 +1478,13 @@
           </div>
         </div>
         <div class="top-actions">
+          <span class="lat-chip" id="latChip" title="等待触发帧到控机端执行完成的配对样本">
+            <span class="dot"></span>帧到按键 P95 <b id="latValue">--</b> ms
+          </span>
+          <label class="profile-chip" title="场景配置：切换手势映射方案，科学实验模式下自动屏蔽 PPT/缩放等系统快捷键">
+            🎬
+            <select id="profileSelect" aria-label="场景配置"></select>
+          </label>
           <label class="hero-switch-bar" id="heroControlBar" for="heroControlToggle" title="点击或按 G 键快速开关手势操控">
             <div class="hero-switch-info">
               <div class="hero-switch-title-row">
@@ -2466,6 +2508,12 @@
     let recordedFrames = [];
     let recordedCounts = {};
     let wsPending = false;                             // 单帧双手指打包成一次 Batch 请求，防积压
+    let wsInflight = 0;                                // 允许 2 帧在途（30fps 下不再人为丢帧）
+    const WS_MAX_INFLIGHT = 2;
+    // 连续指针流（/ws/pointer）：给激光笔、3D 捏合旋转、隔空拖拽提供平滑位置
+    let pointerWs = null;
+    let pointerEnabled = true;
+    let processingFrameTs = null;
     let wsPendingSince = 0;
     let handMissFrames = { Left: 0, Right: 0 };        // 某只手连续缺席帧数
     let lastPred = { Left: null, Right: null };
@@ -2490,6 +2538,7 @@
     }
 
     function stopMediaStream() {
+      stopFramePump();
       if (stream) {
         stream.getTracks().forEach(t => {
           try { t.stop(); } catch (_) {}
@@ -2646,6 +2695,7 @@
 
       canvas.width = video.videoWidth || 640;
       canvas.height = video.videoHeight || 480;
+      if (running) startFramePump(sessionId);
       return true;
     }
 
@@ -2778,15 +2828,15 @@
       }
       wsPending = false;
       wsPendingSince = 0;
+      wsInflight = 0;
       const proto = location.protocol === "https:" ? "wss" : "ws";
       ws = new WebSocket(`${proto}://${location.host}/ws/predict`);
+      connectPointerWS();
       ws.onmessage = (evt) => {
         const d = JSON.parse(evt.data);
-        if (d.status === "reset" || d.status === "hands_idle" || d.status === "training") {
-          wsPending = false;
-          return;
-        }
-        wsPending = false;
+        if (d.status === "reset" || d.status === "hands_idle") return;
+        wsDone();
+        if (d.status === "training") return;
         if (d.error) return;
         if (typeof d.subscribers === "number") {
           controlConfig.subscribers = d.subscribers;
@@ -2834,8 +2884,8 @@
           renderControlStatus();
         }
       };
-      ws.onerror = () => { wsPending = false; };
-      ws.onclose = () => { wsPending = false; };
+      ws.onerror = () => { wsInflight = 0; wsPending = false; };
+      ws.onclose = () => { wsInflight = 0; wsPending = false; };
     }
 
     const HAND_COLORS = {
@@ -2951,18 +3001,136 @@
       ctx.restore();
     }
 
+    function wsDone() {
+      wsInflight = Math.max(0, wsInflight - 1);
+      wsPending = wsInflight > 0;
+    }
+
+    function connectPointerWS() {
+      if (!pointerEnabled || !ws || (pointerWs && pointerWs.readyState < 2)) return;
+      const proto = location.protocol === "https:" ? "wss" : "ws";
+      try {
+        pointerWs = new WebSocket(`${proto}://${location.host}/ws/pointer`);
+      } catch (_) {
+        pointerWs = null;
+        return;
+      }
+      const current = pointerWs;
+      pointerWs.onclose = () => {
+        if (pointerWs !== current) return;
+        pointerWs = null;
+        if (pointerEnabled) setTimeout(connectPointerWS, 1500);
+      };
+      pointerWs.onerror = () => {};
+    }
+
+    // 外部（激光笔 / 3D 演示页）可随时开关连续指针流
+    window.setPointerStream = (on) => {
+      pointerEnabled = Boolean(on);
+      if (pointerEnabled && (!pointerWs || pointerWs.readyState > 1)) connectPointerWS();
+      if (!pointerEnabled && pointerWs) {
+        try { pointerWs.close(); } catch (_) {}
+        pointerWs = null;
+      }
+      return pointerEnabled;
+    };
+
     function sendHandsBatch(handsBatch) {
       if (!handsBatch || Object.keys(handsBatch).length === 0) return;
       const now = Date.now();
       if (wsPending && now - wsPendingSince > 2000) {
-        wsPending = false;   // 超时自解锁，防止偶发丢包导致卡死
+        wsInflight = 0;      // 超时自解锁，防止偶发丢包导致卡死
+        wsPending = false;
       }
-      if (ws && ws.readyState === WebSocket.OPEN && !wsPending) {
+      if (ws && ws.readyState === WebSocket.OPEN && wsInflight < WS_MAX_INFLIGHT) {
+        wsInflight += 1;
         wsPending = true;
         wsPendingSince = now;
-        ws.send(JSON.stringify({ hands: handsBatch }));
+        // 使用取帧时刻，包含 MediaPipe 和前端排队耗时。
+        ws.send(JSON.stringify({ hands: handsBatch, t: processingFrameTs }));
+      }
+      if (pointerEnabled && pointerWs && pointerWs.readyState === WebSocket.OPEN && pointerWs.bufferedAmount < 16384) {
+        try {
+          pointerWs.send(JSON.stringify({ hands: handsBatch, t: processingFrameTs }));
+        } catch (_) {}
       }
     }
+
+    // ---- 端到端延迟徽标 + 场景配置（P0/P1） ----
+    function renderLatencyChip(snap) {
+      const chip = document.getElementById("latChip");
+      const val = document.getElementById("latValue");
+      if (!chip || !val || !snap || !snap.stages) return;
+      const paired = snap.stages.frame_to_key;
+      const p95 = paired && paired.count ? paired.p95 : null;
+      val.textContent = p95 === null ? "--" : p95.toFixed(0);
+      chip.classList.toggle("warn", p95 > 250 && p95 <= 300);
+      chip.classList.toggle("bad", p95 > 300);
+      chip.title = p95 === null
+        ? "等待控机端执行实际动作，暂无配对样本"
+        : `触发帧读取至按键调用完成 · P50 ${paired.p50.toFixed(0)} ms · P95 ${p95.toFixed(0)} ms · 累计 ${paired.count} 次（不含起手到触发前的等待）`;
+    }
+
+    async function pollLatency() {
+      try {
+        const res = await fetch("/api/latency");
+        if (res.ok) renderLatencyChip(await res.json());
+      } catch (_) {}
+    }
+
+    async function loadProfiles() {
+      const sel = document.getElementById("profileSelect");
+      if (!sel) return;
+      try {
+        const res = await fetch("/api/profiles");
+        if (!res.ok) return;
+        const data = await res.json();
+        sel.innerHTML = "";
+        for (const p of data.profiles || []) {
+          const opt = document.createElement("option");
+          opt.value = p.id;
+          opt.textContent = p.name;
+          opt.title = p.description || "";
+          if (p.id === data.active) opt.selected = true;
+          sel.appendChild(opt);
+        }
+      } catch (_) {}
+    }
+
+    async function setActiveProfile(id) {
+      try {
+        const res = await fetch("/api/profiles/active", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id }),
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data.control && typeof data.control.enabled === "boolean") {
+          controlConfig.enabled = data.control.enabled;
+          renderControlStatus();
+        }
+        lastTriggeredText = `🎬 场景切换：${(data.active_profile && data.active_profile.name) || id}`;
+        renderControlStatus();
+      } catch (_) {}
+    }
+
+    async function syncProfileSelection() {
+      try {
+        const res = await fetch("/api/profiles");
+        if (!res.ok) return;
+        const data = await res.json();
+        const sel = document.getElementById("profileSelect");
+        if (sel && data.active && sel.value !== data.active) sel.value = data.active;
+      } catch (_) {}
+    }
+
+    document.getElementById("profileSelect").addEventListener("change", (ev) => {
+      setActiveProfile(ev.target.value);
+    });
+    setInterval(pollLatency, 2000);
+    setInterval(syncProfileSelection, 8000);
+    loadProfiles().then(pollLatency);
 
     // 左右手时空追踪器：入场严检防人脸误检 + 确认后硬锁定防画圈(快/慢)切手
     let handTrack = { Left: null, Right: null };        // { cx, cy, ts, createdAt, flipVotes, outsideFaceConfirmed }
@@ -4122,6 +4290,9 @@
             handAppearStreak[side] = 0;
           }
           handMissFrames[side] += 1;
+          if (handMissFrames[side] === 8 && pointerWs && pointerWs.readyState === WebSocket.OPEN) {
+            pointerWs.send(JSON.stringify({ hands: { [side]: [] } }));
+          }
           if (handMissFrames[side] === 8 && ws && ws.readyState === WebSocket.OPEN) {
             ws.send(JSON.stringify({ action: "hands_idle", hand: side }));
           }
@@ -4353,8 +4524,136 @@
       }
     }
 
+    // =========================================================================
+    // Worker 每次只交付一帧。主线程处理完成后再拉取最新帧，避免推理慢时排队。
+    // 浏览器不支持轨道读取或 Worker 出错时，沿用定时器。
+    const FRAME_PUMP_SRC = `
+      let reader = null;
+      self.onmessage = async (ev) => {
+        const data = ev.data || {};
+        try {
+          if (data.cmd === "stop") {
+            if (reader) await reader.cancel();
+            return;
+          }
+          if (data.readable) reader = data.readable.getReader();
+          if (!reader) return;
+          const { value: frame, done } = await reader.read();
+          if (done) {
+            self.postMessage({ error: "帧读取已结束" });
+            return;
+          }
+          const capturedAt = Date.now();
+          try {
+            const bitmap = await createImageBitmap(frame);
+            self.postMessage({ bitmap, capturedAt }, [bitmap]);
+          } finally {
+            frame.close();
+          }
+        } catch (err) {
+          self.postMessage({ error: String((err && err.message) || err) });
+        }
+      };
+    `;
+
+    const framePump = {
+      worker: null,
+      track: null,
+      capturedAt: null,
+      bitmap: null,
+      active: false,
+      sessionId: 0,
+      error: null,
+      frames: 0
+    };
+
+    function stopFramePump() {
+      if (framePump.worker) {
+        try { framePump.worker.postMessage({ cmd: "stop" }); } catch (_) {}
+        try { framePump.worker.terminate(); } catch (_) {}
+      }
+      if (framePump.bitmap) {
+        try { framePump.bitmap.close(); } catch (_) {}
+      }
+      if (framePump.track) framePump.track.stop();
+      framePump.track = null;
+      framePump.worker = null;
+      framePump.bitmap = null;
+      framePump.active = false;
+      framePump.frames = 0;
+    }
+
+    function startFramePump(sessionId) {
+      stopFramePump();
+      framePump.error = null;
+      if (typeof window.MediaStreamTrackProcessor !== "function" || !stream) return false;
+      const src = stream.getVideoTracks()[0];
+      if (!src) return false;
+      let worker = null;
+      try {
+        // 克隆轨道：<video> 继续正常播放，帧泵独立读取，互不抢占。
+        // MediaStreamTrack 本身不可 transfer，但 processor.readable 这个 ReadableStream 可以。
+        const clone = src.clone();
+        framePump.track = clone;
+        const processor = new MediaStreamTrackProcessor({ track: clone, maxBufferSize: 1 });
+        const readable = processor.readable;
+        const blob = new Blob([FRAME_PUMP_SRC], { type: "text/javascript" });
+        const url = URL.createObjectURL(blob);
+        try { worker = new Worker(url); } finally { URL.revokeObjectURL(url); }
+        const fallback = (message) => {
+          if (framePump.worker !== worker) return;
+          framePump.error = message;
+          stopFramePump();
+          if (running && sessionId === activeSessionId) scheduleNextFrame(sessionId, FAST_YIELD_MS);
+        };
+        worker.onmessage = async (ev) => {
+          const data = ev.data || {};
+          if (framePump.worker !== worker) {
+            if (data.bitmap) data.bitmap.close();
+            return;
+          }
+          if (data.error) return fallback(data.error);
+          if (!data.bitmap) return;
+          if (framePump.bitmap) {
+            try { framePump.bitmap.close(); } catch (_) {}
+          }
+          framePump.bitmap = data.bitmap;
+          framePump.capturedAt = data.capturedAt;
+          framePump.frames += 1;
+          try {
+            if (!isProcessing && running && sessionId === activeSessionId) {
+              await loopFrame(sessionId);
+            }
+            if (framePump.worker === worker) worker.postMessage({ cmd: "next" });
+          } catch (err) {
+            fallback(String(err));
+          }
+        };
+        worker.onerror = (err) => fallback((err && err.message) || "frame pump worker error");
+        worker.postMessage({ readable }, [readable]);
+      } catch (err) {
+        framePump.error = String((err && err.message) || err);
+        if (worker) worker.terminate();
+        stopFramePump();
+        return false;
+      }
+      framePump.worker = worker;
+      framePump.active = true;
+      framePump.sessionId = sessionId;
+      return true;
+    }
+
+    window.__framePumpStats = () => ({
+      active: framePump.active,
+      frames: framePump.frames,
+      error: framePump.error,
+      hidden: document.visibilityState
+    });
+
     function scheduleNextFrame(sessionId, delayMs) {
       if (!running || sessionId !== activeSessionId) return;
+      // 帧泵接管节奏：下一帧由摄像头帧到达触发（定时器在后台会被节流到 1 FPS）
+      if (framePump.active && framePump.sessionId === sessionId) return;
       clearNextFrameTimer();
       const seq = bgTimerSeq;
       if (bgTimerWorker) {
@@ -4421,20 +4720,31 @@
       if (video.paused && stream && !switchingCamera) {
         video.play().catch(() => {});
       }
-      if (switchingCamera || isProcessing || (!handLandmarker && !hands) || video.readyState < 2 || video.videoWidth === 0 || video.videoHeight === 0 || video.paused || video.ended) {
+      // 帧泵送来的这一帧（后台也照常到达）；没有就沿用 <video> 定时器路径
+      const pumpFrame = framePump.active && framePump.sessionId === sessionId ? framePump.bitmap : null;
+      if (switchingCamera || isProcessing || (!handLandmarker && !hands)) {
         scheduleNextFrame(sessionId, 80);
         return;
       }
+      if (!pumpFrame && (video.readyState < 2 || video.videoWidth === 0 || video.videoHeight === 0 || video.paused || video.ended)) {
+        scheduleNextFrame(sessionId, 80);
+        return;
+      }
+      processingFrameTs = pumpFrame ? framePump.capturedAt : Date.now();
+      if (pumpFrame) framePump.bitmap = null;
 
-      if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
-        canvas.width = video.videoWidth;
-        canvas.height = video.videoHeight;
+      const srcW = pumpFrame ? pumpFrame.width : video.videoWidth;
+      const srcH = pumpFrame ? pumpFrame.height : video.videoHeight;
+
+      if (canvas.width !== srcW || canvas.height !== srcH) {
+        canvas.width = srcW;
+        canvas.height = srcH;
       }
 
       const maxProcWidth = (hqModeEl && hqModeEl.checked) ? MAX_PROC_WIDTH_HQ : MAX_PROC_WIDTH_FAST;
-      const scale = Math.min(1, maxProcWidth / video.videoWidth);
-      const pw = Math.max(160, Math.round(video.videoWidth * scale));
-      const ph = Math.max(120, Math.round(video.videoHeight * scale));
+      const scale = Math.min(1, maxProcWidth / srcW);
+      const pw = Math.max(160, Math.round(srcW * scale));
+      const ph = Math.max(120, Math.round(srcH * scale));
       if (procCanvas.width !== pw || procCanvas.height !== ph) {
         procCanvas.width = pw;
         procCanvas.height = ph;
@@ -4447,7 +4757,10 @@
       } else {
         procCtx.filter = "none";
       }
-      procCtx.drawImage(video, 0, 0, pw, ph);
+      procCtx.drawImage(pumpFrame || video, 0, 0, pw, ph);
+      if (pumpFrame) {
+        try { pumpFrame.close(); } catch (_) {}
+      }
       procCtx.filter = "none";
 
       const t0 = performance.now();
@@ -4799,6 +5112,10 @@
       clearNextFrameTimer();
       exitPipIfActive();
       stopMediaStream();
+      if (pointerWs) {
+        pointerWs.close();
+        pointerWs = null;
+      }
       if (ws) {
         try {
           if (ws.readyState === WebSocket.OPEN) {
@@ -4978,7 +5295,10 @@
         const camCount = cameraSelect.options.length;
         const skipNote = openResult.skipped.length > 0 ? `（已自动跳过不可用设备）` : "";
         const engineNote = trackerEngineName ? ` | 引擎: ${trackerEngineName}` : "";
-        const bgNote = bgTimerWorker ? " | 后台防降频已启用" : "";
+        const pumpOn = startFramePump(sessionId);
+        const bgNote = pumpOn
+          ? " | 已启用摄像头帧驱动"
+          : (bgTimerWorker ? " | 后台防降频已启用" : "");
         camStatus.textContent = "已启动，等待手部进入画面";
         logMsg(`已启用 [${activeName}]${skipNote}${engineNote}${bgNote}，正在实时识别（共检测到 ${camCount} 个摄像头）...`);
         scheduleNextFrame(sessionId, FAST_YIELD_MS);

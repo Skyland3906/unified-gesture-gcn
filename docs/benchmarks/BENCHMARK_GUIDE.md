@@ -100,7 +100,7 @@ python scripts/eval_benchmark.py \
 - **干扰流构造**：采用固定随机种子生成连续 30 FPS 骨架流，随机切换 5 类高频非目标手势（单指指点、点赞、单伸无名指、食指+小指、三指伸展），并在姿态间做平滑连续漂移（避免不真实的人造瞬移）。
 - **对照设置**：
   - **Baseline**：复用同一份权重，但关闭运动学先验、OOD 拒识与单指/非握拳门控，`ema_alpha=1.0`，事件引擎设为 `hold_frames=1`、`confidence_threshold=0.50`、`cooldown_sec=0.15`。
-  - **Optimized**：启用线上默认完整防误触管线与默认 `ControlConfig`。
+  - **Optimized**：使用与 Web 服务相同的 `DEFAULT_RESPONSIVE_CONFIG`。报告 JSON 的 `control` 字段记录全部参数。挥手触发计时同样使用该预设。
 
 ### 2. 多距离档位参数（`DISTANCE_TIERS`）
 
