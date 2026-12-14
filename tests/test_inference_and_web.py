@@ -4,7 +4,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 import torch
+from fastapi import WebSocketDisconnect
 from fastapi.testclient import TestClient
 
 from gesture_gcn.config import DataConfig, ModelConfig
@@ -1232,3 +1234,180 @@ def test_two_hand_ok_triggers_toggle_hand_direct() -> None:
 
 
 
+
+
+def _combo_landmarks(kind: str, cx: float, cy: float = 0.50, palm: float = 0.12) -> list[list[float]]:
+    """Build a 21-point hand for combo-shape tests: ``peace`` / ``ok`` / ``palm`` / ``fist``."""
+    lm = [[cx, cy, 0.0] for _ in range(21)]
+    lm[0] = [cx, cy, 0.0]
+    lm[9] = [cx, cy - palm, 0.0]
+    if kind == "peace":
+        lm[8] = [cx - 0.04, cy - palm * 1.75, 0.0]
+        lm[12] = [cx + 0.04, cy - palm * 1.75, 0.0]
+        lm[16] = [cx + 0.03, cy - palm * 0.72, 0.0]
+        lm[20] = [cx + 0.05, cy - palm * 0.68, 0.0]
+    elif kind == "ok":
+        lm[4] = [cx - 0.02, cy - palm * 1.10, 0.0]
+        lm[8] = [cx - 0.01, cy - palm * 1.12, 0.0]
+        lm[12] = [cx + 0.01, cy - palm * 1.75, 0.0]
+        lm[16] = [cx + 0.04, cy - palm * 1.65, 0.0]
+        lm[20] = [cx + 0.07, cy - palm * 1.45, 0.0]
+    elif kind == "palm":
+        for tip, dx in ((8, -0.04), (12, 0.0), (16, 0.04), (20, 0.07)):
+            lm[tip] = [cx + dx, cy - palm * 1.75, 0.0]
+    else:  # fist
+        for tip, dx in ((8, -0.04), (12, 0.0), (16, 0.04), (20, 0.07)):
+            lm[tip] = [cx + dx, cy - palm * 0.70, 0.0]
+    return lm
+
+
+def _combo_pred(label: str, confidence: float, **overrides: float) -> PredictionResult:
+    """PredictionResult whose probability map covers every label used by combo tests."""
+    probs = {
+        "static_idle": 0.0,
+        "static_peace": 0.0,
+        "static_ok_pinch": 0.0,
+        "static_fist": 0.0,
+        "static_open_palm": 0.0,
+    }
+    probs[label] = confidence
+    probs.update(overrides)
+    return PredictionResult(
+        label=label,
+        confidence=confidence,
+        probabilities=probs,
+        motion_energy=0.01,
+        is_dynamic=False,
+        latency_ms=1.0,
+    )
+
+
+def test_two_hand_peace_accepts_mixed_evidence_sources() -> None:
+    """One hand model-confirmed + the other only geometric must still fire.
+
+    Previously ``is_both_peace`` demanded both hands share a single evidence source,
+    which made the per-hand OR fallback dead code in exactly the mixed case.
+    """
+    engine = GestureEventEngine(ControlConfig(enabled=True, confidence_threshold=0.72))
+    lm_l = _combo_landmarks("peace", 0.32)
+    lm_r = _combo_landmarks("peace", 0.68)
+    # Left: model says peace. Right: model says idle, but the geometry is a peace sign.
+    left = _combo_pred("static_peace", 0.95)
+    right = _combo_pred("static_idle", 0.30, static_peace=0.12)
+
+    events = []
+    for i in range(5):
+        _, evt, _ = engine.process_two_hand_zoom(lm_l, lm_r, left, right, now=10.0 + i * 0.05)
+        if evt is not None:
+            events.append(evt)
+
+    assert len(events) == 1
+    assert events[0]["gesture"] == "combo_two_hand_peace"
+    assert events[0]["evidence"] == "mixed"
+
+
+def test_two_hand_peace_confidence_is_not_inflated() -> None:
+    """Reported confidence must be the model's own probability, never clamped to >= 0.90."""
+    engine = GestureEventEngine(ControlConfig(enabled=True, confidence_threshold=0.72))
+    lm_l = _combo_landmarks("peace", 0.32)
+    lm_r = _combo_landmarks("peace", 0.68)
+    # Both hands only match geometrically; the model gives peace a 0.05 probability.
+    pred = _combo_pred("static_idle", 0.95, static_peace=0.05)
+
+    events = []
+    for i in range(5):
+        _, evt, _ = engine.process_two_hand_zoom(lm_l, lm_r, pred, pred, now=20.0 + i * 0.05)
+        if evt is not None:
+            events.append(evt)
+
+    assert len(events) == 1
+    assert events[0]["evidence"] == "geometry"
+    assert events[0]["confidence"] == pytest.approx(0.05, abs=1e-4)
+
+
+def test_transient_peace_does_not_break_two_hand_zoom() -> None:
+    """A sub-threshold peace shape mid-zoom must not clear the zoom anchor."""
+    engine = GestureEventEngine(ControlConfig(enabled=True, confidence_threshold=0.72))
+    palm_pred = _combo_pred("static_open_palm", 0.90)
+    peace_pred = _combo_pred("static_peace", 0.95)
+
+    for i in range(6):
+        lm_l = _combo_landmarks("palm", 0.32)
+        lm_r = _combo_landmarks("palm", 0.68 + i * 0.01)
+        engine.process_two_hand_zoom(lm_l, lm_r, palm_pred, palm_pred, now=30.0 + i * 0.05)
+    assert engine._two_hand_anchor is not None
+
+    # Two frames of peace: below TWO_HAND_PEACE_HOLD_FRAMES, so nothing should fire
+    # and the zoom anchor must survive.
+    fired = []
+    for i in range(2):
+        lm_l = _combo_landmarks("peace", 0.32)
+        lm_r = _combo_landmarks("peace", 0.68)
+        _, evt, _ = engine.process_two_hand_zoom(lm_l, lm_r, peace_pred, peace_pred, now=30.4 + i * 0.05)
+        if evt is not None:
+            fired.append(evt)
+
+    assert fired == []
+    assert engine._two_hand_anchor is not None
+
+
+def test_two_hand_ok_ignores_open_palm() -> None:
+    """``is_both_ok`` must carry the same open-palm guard as ``is_both_peace``."""
+    engine = GestureEventEngine(ControlConfig(enabled=True, confidence_threshold=0.72))
+    lm_l = _combo_landmarks("palm", 0.32)
+    lm_r = _combo_landmarks("palm", 0.68)
+    # Model mislabels both open palms as OK pinch.
+    ok_pred = _combo_pred("static_ok_pinch", 0.95)
+
+    events = []
+    for i in range(5):
+        _, evt, _ = engine.process_two_hand_zoom(lm_l, lm_r, ok_pred, ok_pred, now=40.0 + i * 0.05)
+        if evt is not None:
+            events.append(evt)
+
+    assert events == []
+
+
+# --- WebSocket CSWSH guard -------------------------------------------------
+# Browsers do not apply CORS to WebSocket, so without an Origin check any page the
+# user visits could connect to ws://127.0.0.1:8000/ws/... and read the gesture
+# stream — or, on /ws/predict, inject synthetic landmarks that drive real actions.
+_WS_ENDPOINTS = ("/ws/overlay", "/ws/events", "/ws/actions", "/ws/predict", "/ws/pointer")
+
+
+def _ws_client(tmp_path: Path) -> TestClient:
+    return TestClient(
+        create_app(
+            checkpoint_path=tmp_path / "ckpt.pt",
+            custom_store_path=tmp_path / "custom.json",
+        )
+    )
+
+
+def _ws_connect(client: TestClient, path: str, origin: str | None) -> bool:
+    """Return True when the handshake is accepted, False when it is rejected."""
+    headers = {"origin": origin} if origin is not None else {}
+    try:
+        with client.websocket_connect(path, headers=headers):
+            return True
+    except WebSocketDisconnect:
+        return False
+
+
+@pytest.mark.parametrize("path", _WS_ENDPOINTS)
+def test_ws_rejects_cross_site_origin(tmp_path: Path, path: str) -> None:
+    client = _ws_client(tmp_path)
+    assert not _ws_connect(client, path, "https://evil.example")
+    # Same host but a different port is still a different origin.
+    assert not _ws_connect(client, path, "http://testserver:9999")
+    # Suffix trickery must not be treated as same-origin.
+    assert not _ws_connect(client, path, "http://testserver.evil.com")
+
+
+@pytest.mark.parametrize("path", _WS_ENDPOINTS)
+def test_ws_allows_native_clients_and_sandboxed_cases(tmp_path: Path, path: str) -> None:
+    """No Origin (native clients) and ``null`` (uploaded cases) must stay usable."""
+    client = _ws_client(tmp_path)
+    assert _ws_connect(client, path, None)
+    assert _ws_connect(client, path, "null")
+    assert _ws_connect(client, path, "http://testserver")

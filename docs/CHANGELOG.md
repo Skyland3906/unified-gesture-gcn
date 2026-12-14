@@ -8,6 +8,18 @@
 
 ## 2026-12-14
 
+### 2026-12-14 17:10 | `fix`: 修正双手剪刀手/双手OK的置信度伪造、兜底失效与缩放抢占，并补 WebSocket Origin 校验
+
+- **置信度不再伪造**（[src/gesture_gcn/inference/events.py](src/gesture_gcn/inference/events.py)）：原 `conf = min(0.99, max(0.90, min(left.conf, right.conf)))` 把上报值钳进 `[0.90, 0.99]`，模型仅给 0.05 时仍上报 0.90。新增 `_combo_hand_evidence()` 统一判定单手是否命中，并始终返回**模型对该标签的真实概率**（优先取 `probabilities[label]`）；几何兜底只决定"是否命中"，不再决定"有多确定"。事件新增 `evidence` 字段（`model` / `geometry` / `mixed`）便于排查。
+- **混合来源兜底修复**：原 `is_both_peace` / `is_both_ok` 要求两手"同源"（都模型命中，或都几何命中），导致「左手模型 0.95 + 右手仅几何命中」这一最常见混合场景下 OR 兜底形同虚设、两个 `is_*` 均为 True 却不触发。现改为逐手独立判定，两手无需一致。
+- **不再抢占双手缩放**：原 peace/OK 分支在 `is_both_fist` 之前 early-return 且**第 1 帧就** `_clear_two_hand_zoom_anchor()`，缩放中途插入几帧剪刀手即清空锚点、恢复张开后 `delta` 归零造成跳变。现改为仅在组合手势**真正触发**时才清理状态；累积确认帧期间改为把锚点钉在当前距离（`_two_hand_anchor = raw_dist`），既不打断缩放也不产生跳变。
+- **`is_both_ok` 补 `not is_both_open_palm` 守卫**：与 `is_both_peace` 对齐，避免张开手掌被模型误判为 OK 捏合时误触发。
+- **WebSocket Origin 校验**（[src/gesture_gcn/web/app.py](src/gesture_gcn/web/app.py)）：新增 `_ws_origin_allowed()` 并挂到全部 5 个端点（`/ws/overlay`、`/ws/events`、`/ws/actions`、`/ws/predict`、`/ws/pointer`）。浏览器不对 WebSocket 施加 CORS，故任意网站都能连 `ws://127.0.0.1:8000/ws/...` 订阅手势流，`/ws/predict` 更可注入合成关键点驱动真实语义动作；此前仅收紧 host 对浏览器威胁模型无效。放行无 `Origin`（原生客户端 `pc_controller.py` / `gesture_overlay.py` / `laser_pointer.py` 与 `TestClient`）、`Origin: null`（CSP 沙箱下的上传案例）与同源；拒绝其余（含端口不同与 `testserver.evil.com` 后缀欺骗）。
+- **CSP 顶层导航收紧**：`allow-top-navigation` 改为 `allow-top-navigation-by-user-activation`。仓库内 lens/optics/pendulum 三页确有「← 返回案例广场」链接，故保留点击跳转能力，但拦掉案例脚本在无用户操作时把顶层窗口导航到任意 URL。
+- **细节修正**：`microscope_lab.html` 的 `toggleViewMode` / `toggleHandDirect` 消息分支不再重复调用 `notifyParentState()`（函数内部已上报）；`science_lab.html` 的 `solarAdjustHint()` 由硬编码 `solar.selectedIdx === 3` 改为 `PLANETS.findIndex(p => p.id === "earth")`，避免调整星球顺序后静默失效。
+- **测试**（[tests/test_inference_and_web.py](tests/test_inference_and_web.py)、[tests/test_cases_platform.py](tests/test_cases_platform.py)）：新增 4 项引擎回归（混合来源可触发、置信度不虚高、瞬时剪刀手不打断缩放、OK 忽略张开手掌）与 10 项 Origin 校验参数化断言（5 端点 × 拒绝/放行）；沙箱断言同步改为 `allow-top-navigation-by-user-activation`。其中 9 项（4 引擎 + 5 拒绝）在未修复代码上失败、修复后通过；另 5 项放行断言两边均通过，作为「未过度拦截」的护栏。
+- **验收**：`pytest -q` **95 passed**（81 → 85 → 95）。未实机验证上传案例在真实浏览器沙箱下的 `/ws/actions` 握手。
+
 ### 2026-12-14 15:43 | `feat` 场景切换、连续指针和低延迟手势判定
 
 - 保留六个教学案例、ScienceCase v1.1 和跨平台演示软件适配。场景分别控制系统快捷键与网页动作，手动暂停跨场景生效。

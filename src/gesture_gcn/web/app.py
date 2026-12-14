@@ -9,6 +9,7 @@ import threading
 import time
 from pathlib import Path
 from typing import Annotated, Any, Literal
+from urllib.parse import urlsplit
 from uuid import uuid4
 
 logger = logging.getLogger(__name__)
@@ -67,12 +68,45 @@ STATIC_DIR = Path(__file__).resolve().parent / "static"
 # localStorage / cookie / IndexedDB，也无法调用摄像头等需要源权限的能力。
 # 保留的沙箱能力都是 ScienceCase v1.1 单文件案例实际用到的：
 #   allow-scripts（canvas 绘制、/static/gesture-sdk.js、/static/vendor/three.min.js）
-#   allow-forms / allow-modals / allow-popups / allow-downloads（CSV 导出）/ allow-top-navigation（返回案例广场）
+#   allow-forms / allow-modals / allow-popups / allow-downloads（CSV 导出）
+#   allow-top-navigation-by-user-activation（「← 返回案例广场」这类用户点击链接）
+# 顶层导航刻意不用裸的 allow-top-navigation：后者允许案例脚本在无任何用户操作的情况下
+# 把顶层窗口跳到任意 URL（钓鱼/跳转风险）。按用户激活版本保留了点击链接跳转的能力，
+# 但拦掉了脚本自动跳转。
 # 语义动作仍可工作：SDK 用 location.host 拼 ws://…/ws/actions，WebSocket 不受 CORS 限制，
-# 且 /ws/actions 服务端不校验 Origin。
+# 且 /ws/actions 的 Origin 校验（见 _ws_origin_allowed）显式放行不透明源的 `null`。
 UPLOADED_CASE_CSP = (
-    "sandbox allow-scripts allow-forms allow-modals allow-popups allow-downloads allow-top-navigation"
+    "sandbox allow-scripts allow-forms allow-modals allow-popups allow-downloads "
+    "allow-top-navigation-by-user-activation"
 )
+
+
+def _ws_origin_allowed(websocket: WebSocket) -> bool:
+    """Reject cross-site browser WebSocket handshakes (CSWSH guard).
+
+    Browsers do not apply CORS to WebSocket, so any page the user visits can open
+    ``ws://127.0.0.1:8000/ws/...`` and subscribe to the gesture stream — or, on
+    ``/ws/predict``, feed synthetic landmarks that trigger real semantic actions.
+    Binding to 127.0.0.1 does not help: the victim's own browser makes the request.
+
+    Accepted:
+      * no ``Origin`` header — native clients (``pc_controller.py``, ``gesture_overlay.py``,
+        ``laser_pointer.py``, probe scripts) and the FastAPI ``TestClient``.
+      * ``Origin: null`` — uploaded cases, which are deliberately served from an
+        opaque origin by :data:`UPLOADED_CASE_CSP`.
+      * same-origin — the Studio pages served by this app.
+
+    Everything else (e.g. ``https://evil.example``) is rejected.
+    """
+    origin = websocket.headers.get("origin")
+    if origin is None or origin == "null":
+        return True
+    host = websocket.headers.get("host")
+    if not host:
+        return False
+    # Origin is a full URL ("http://host:port"); compare against the Host header.
+    parsed = urlsplit(origin)
+    return parsed.netloc == host
 
 
 class RecordSampleRequest(BaseModel):
@@ -778,6 +812,9 @@ def create_app(
     @app.websocket("/ws/overlay")
     async def ws_overlay(websocket: WebSocket) -> None:
         """Continuous ~26 FPS dual-hand state stream for the floating circular orb overlay."""
+        if not _ws_origin_allowed(websocket):
+            await websocket.close(code=1008, reason="cross-origin WebSocket rejected")
+            return
         await state.overlay_broadcaster.connect(websocket)
         try:
             await websocket.send_json(state.overlay_hub.snapshot())
@@ -811,6 +848,9 @@ def create_app(
     @app.websocket("/ws/events")
     async def ws_events(websocket: WebSocket) -> None:
         """Public event stream API for decoupled OS controllers (e.g. Windows pc_controller.py)."""
+        if not _ws_origin_allowed(websocket):
+            await websocket.close(code=1008, reason="cross-origin WebSocket rejected")
+            return
         await state.broadcaster.connect(websocket)
         try:
             await websocket.send_json(
@@ -833,6 +873,9 @@ def create_app(
     @app.websocket("/ws/actions")
     async def ws_actions(websocket: WebSocket) -> None:
         """Abstracted semantic interaction action stream for HTML scenes & third-party apps."""
+        if not _ws_origin_allowed(websocket):
+            await websocket.close(code=1008, reason="cross-origin WebSocket rejected")
+            return
         await state.action_broadcaster.connect(websocket)
         try:
             await websocket.send_json(
@@ -1241,6 +1284,11 @@ def create_app(
 
     @app.websocket("/ws/predict")
     async def ws_predict(websocket: WebSocket) -> None:
+        # This endpoint accepts client-supplied landmarks and drives the semantic
+        # action pipeline, so a cross-site page could inject fake gestures.
+        if not _ws_origin_allowed(websocket):
+            await websocket.close(code=1008, reason="cross-origin WebSocket rejected")
+            return
         await websocket.accept()
         conn_id = id(websocket)
         hands = ("Left", "Right")
@@ -1483,6 +1531,9 @@ def create_app(
     @app.websocket("/ws/pointer")
     async def ws_pointer(websocket: WebSocket) -> None:
         """Continuous pointer/pinch stream (smoothed) for air-drag, laser pointer, 3D rotate."""
+        if not _ws_origin_allowed(websocket):
+            await websocket.close(code=1008, reason="cross-origin WebSocket rejected")
+            return
         await websocket.accept()
         source = uuid4().hex
         prefix = source + ":"

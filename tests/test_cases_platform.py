@@ -245,8 +245,12 @@ def test_uploaded_case_served_in_opaque_origin_sandbox(tmp_path: Path) -> None:
     # 关键：不给 allow-same-origin，案例页无法读取本站 API 响应、localStorage 与 cookie
     assert "allow-same-origin" not in csp
     # 单文件案例仍需脚本、CSV 下载与「返回案例广场」导航
-    for token in ("allow-scripts", "allow-downloads", "allow-top-navigation"):
+    for token in ("allow-scripts", "allow-downloads", "allow-top-navigation-by-user-activation"):
         assert token in csp
+    # 顶层导航必须限定为用户激活：裸的 allow-top-navigation 会让案例脚本在无任何
+    # 用户操作时把顶层窗口跳到任意 URL。
+    assert "allow-top-navigation " not in csp + " "
+    assert not csp.rstrip().endswith("allow-top-navigation")
 
     # 内置案例页不受沙箱限制，仍在主站源下运行
     assert "content-security-policy" not in client.get("/science").headers

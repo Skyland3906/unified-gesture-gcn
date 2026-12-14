@@ -3337,11 +3337,11 @@
           } else if (msg.type === "setProjection") {
             toggleProjection(Boolean(msg.enabled));
           } else if (msg.type === "toggleViewMode") {
+            // toggleViewMode() 内部已 notifyParentState()，此处不再重复上报
             toggleViewMode();
-            notifyParentState();
           } else if (msg.type === "toggleHandDirect") {
+            // enable/disableDirectHandMode() 内部已 notifyParentState()
             btnHandDirectEl.click();
-            setTimeout(notifyParentState, 120);
           }
         });
       }

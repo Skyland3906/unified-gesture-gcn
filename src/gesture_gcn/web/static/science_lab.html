@@ -3819,10 +3819,13 @@
         }
       }
 
+      // 地球在 PLANETS 里的下标按 id 查找，避免写死 3 后调整星球顺序就静默失效。
+      const EARTH_IDX = PLANETS.findIndex((p) => p.id === "earth");
+
       function solarAdjustHint() {
         // 上下划在太阳系里是「一 gesture 两义」：未聚焦地球调公转流速，聚焦地球拨节气。
         // 手势坞文案按当前状态显示，避免把两种含义并列写在同一张卡上让老师猜。
-        return solar.selectedIdx === 3
+        return solar.selectedIdx === EARTH_IDX
           ? "拨地球节气 ±15° (↑/↓)"
           : "调公转流速 ±0.4x (↑/↓)";
       }

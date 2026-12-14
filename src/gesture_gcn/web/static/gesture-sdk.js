@@ -351,6 +351,11 @@
       }
     }
 
+    _hasListener(eventName) {
+      const set = this._listeners.get(eventName);
+      return !!set && set.size > 0;
+    }
+
     _onKeyDown(ev) {
       if (ev.target && /INPUT|TEXTAREA|SELECT/.test(ev.target.tagName)) return;
       if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
@@ -391,9 +396,15 @@
         ev.preventDefault();
         this.emitAction("confirm", {}, meta);
       } else if (key === "v" || key === "V") {
+        // Only swallow V/H when the page actually handles these actions. The SDK is
+        // loaded by every lab page, but toggle_view / toggle_hand_direct are
+        // microscope-specific; intercepting unconditionally would eat the key on
+        // every other page (including uploaded third-party cases).
+        if (!this._hasListener("toggle_view")) return;
         ev.preventDefault();
         this.emitAction("toggle_view", {}, meta);
       } else if (key === "h" || key === "H") {
+        if (!this._hasListener("toggle_hand_direct")) return;
         ev.preventDefault();
         this.emitAction("toggle_hand_direct", {}, meta);
       } else if (key === "r" || key === "R") {
