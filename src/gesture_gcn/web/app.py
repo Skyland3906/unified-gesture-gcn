@@ -63,6 +63,9 @@ from gesture_gcn.web.case_store import TeachingCaseStore, build_ai_prompt_templa
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
+# Upper bound for a single `/ws/pointer` fan-out send. See `ws_pointer.publish`.
+POINTER_FANOUT_SEND_TIMEOUT_S = 0.5
+
 # 教师上传案例的同源隔离策略：不给 allow-same-origin，浏览器会把案例页放进「不透明源」
 # （origin = null），因此它无法读取本站 API 响应（/api/cases 等因 CORS 失败）、无法访问
 # localStorage / cookie / IndexedDB，也无法调用摄像头等需要源权限的能力。
@@ -1552,11 +1555,28 @@ def create_app(
             }
             if echo:
                 await websocket.send_json(payload)
+            # Fan-out runs inside the producer's receive loop, so an unbounded send lets a
+            # single back-pressured subscriber (multi-screen / multi-tab, a backgrounded
+            # tab, a half-open link) stall frame production for *every* other client.
+            # Each send is therefore bounded by POINTER_FANOUT_SEND_TIMEOUT_S.
+            # On timeout we **drop this frame for that subscriber and disconnect it**:
+            # the in-flight send is cancelled, the subscriber is removed from
+            # `state.pointer_subs` so later frames skip it entirely, and its socket is
+            # closed best-effort so the client reconnects and resubscribes instead of
+            # silently missing an unbounded tail of frames. The producer loop continues.
             for sub in state.pointer_subs.copy():
                 if sub is websocket:
                     continue
                 try:
-                    await sub.send_json(payload)
+                    await asyncio.wait_for(
+                        sub.send_json(payload), timeout=POINTER_FANOUT_SEND_TIMEOUT_S
+                    )
+                except (TimeoutError, asyncio.TimeoutError):
+                    state.pointer_subs.discard(sub)
+                    try:
+                        await asyncio.wait_for(sub.close(code=1013), timeout=1.0)
+                    except Exception:  # noqa: BLE001 - best effort, never stall the producer
+                        pass
                 except (WebSocketDisconnect, OSError, RuntimeError):
                     state.pointer_subs.discard(sub)
 
