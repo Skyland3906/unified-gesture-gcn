@@ -490,6 +490,25 @@ class GestureEventEngine:
             and not is_both_fist
             and not is_both_open_palm
         )
+        # Motion/static separation, mirroring the single-hand guard in process():
+        # a moving pinch is an air-drag rotation, not a static OK toggle. Without this,
+        # dragging with both hands pinched still fired toggle_hand_direct.
+        if is_both_ok and self.config.dual_conflict_static_dwell_sec is not None:
+            ok_moving = False
+            for ok_pred in (left_pred, right_pred):
+                ok_motion = (
+                    getattr(ok_pred, "motion", None) if self.config.intent_filter else None
+                )
+                if (ok_motion is not None and not ok_motion.resting) or (
+                    ok_pred.motion_energy >= OK_PINCH_STATIC_MAX_MOTION_ENERGY
+                ):
+                    ok_moving = True
+                    break
+            if ok_moving:
+                # Fall through to the 0c dual-pose guard below: it pins the zoom
+                # anchor and suppresses single-hand triggers, which is exactly what
+                # a moving two-hand pinch should do.
+                is_both_ok = False
         if is_both_ok:
             self._clear_single_hand_streaks(left_pred, right_pred, ts)
             self._arm_two_hand_exit_holdoff(ts)

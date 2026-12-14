@@ -8,6 +8,14 @@
 
 ## 2026-12-14
 
+### 2026-12-14 18:13 | `fix`: 双手 OK 补捏合动静分离，移动捏合不再误触发自由跟手
+
+实机验证（真实 `/ws/predict` 注入关键点）发现 `OK_PINCH_STATIC_MAX_MOTION_ENERGY` 只在**单手** `process()` 生效，双手 combo 路径完全没有 motion 检查 —— 双手捏合**移动**（本应判为拖拽旋转）仍会触发 `toggle_hand_direct`。该缺口为 `fef161f` 原有，其提交说明写「补齐…捏合动静分离」但只覆盖了单手。
+
+- **events.py**（`process_two_hand_zoom` 的 `is_both_ok`）：镜像单手守卫 —— 同一配置门 `dual_conflict_static_dwell_sec is not None`、同一阈值 `OK_PINCH_STATIC_MAX_MOTION_ENERGY`、同一 `motion.resting` 信号；**任一只手**移动即抑制。抑制时落到 0c 双姿态守卫（钉住缩放锚点 + 压制单手触发），正是移动捏合应有的行为。
+- **测试**（[tests/test_inference_and_web.py](tests/test_inference_and_web.py)）：新增 11 项断言 —— 移动捏合不触发、静止仍触发、`motion_energy` 阈值参数化（0 / 0.03 / 0.055 触发，0.061 / 0.12 / 0.23 抑制）、单手移动即抑制、配置门未启用时守卫保持关闭、移动捏合保留缩放锚点。其中 5 项在未修复代码上失败。
+- **验收**：`pytest -q` **109 passed**（98 → 109）；`pointer_sdk.cjs` 与 `gesture_sdk_keys.cjs` 均通过。
+
 ### 2026-12-14 17:37 | `fix`: 移植单双手防串台与捏合动静分离，并修正其引入的缩放抢占与测试缺口
 
 将 `fix/cases-align-microscope-gestures` 的 `fef161f`（单双手防串台保护、捏合动静分离、显微镜底栏布局）cherry-pick 到已含修复的 main，并修正移植过程中暴露的两个问题。

@@ -1359,7 +1359,12 @@ def _combo_landmarks(kind: str, cx: float, cy: float = 0.50, palm: float = 0.12)
     return lm
 
 
-def _combo_pred(label: str, confidence: float, **overrides: float) -> PredictionResult:
+def _combo_pred(
+    label: str,
+    confidence: float,
+    motion_energy: float = 0.01,
+    **overrides: float,
+) -> PredictionResult:
     """PredictionResult whose probability map covers every label used by combo tests."""
     probs = {
         "static_idle": 0.0,
@@ -1374,7 +1379,7 @@ def _combo_pred(label: str, confidence: float, **overrides: float) -> Prediction
         label=label,
         confidence=confidence,
         probabilities=probs,
-        motion_energy=0.01,
+        motion_energy=motion_energy,
         is_dynamic=False,
         latency_ms=1.0,
     )
@@ -1553,3 +1558,137 @@ def test_dual_pose_guard_does_not_break_two_hand_zoom() -> None:
         deltas.append(dbg.get("delta"))
 
     assert max(deltas) > 0.0, f"zoom should resume after the guard, got deltas={deltas}"
+
+
+def _ok_combo_engine() -> GestureEventEngine:
+    """Engine configured the way the web server runs it (anti-conflict dwell enabled)."""
+    return GestureEventEngine(
+        ControlConfig(
+            enabled=True,
+            confidence_threshold=0.72,
+            dual_conflict_static_dwell_sec=0.45,
+        )
+    )
+
+
+def _run_ok_combo(engine: GestureEventEngine, left_me: float, right_me: float, base: float):
+    """Feed both hands an OK pinch and return (fired_events, dual_pose_guard_frames)."""
+    lm_l = _combo_landmarks("ok", 0.32)
+    lm_r = _combo_landmarks("ok", 0.68)
+    left = _combo_pred("static_ok_pinch", 0.95, motion_energy=left_me)
+    right = _combo_pred("static_ok_pinch", 0.95, motion_energy=right_me)
+
+    fired = []
+    guarded = 0
+    for i in range(6):
+        _, evt, dbg = engine.process_two_hand_zoom(
+            lm_l, lm_r, left, right, now=base + i * 0.033
+        )
+        if evt is not None:
+            fired.append(evt)
+        if dbg.get("dual_pose_guard"):
+            guarded += 1
+    return fired, guarded
+
+
+def test_two_hand_ok_moving_pinch_does_not_toggle() -> None:
+    """A moving two-hand pinch is an air-drag, not a static OK toggle.
+
+    ``OK_PINCH_STATIC_MAX_MOTION_ENERGY`` guarded only the single-hand path, so
+    dragging with both hands pinched still fired ``toggle_hand_direct``. Measured
+    on the unfixed engine: motion_energy 0.23 still triggered.
+    """
+    engine = _ok_combo_engine()
+    fired, guarded = _run_ok_combo(engine, 0.23, 0.23, base=10.0)
+
+    assert fired == [], f"moving pinch must not fire, got {[e['gesture'] for e in fired]}"
+    # It must fall through to the 0c dual-pose guard, which suppresses single-hand triggers.
+    assert guarded > 0, "moving pinch should engage the dual-pose guard"
+
+
+def test_two_hand_ok_resting_pinch_still_toggles() -> None:
+    """A resting two-hand OK pinch must keep firing ``combo_two_hand_ok``."""
+    engine = _ok_combo_engine()
+    fired, _ = _run_ok_combo(engine, 0.0, 0.0, base=20.0)
+
+    assert len(fired) == 1
+    assert fired[0]["gesture"] == "combo_two_hand_ok"
+
+
+@pytest.mark.parametrize(
+    ("motion_energy", "should_fire"),
+    [
+        (0.0, True),
+        (0.03, True),
+        (0.055, True),   # just below OK_PINCH_STATIC_MAX_MOTION_ENERGY
+        (0.061, False),  # just above
+        (0.12, False),
+        (0.23, False),
+    ],
+)
+def test_two_hand_ok_motion_energy_threshold(motion_energy: float, should_fire: bool) -> None:
+    """The two-hand guard must use the same threshold as the single-hand path."""
+    engine = _ok_combo_engine()
+    fired, _ = _run_ok_combo(engine, motion_energy, motion_energy, base=30.0 + motion_energy * 100)
+
+    assert bool(fired) is should_fire, (
+        f"motion_energy={motion_energy} expected fire={should_fire}, got {[e['gesture'] for e in fired]}"
+    )
+
+
+def test_two_hand_ok_suppressed_when_only_one_hand_moves() -> None:
+    """Either hand moving is enough to treat the pose as a drag."""
+    engine = _ok_combo_engine()
+    fired, _ = _run_ok_combo(engine, 0.0, 0.15, base=60.0)
+
+    assert fired == [], f"one moving hand must suppress the combo, got {[e['gesture'] for e in fired]}"
+
+
+def test_two_hand_ok_motion_guard_respects_config_gate() -> None:
+    """Without ``dual_conflict_static_dwell_sec`` the guard stays off, as on the single-hand path."""
+    engine = GestureEventEngine(ControlConfig(enabled=True, confidence_threshold=0.72))
+    fired, _ = _run_ok_combo(engine, 0.23, 0.23, base=70.0)
+
+    assert len(fired) == 1, "guard must stay off when the anti-conflict config is unset"
+
+
+def test_two_hand_ok_moving_pinch_keeps_zoom_anchor() -> None:
+    """A suppressed moving pinch must fall through to 0c, which pins the zoom anchor."""
+    engine = _ok_combo_engine()
+    palm_pred = _combo_pred("static_open_palm", 0.90, motion_energy=0.0)
+
+    for i in range(6):
+        engine.process_two_hand_zoom(
+            _combo_landmarks("palm", 0.30),
+            _combo_landmarks("palm", 0.62 + i * 0.02),
+            palm_pred,
+            palm_pred,
+            now=80.0 + i * 0.033,
+        )
+    assert engine._two_hand_anchor is not None
+
+    moving = _combo_pred("static_ok_pinch", 0.95, motion_energy=0.20)
+    for i in range(2):
+        _, evt, _ = engine.process_two_hand_zoom(
+            _combo_landmarks("ok", 0.30),
+            _combo_landmarks("ok", 0.72),
+            moving,
+            moving,
+            now=80.3 + i * 0.033,
+        )
+        assert evt is None
+
+    assert engine._two_hand_anchor is not None, "moving pinch must not clear the zoom anchor"
+
+    deltas = []
+    for i in range(4):
+        _, _, dbg = engine.process_two_hand_zoom(
+            _combo_landmarks("palm", 0.30),
+            _combo_landmarks("palm", 0.74 + i * 0.02),
+            palm_pred,
+            palm_pred,
+            now=80.5 + i * 0.033,
+        )
+        deltas.append(dbg.get("delta"))
+
+    assert max(deltas) > 0.0, f"zoom should resume, got deltas={deltas}"
