@@ -795,8 +795,8 @@
       </button>
 
       <div class="status-group">
-        <button class="tool-btn micro-only-btn" id="btnMicroView" title="切换「整机 + 目镜双联视图」与「目镜大视野特写」(快捷键 V)">👁️ 目镜特写</button>
-        <button class="tool-btn micro-only-btn" id="btnMicroHand" title="开启本地离线 MediaPipe 单手直驱 (快捷键 H)">🖐️ 自由跟手</button>
+        <button class="tool-btn micro-only-btn" id="btnMicroView" title="切换「整机 + 目镜双联视图」与「目镜大视野特写」(手势：双手剪刀手 ✌️✌️ / 快捷键 V)">👁️ 目镜特写 · ✌️✌️</button>
+        <button class="tool-btn micro-only-btn" id="btnMicroHand" title="开启/关闭本地离线 MediaPipe 单手直驱 (手势：双手 OK 👌👌 / 快捷键 H)">🖐️ 自由跟手 · 👌👌</button>
         <button class="tool-btn" id="btnChallenge" title="开启课堂手势互动闯关任务">🎯 课堂闯关</button>
         <button class="tool-btn active" id="btnSound" title="开关拟真教学音效">🔊 音效</button>
         <button class="tool-btn" id="btnProjection" title="大屏投影纯净模式 (快捷键 F)">📺 投影</button>
@@ -3819,12 +3819,29 @@
         }
       }
 
+      // 地球在 PLANETS 里的下标按 id 查找，避免写死 3 后调整星球顺序就静默失效。
+      const EARTH_IDX = PLANETS.findIndex((p) => p.id === "earth");
+
+      function solarAdjustHint() {
+        // 上下划在太阳系里是「一 gesture 两义」：未聚焦地球调公转流速，聚焦地球拨节气。
+        // 手势坞文案按当前状态显示，避免把两种含义并列写在同一张卡上让老师猜。
+        return solar.selectedIdx === EARTH_IDX
+          ? "拨地球节气 ±15° (↑/↓)"
+          : "调公转流速 ±0.4x (↑/↓)";
+      }
+
+      function syncDockHint() {
+        if (state.activeScene !== "solar") return;
+        const el = gestureDock.querySelector('[data-action="adjust"] .g-hint');
+        if (el) el.textContent = solarAdjustHint();
+      }
+
       function renderDock() {
         const items =
           state.activeScene === "solar"
             ? [
                 { action: "navigate", params: { dir: 1 }, icon: "👈👉", title: "左右划", hint: "切换 3D 行星 (←/→)" },
-                { action: "adjust", params: { delta: 1 }, icon: "👆👇", title: "上下划", hint: "流速 / 地球节气 (↑/↓)" },
+                { action: "adjust", params: { delta: 1 }, icon: "👆👇", title: "上下划", hint: solarAdjustHint() },
                 { action: "zoom", params: { delta: 1 }, icon: "🙌", title: "双手拉开/合拢", hint: "缩放特写 (+/-)" },
                 { action: "fine_tune", params: { delta: 1 }, icon: "👉👈", title: "前推 / 后拉", hint: "环绕视角 ([/])" },
                 { action: "toggle_play", params: { state: "toggle" }, icon: "✊🖐", title: "握拳 / 张掌", hint: "暂停 / 继续 (Space)" },
@@ -3884,6 +3901,7 @@
       function syncUI() {
         infoCard.classList.toggle("hidden", !state.showInfo);
         syncHudText();
+        syncDockHint();
 
         if (state.activeScene === "solar") {
           const p = PLANETS[solar.selectedIdx];
@@ -3965,9 +3983,9 @@
           toggleProjectionMode();
         } else if (msg.type === "microscopeState") {
           btnMicroView.classList.toggle("active", Boolean(msg.eyepieceCloseup));
-          btnMicroView.textContent = msg.eyepieceCloseup ? "🔬 返回整机" : "👁️ 目镜特写";
+          btnMicroView.textContent = msg.eyepieceCloseup ? "🔬 返回整机 · ✌️✌️" : "👁️ 目镜特写 · ✌️✌️";
           btnMicroHand.classList.toggle("active", Boolean(msg.directHandActive));
-          btnMicroHand.textContent = msg.directHandActive ? "🖐️ 跟手开启中" : "🖐️ 自由跟手";
+          btnMicroHand.textContent = msg.directHandActive ? "🖐️ 跟手开启中 · 👌👌" : "🖐️ 自由跟手 · 👌👌";
           if (state.activeScene === "microscope") {
             document.getElementById("btnChallenge").classList.toggle("active", Boolean(msg.challengeMode));
           }
@@ -4249,6 +4267,28 @@
             ev.source_gesture_zh,
             `📌 曲线已记录 #${rec.no}：${Math.round(water.temp)}℃（${phaseShort}）${evictNote}`
           );
+        }
+      });
+
+      ctrl.on("toggle_view", (ev) => {
+        if (state.activeScene === "microscope") {
+          postToMicroscope({
+            type: "gestureAction",
+            action: "toggle_view",
+            params: {},
+            meta: { source_gesture: ev.source_gesture, source_gesture_zh: ev.source_gesture_zh },
+          });
+        }
+      });
+
+      ctrl.on("toggle_hand_direct", (ev) => {
+        if (state.activeScene === "microscope") {
+          postToMicroscope({
+            type: "gestureAction",
+            action: "toggle_hand_direct",
+            params: {},
+            meta: { source_gesture: ev.source_gesture, source_gesture_zh: ev.source_gesture_zh },
+          });
         }
       });
 

@@ -33,6 +33,8 @@
     dynamic_grab_close: { action: "toggle_play", params: { state: "toggle" } },
     static_peace: { action: "toggle_info", params: {} },
     static_ok_pinch: { action: "confirm", params: {} },
+    combo_two_hand_peace: { action: "toggle_view", params: {} },
+    combo_two_hand_ok: { action: "toggle_hand_direct", params: {} },
     combo_two_hand_fist_palm: { action: "reset", params: {} },
   };
 
@@ -51,6 +53,8 @@
     combo_two_hand_zoom_in: "双手拉开",
     combo_two_hand_zoom_out: "双手合拢",
     combo_two_hand_fist_palm: "双手握拳→张掌",
+    combo_two_hand_peace: "双手剪刀手",
+    combo_two_hand_ok: "双手 OK",
     keyboard: "键盘模拟",
     ui_button: "界面点击",
   };
@@ -347,6 +351,11 @@
       }
     }
 
+    _hasListener(eventName) {
+      const set = this._listeners.get(eventName);
+      return !!set && set.size > 0;
+    }
+
     _onKeyDown(ev) {
       if (ev.target && /INPUT|TEXTAREA|SELECT/.test(ev.target.tagName)) return;
       if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
@@ -386,6 +395,18 @@
       } else if (key === "Enter") {
         ev.preventDefault();
         this.emitAction("confirm", {}, meta);
+      } else if (key === "v" || key === "V") {
+        // Only swallow V/H when the page actually handles these actions. The SDK is
+        // loaded by every lab page, but toggle_view / toggle_hand_direct are
+        // microscope-specific; intercepting unconditionally would eat the key on
+        // every other page (including uploaded third-party cases).
+        if (!this._hasListener("toggle_view")) return;
+        ev.preventDefault();
+        this.emitAction("toggle_view", {}, meta);
+      } else if (key === "h" || key === "H") {
+        if (!this._hasListener("toggle_hand_direct")) return;
+        ev.preventDefault();
+        this.emitAction("toggle_hand_direct", {}, meta);
       } else if (key === "r" || key === "R") {
         ev.preventDefault();
         this.emitAction("reset", {}, meta);

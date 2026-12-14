@@ -346,10 +346,11 @@
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
       gap: 18px;
-      align-items: start;
+      align-items: stretch;
     }
     .card {
       position: relative;
+      height: 100%;
       overflow: hidden;
       background: linear-gradient(180deg, rgba(19, 32, 58, 0.88), rgba(10, 18, 34, 0.88));
       border: 1px solid var(--border);
@@ -382,6 +383,7 @@
       align-items: flex-start;
       justify-content: space-between;
       gap: 10px;
+      min-height: 76px;
     }
     .card-title-wrap {
       display: flex;
@@ -426,7 +428,9 @@
     .tag-row {
       display: flex;
       flex-wrap: wrap;
+      align-content: flex-start;
       gap: 6px;
+      min-height: 50px;
     }
     .tag {
       font-size: 11px;
@@ -855,6 +859,8 @@
         toggle_play: "✊🖐 握拳/张掌",
         toggle_info: "✌️ 剪刀手",
         confirm: "👌 OK 捏合",
+        toggle_view: "✌️✌️ 双手剪刀手",
+        toggle_hand_direct: "👌👌 双手 OK",
         reset: "🔄 握拳→张掌",
       };
 
