@@ -532,8 +532,15 @@ class GestureEventEngine:
 
         # 0c. Two hands are in frame and either hand is forming peace or OK:
         # suppress single-hand triggers while the second hand settles into pose.
-        if (is_left_peace or is_right_peace or is_left_ok or is_right_ok) and not is_both_fist:
-            self._clear_two_hand_zoom_anchor()
+        # The zoom anchor is pinned to the current distance rather than cleared:
+        # a transient one-hand shape mid-zoom must not kill the zoom or make it
+        # jump when both hands reopen (same reasoning as the peace/OK branches).
+        if (
+            left_peace_hit or right_peace_hit or left_ok_hit or right_ok_hit
+        ) and not is_both_fist:
+            self._two_hand_smooth_dist = raw_dist
+            self._two_hand_anchor = raw_dist
+            self._two_hand_engage_frames = 1
             self._clear_single_hand_streaks(left_pred, right_pred, ts)
             self._arm_two_hand_exit_holdoff(ts)
             return True, None, {"active": False, "dual_pose_guard": True}

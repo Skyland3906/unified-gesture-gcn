@@ -16,30 +16,112 @@ global.WebSocket = class {
   close() { this.onclose(); }
 };
 require(path.join(dir, "gesture-sdk.js"));
-const ptr = new PointerStreamClient({hand: "Any", autoReconnect: false});
-const events = [];
-for (const type of ["pinchstart", "pinchend", "drag"]) {
-  ptr.on(type, frame => events.push([type, frame.pointerId, frame.dx]));
-}
-ptr.connect();
-ws.onopen();
-function send(source, ...frames) {
-  ws.onmessage({data: JSON.stringify({source, type: "pointer_batch", frames})});
-}
+
 const right = {type: "pointer", hand: "Right", x: 0.75, y: 0.5, pinching: true};
 const left = {type: "pointer", hand: "Left", x: 0.25, y: 0.5, pinching: false};
-send("a", left, right);
-send("a", left, right);
-send("b", {...right, x: 0.1, pinching: false});
-send("a", {type: "pointer_lost", hand: "Left"});
-send("a", {...right, x: 0.875});
-send("a", {type: "pointer_lost", hand: "Right"});
-send("a", {...right, x: 0.25});
-ptr.disconnect();
-assert.deepEqual(events, [
-  ["pinchstart", "a:Right", undefined],
-  ["drag", "a:Right", 0.125],
-  ["pinchend", "a:Right", undefined],
-  ["pinchstart", "a:Right", undefined],
-  ["pinchend", "a:Right", undefined],
-]);
+
+/** Drive one client through `script(send)` and return the recorded events. */
+function collect(options, script, types = ["pinchstart", "pinchend", "drag"]) {
+  const ptr = new PointerStreamClient({hand: "Any", autoReconnect: false, ...options});
+  const events = [];
+  for (const type of types) {
+    ptr.on(type, frame => events.push([type, frame.pointerId, frame.dx, frame.reason]));
+  }
+  ptr.connect();
+  ws.onopen();
+  const send = (source, ...frames) => {
+    ws.onmessage({data: JSON.stringify({source, type: "pointer_batch", frames})});
+  };
+  script(send);
+  ptr.disconnect();
+  return events;
+}
+
+// --- 1. Grab ownership across sources -------------------------------------
+// suppressOnTwoHands is disabled here so the original single-hand grab
+// semantics stay observable; the two-hand guard has its own cases below.
+{
+  const events = collect({suppressOnTwoHands: false}, send => {
+    send("a", left, right);
+    send("a", left, right);
+    send("b", {...right, x: 0.1, pinching: false});
+    send("a", {type: "pointer_lost", hand: "Left"});
+    send("a", {...right, x: 0.875});
+    send("a", {type: "pointer_lost", hand: "Right"});
+    send("a", {...right, x: 0.25});
+  });
+  assert.deepEqual(events.map(([t, id, dx]) => [t, id, dx]), [
+    ["pinchstart", "a:Right", undefined],
+    ["drag", "a:Right", 0.125],
+    ["pinchend", "a:Right", undefined],
+    ["pinchstart", "a:Right", undefined],
+    ["pinchend", "a:Right", undefined],
+  ]);
+  console.log("ok  grab ownership across sources (suppression off)");
+}
+
+// --- 2. Single hand is never suppressed -----------------------------------
+{
+  const events = collect({}, send => {
+    send("a", right);
+    send("a", {...right, x: 0.875});
+    send("a", {...right, pinching: false});
+  });
+  assert.deepEqual(events.map(([t, id, dx]) => [t, id, dx]), [
+    ["pinchstart", "a:Right", undefined],
+    ["drag", "a:Right", 0.125],
+    ["pinchend", "a:Right", undefined],
+  ]);
+  console.log("ok  single-hand pinch/drag unaffected by the two-hand guard");
+}
+
+// --- 3. Two hands in one batch suppress single-hand pinch -----------------
+{
+  const events = collect({}, send => {
+    send("a", left, right);
+    send("a", left, right);
+  });
+  assert.deepEqual(events, [], "no pinch events while both hands are in frame");
+  console.log("ok  two hands in frame suppress single-hand pinch");
+}
+
+// --- 4. A second hand entering mid-grab ends the grab ---------------------
+{
+  const events = collect({}, send => {
+    send("a", right);
+    send("a", {...right, x: 0.875});
+    send("a", left, {...right, x: 0.9});
+  });
+  assert.deepEqual(events.map(([t, id, , reason]) => [t, id, reason]), [
+    ["pinchstart", "a:Right", undefined],
+    ["drag", "a:Right", undefined],
+    ["pinchend", "a:Left", "two_hand_suppressed"],
+  ]);
+  console.log("ok  second hand entering mid-grab emits pinchend(two_hand_suppressed)");
+}
+
+// --- 5. Holdoff keeps suppressing right after the second hand leaves ------
+{
+  const events = collect({}, send => {
+    send("a", left, right);
+    send("a", {type: "pointer_lost", hand: "Left"});
+    send("a", right);
+    send("a", {...right, x: 0.875});
+  });
+  assert.deepEqual(events, [], "holdoff window must still suppress single-hand pinch");
+  console.log("ok  post-two-hand holdoff still suppresses");
+}
+
+// --- 6. twoHandCooldownMs: 0 disables the holdoff window ------------------
+{
+  const events = collect({twoHandCooldownMs: 0}, send => {
+    send("a", left, right);
+    send("a", {type: "pointer_lost", hand: "Left"});
+    send("a", {type: "pointer_lost", hand: "Right"});
+    send("a", right);
+  });
+  assert.equal(events[0]?.[0], "pinchstart", "no holdoff when twoHandCooldownMs is 0");
+  console.log("ok  twoHandCooldownMs: 0 removes the holdoff");
+}
+
+console.log("\nAll pointer SDK tests passed.");

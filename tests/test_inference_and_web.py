@@ -1509,3 +1509,47 @@ def test_ws_allows_native_clients_and_sandboxed_cases(tmp_path: Path, path: str)
     assert _ws_connect(client, path, None)
     assert _ws_connect(client, path, "null")
     assert _ws_connect(client, path, "http://testserver")
+
+
+def test_dual_pose_guard_does_not_break_two_hand_zoom() -> None:
+    """The 0c dual-pose guard must pin, not clear, the zoom anchor.
+
+    It fires when *either* hand forms a peace/OK shape, so clearing the anchor
+    there would let a transient one-hand shape mid-zoom kill the zoom — the same
+    class of bug already fixed for the two-hand peace/OK branches.
+    """
+    engine = GestureEventEngine(ControlConfig(enabled=True, confidence_threshold=0.72))
+    palm_pred = _combo_pred("static_open_palm", 0.90)
+    # Left hand only matches geometrically; right hand stays an open palm.
+    one_hand_peace = _combo_pred("static_idle", 0.30, static_peace=0.05)
+
+    for i in range(6):
+        lm_l = _combo_landmarks("palm", 0.32)
+        lm_r = _combo_landmarks("palm", 0.68 + i * 0.01)
+        engine.process_two_hand_zoom(lm_l, lm_r, palm_pred, palm_pred, now=10.0 + i * 0.05)
+    assert engine._two_hand_anchor is not None
+
+    guarded = []
+    for i in range(2):
+        lm_l = _combo_landmarks("peace", 0.32)
+        lm_r = _combo_landmarks("palm", 0.68)
+        _, evt, dbg = engine.process_two_hand_zoom(
+            lm_l, lm_r, one_hand_peace, palm_pred, now=10.4 + i * 0.05
+        )
+        assert evt is None
+        guarded.append(dbg.get("dual_pose_guard"))
+
+    assert guarded == [True, True], "the dual-pose guard should have engaged"
+    assert engine._two_hand_anchor is not None, "zoom anchor must survive the guard"
+
+    # Reopening both hands must resume zooming instead of restarting from zero.
+    deltas = []
+    for i in range(4):
+        lm_l = _combo_landmarks("palm", 0.32)
+        lm_r = _combo_landmarks("palm", 0.70 + i * 0.03)
+        _, _, dbg = engine.process_two_hand_zoom(
+            lm_l, lm_r, palm_pred, palm_pred, now=10.6 + i * 0.05
+        )
+        deltas.append(dbg.get("delta"))
+
+    assert max(deltas) > 0.0, f"zoom should resume after the guard, got deltas={deltas}"

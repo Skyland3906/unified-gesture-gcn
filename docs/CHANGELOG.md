@@ -8,6 +8,17 @@
 
 ## 2026-12-14
 
+### 2026-12-14 17:37 | `fix`: 移植单双手防串台与捏合动静分离，并修正其引入的缩放抢占与测试缺口
+
+将 `fix/cases-align-microscope-gestures` 的 `fef161f`（单双手防串台保护、捏合动静分离、显微镜底栏布局）cherry-pick 到已含修复的 main，并修正移植过程中暴露的两个问题。
+
+- **防串台不再抢占双手缩放**（[src/gesture_gcn/inference/events.py](src/gesture_gcn/inference/events.py)）：`fef161f` 新增的 0c 分支在**任一只手**形成 peace/OK 时就 `_clear_two_hand_zoom_anchor()`，把已修的「瞬时形状打断缩放」缺陷从双手扩大到单手——实测缩放中途单手误成剪刀手 2 帧即清空锚点、恢复后 `delta` 归零。现改为把锚点钉在当前距离（`_two_hand_anchor = raw_dist`），与 peace/OK 分支同一套处理。
+- **修正 cherry-pick 引入的 `NameError`**：0c 分支引用的 `is_left_peace` / `is_right_peace` / `is_left_ok` / `is_right_ok` 在 main 上已被 `_combo_hand_evidence()` 重命名为 `left_peace_hit` 等。cherry-pick 零冲突（只新增引用行、未改定义行），但运行到该分支即 `NameError`——已改为引用新变量名。
+- **补齐 `pointer_sdk.cjs` 覆盖**（[tests/pointer_sdk.cjs](tests/pointer_sdk.cjs)）：`fef161f` 给 `PointerStreamClient` 加了双手抑制（`suppressOnTwoHands` / `twoHandCooldownMs`），但未更新该测试，而原用例全程双手同框，导致 5 个期望事件全部被抑制、测试失败。已重构为 6 组用例：抓取归属（关闭抑制）、单手不受影响、双手同框抑制、第二只手进入时 `pinchend(two_hand_suppressed)`、离开后 holdoff 仍抑制、`twoHandCooldownMs: 0` 取消 holdoff。
+- **移植的新功能**：`ControlConfig.dual_conflict_static_dwell_sec`（服务启动设 0.45）与 `post_two_hand_cooldown_sec`（默认 0.60）、`DUAL_CONFLICT_STATIC_GESTURES`、`OK_PINCH_STATIC_MAX_MOTION_ENERGY = 0.06`（移动捏合判为拖拽旋转而非静态 OK）、`_arm_two_hand_exit_holdoff()` 双手退出冷却、SDK 双手抑制、显微镜底栏布局优化。app.py 的 `reset(name)` 拆分为按手与整体两路。
+- **测试**：新增 `test_dual_pose_guard_does_not_break_two_hand_zoom`（在未修正的 0c 上失败）。`pytest -q` **98 passed**；`node tests/pointer_sdk.cjs` 与 `node tests/gesture_sdk_keys.cjs` 均通过（此前 `pointer_sdk.cjs` 在 `fef161f` 上失败）。
+- **未覆盖项**：双手抑制与 holdoff 的真实手势时序未实机验证，仅以模拟 WebSocket 帧覆盖。
+
 ### 2026-12-14 17:10 | `fix`: 修正双手剪刀手/双手OK的置信度伪造、兜底失效与缩放抢占，并补 WebSocket Origin 校验
 
 - **置信度不再伪造**（[src/gesture_gcn/inference/events.py](src/gesture_gcn/inference/events.py)）：原 `conf = min(0.99, max(0.90, min(left.conf, right.conf)))` 把上报值钳进 `[0.90, 0.99]`，模型仅给 0.05 时仍上报 0.90。新增 `_combo_hand_evidence()` 统一判定单手是否命中，并始终返回**模型对该标签的真实概率**（优先取 `probabilities[label]`）；几何兜底只决定"是否命中"，不再决定"有多确定"。事件新增 `evidence` 字段（`model` / `geometry` / `mixed`）便于排查。
