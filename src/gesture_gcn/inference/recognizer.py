@@ -19,6 +19,7 @@ from gesture_gcn.inference.labels import (
     SINGLE_POINT_LABEL_CANDIDATES,
     UNKNOWN_LABEL,
 )
+from gesture_gcn.inference.motion import HandMotion, measure_motion
 from gesture_gcn.models.network import UnifiedGestureGCN
 
 __all__ = [
@@ -50,6 +51,7 @@ class PredictionResult:
     is_dynamic: bool
     latency_ms: float
     swipe_travel_palms: float | None = None
+    motion: HandMotion | None = None
 
 
 @dataclass(frozen=True)
@@ -368,7 +370,9 @@ class GestureRecognizer:
         best_idx = int(idx.item())
         best_label = labels[best_idx] if best_idx < len(labels) else self.labels[0]
         label = self._unknown_label if unknown else best_label
+        motion = measure_motion(raw_seq) if raw_seq is not None and self._use_kinematic_prior else None
         return PredictionResult(
+            motion=motion,
             label=label,
             confidence=float(conf.item()),
             probabilities=prob_map,
@@ -1161,7 +1165,9 @@ class GestureRecognizer:
         return combined / denom if denom > 1e-8 else combined
 
     @torch.inference_mode()
-    def predict_batch(self, seqs_by_hand: dict[str, torch.Tensor]) -> dict[str, PredictionResult]:
+    def predict_batch(
+        self, seqs_by_hand: dict[str, torch.Tensor], *, frame_time: float | None = None
+    ) -> dict[str, PredictionResult]:
         """Run one batched forward pass for 1 or more hands (e.g. Left + Right -> Batch=2)."""
         if not seqs_by_hand:
             return {}
@@ -1189,6 +1195,9 @@ class GestureRecognizer:
         probs_batch = torch.softmax(logits, dim=-1).cpu()
         now = time.perf_counter()
         latency_ms = (now - start) * 1000.0
+        # Offline replay uses the media clock for swipe guards only, never for profiling.
+        if frame_time is not None:
+            now = frame_time
 
         results: dict[str, PredictionResult] = {}
         for i, hand in enumerate(hand_names):

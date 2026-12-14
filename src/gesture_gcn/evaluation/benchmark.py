@@ -639,54 +639,88 @@ def evaluate_multi_distance_accuracy(
     return tiers_out
 
 
+def replay_clip(
+    recognizer: GestureRecognizer, seq_len: int, frames: torch.Tensor, fps: float = 30.0
+) -> list[tuple[int, str]]:
+    """Replay one isolated (T, 21, 3) clip with Web Studio's post-trigger truncation."""
+    recognizer.reset_smoothing()
+    engine = GestureEventEngine(DEFAULT_RESPONSIVE_CONFIG.model_copy())
+    buf = SlidingWindowBuffer(seq_len)
+    events = []
+    for index, frame in enumerate(frames, 1):
+        buf.push(frame)
+        frame_time = 100 + index / fps
+        pred = recognizer.predict_batch({"Right": buf.get_sequence()}, frame_time=frame_time)["Right"]
+        event = engine.process("Right", pred, now=frame_time)
+        if event:
+            events.append((index, event["gesture"]))
+            if event["is_dynamic"]:
+                buf.truncate(keep_last=3)
+                recognizer.reset_smoothing("Right", keep_swipe_guard=True)
+    return events
+
+
 def evaluate_real_clips(
     recognizer: GestureRecognizer,
     seq_len: int,
     clips_path: Path,
 ) -> dict[str, Any]:
-    """Evaluate real recorded clips exported in Web Studio JSON format ({label: [clip, ...]})."""
+    """Read Web Studio storage (3,T,21) or exported landmarks (T,21,3)."""
     raw = json.loads(clips_path.read_text(encoding="utf-8"))
-    if isinstance(raw, dict) and "samples" in raw and isinstance(raw["samples"], dict):
-        samples_map = raw["samples"]
-    elif isinstance(raw, dict):
-        samples_map = raw
-    else:
+    if not isinstance(raw, dict):
         raise ValueError(f"Unsupported real clips JSON structure in {clips_path}")
+    samples = raw.get("clips", raw.get("samples", raw))
+    if not isinstance(samples, dict):
+        raise ValueError("Expected a map of labels to clips")
 
-    per_class: dict[str, dict[str, Any]] = {}
-    total_hit = 0
-    total_n = 0
-
-    for label, clips in samples_map.items():
-        if not isinstance(clips, list) or not clips or label not in recognizer.labels:
+    per_class = {}
+    total_hit = total_n = 0
+    for label, clips in samples.items():
+        idle = label in IDLE_LABELS
+        if not clips or not isinstance(clips, list) or (not idle and label not in recognizer.labels):
             continue
-        hits = 0
+        hits = first = clean = extra = 0
+        onset = []
         for clip in clips:
-            t_raw = torch.tensor(clip, dtype=torch.float32)  # (T, 21, 3)
-            if t_raw.ndim != 3 or t_raw.shape[1] != 21:
+            frames = torch.tensor(clip, dtype=torch.float32)
+            if frames.ndim == 3 and frames.shape[0] == 3 and frames.shape[2] == 21:
+                frames = frames.permute(1, 2, 0)
+            if (frames.ndim != 3 or frames.shape[1:] != (21, 3)
+                    or not len(frames) or not torch.isfinite(frames).all()):
+                raise ValueError(f"Invalid landmarks in {label}")
+            events = replay_clip(recognizer, seq_len, frames)
+            if idle:
+                hits += int(not events)
+                first += int(not events)
+                clean += int(not events)
+                extra += len(events)
                 continue
-            buf = SlidingWindowBuffer(seq_len=seq_len, num_joints=21)
-            for f_idx in range(t_raw.shape[0]):
-                buf.push(t_raw[f_idx])
+            # Preserve the original last-window classification metric separately.
             recognizer.reset_smoothing()
-            pred = recognizer.predict_batch({"Right": buf.get_sequence()})["Right"]
-            if pred.label == label:
-                hits += 1
+            buf = SlidingWindowBuffer(seq_len)
+            for frame in frames:
+                buf.push(frame)
+            hits += int(recognizer.predict_batch({"Right": buf.get_sequence()})["Right"].label == label)
+            matches = [index for index, gesture in events if gesture == label]
+            if matches:
+                onset.append(matches[0])
+            first += int(bool(events) and events[0][1] == label)
+            clean += int(len(events) == 1 and bool(matches))
+            extra += len(events) - int(bool(matches))
         n = len(clips)
         total_hit += hits
         total_n += n
         per_class[label] = {
-            "correct": hits,
-            "total": n,
-            "accuracy_pct": round(100.0 * hits / max(1, n), 2),
+            "correct": hits, "total": n, "accuracy_pct": round(100.0 * hits / n, 2),
+            "first_correct": first, "single_correct": clean, "extra_events": extra,
+            "matched_clips": len(onset) if not idle else clean,
+            "mean_first_match_frame": round(statistics.mean(onset), 2) if onset else None,
         }
-
+    if not total_n:
+        raise ValueError("No supported recorded clips found")
     return {
-        "source": str(clips_path),
-        "correct": total_hit,
-        "total": total_n,
-        "accuracy_pct": round(100.0 * total_hit / max(1, total_n), 2),
-        "per_class": per_class,
+        "source": clips_path.name, "correct": total_hit, "total": total_n,
+        "accuracy_pct": round(100.0 * total_hit / total_n, 2), "per_class": per_class,
     }
 
 
@@ -859,7 +893,17 @@ def render_markdown_report(results: dict[str, Any]) -> str:
                 "## 四、实录样本集验证",
                 "",
                 f"- 样本来源：`{real_eval['source']}`",
-                f"- 总体准确率：**{real_eval['accuracy_pct']:.2f}%** ({real_eval['correct']}/{real_eval['total']})",
+                f"- 末窗分类准确率（空闲段以无事件计）为 **{real_eval['accuracy_pct']:.2f}%** ({real_eval['correct']}/{real_eval['total']})",
+                "",
+                "逐段独立回放，按 30 FPS 模拟事件时钟。首帧编号从 1 开始，仅统计命中片段。空闲段以未产生事件为成功。",
+                "",
+                "| 标签 | 片段 | 命中 | 首次正确 | 仅一次且正确 | 额外事件 | 平均首次命中帧 |",
+                "| --- | ---: | ---: | ---: | ---: | ---: | ---: |",
+                *[
+                    f"| {label} | {m['total']} | {m['matched_clips']} | {m['first_correct']} | "
+                    f"{m['single_correct']} | {m['extra_events']} | {m['mean_first_match_frame'] or '—'} |"
+                    for label, m in real_eval["per_class"].items()
+                ],
             ]
         )
 

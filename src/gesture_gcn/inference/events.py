@@ -6,7 +6,7 @@ import asyncio
 import math
 import time
 from collections import deque
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, Field
@@ -84,6 +84,7 @@ class ControlConfig(BaseModel):
     lock_gesture: str = "static_open_palm"
 
     # --- P0 responsiveness knobs (None = inherit the classic value above) -------
+    intent_filter: bool = False
     swipe_min_palms: float | None = Field(default=None, ge=0.0, le=3.0)
     dynamic_hold_frames: int | None = Field(default=None, ge=1, le=20)
     dynamic_cooldown_sec: float | None = Field(default=None, ge=0.05, le=5.0)
@@ -113,7 +114,8 @@ class ControlConfig(BaseModel):
 # Low-latency preset used by the running server: two confirmation frames instead of four,
 # a 240 ms dynamic cooldown so consecutive page flips stay crisp, and a burst cap.
 DEFAULT_RESPONSIVE_CONFIG = ControlConfig(
-    swipe_min_palms=0.55,
+    intent_filter=True,
+    swipe_min_palms=0.40,
     dynamic_hold_frames=2,
     dynamic_cooldown_sec=0.24,
     dynamic_opposite_cooldown_sec=0.55,
@@ -129,6 +131,8 @@ class _HandTracker:
     streak_count: int = 0
     last_trigger_ts: float = 0.0
     last_trigger_label: str = ""
+    stroke: str = ""
+    rest_frames: int = 0
     still_frames: int = 0
     latched_static_label: str = ""
     latest_label: str = ""
@@ -496,6 +500,48 @@ class GestureEventEngine:
         else:
             tr.still_frames = 0
 
+        motion = getattr(pred, "motion", None) if self.config.intent_filter else None
+        early = False
+        if motion is not None:
+            # One physical stroke must not repeatedly trigger as windows slide.
+            tr.rest_frames = tr.rest_frames + 1 if motion.resting else 0
+            if tr.rest_frames >= 3 and tr.stroke.startswith("dynamic_swipe_"):
+                tr.stroke = ""
+            if tr.stroke == "dynamic_grab_close" and motion.open_hand:
+                tr.stroke = ""
+            if tr.stroke in ("dynamic_push", "dynamic_pull") and abs(motion.scale_change) < 0.08:
+                tr.stroke = ""
+            if (
+                motion.swipe and motion.swipe in pred.probabilities
+                and (pred.label == "static_open_palm" or pred.label.startswith("dynamic_swipe_"))
+                and pred.label not in IDLE_LABELS
+                and self.config.swipe_min_palms is not None
+                and motion.travel >= self.config.swipe_min_palms
+            ):
+                # Score this event by measured path straightness. Leave the
+                # model probabilities and displayed classification untouched.
+                early = True
+                pred = replace(pred, label=motion.swipe, confidence=motion.straightness,
+                               is_dynamic=True, swipe_travel_palms=motion.travel)
+            blocked = (
+                (pred.label.startswith("dynamic_swipe_") and (
+                    not motion.open_hand or motion.swipe != pred.label
+                ))
+                or (pred.label == "static_peace" and not motion.peace)
+                or (pred.label == "static_open_palm" and (
+                    tr.rest_frames < 9 or not motion.open_hand
+                    or abs(motion.scale_change) > 0.10
+                ))
+                or (pred.label == "dynamic_push" and (not motion.open_hand or motion.scale_change < 0.20))
+                or (pred.label == "dynamic_pull" and (not motion.open_hand or motion.scale_change > -0.20))
+                or (pred.label == "dynamic_grab_close" and (not motion.curled or pred.confidence < 0.8))
+                or pred.label == tr.stroke
+            )
+            if blocked:
+                tr.streak_count = 0
+                tr.streak_label = ""
+                return None
+
         # Ignore idle/background poses and release any latched static gesture
         # P0-6: dynamic swipes use a lower acceptance bar than static poses
         # Motion alone must never put a static pose on the fast path.
@@ -549,6 +595,11 @@ class GestureEventEngine:
         if tr.streak_count < required and not self._fast_path_allows(pred, is_dynamic_pred):
             return None
 
+        # Defer confirmation during gradual depth changes without losing
+        # the pose streak to a brief, noisy scale estimate.
+        if motion is not None and pred.label == "static_open_palm" and motion.depth_motion:
+            return None
+
         if not self._burst_allows(ts):
             tr.streak_label = ""
             tr.streak_count = 0
@@ -560,6 +611,8 @@ class GestureEventEngine:
         if not is_dynamic_gesture and tr.latched_static_label == pred.label:
             return None
 
+        if motion is not None and (pred.label in OPPOSITE_GESTURES or pred.label == "dynamic_grab_close"):
+            tr.stroke = pred.label
         tr.last_trigger_ts = ts
         tr.last_trigger_label = pred.label
         tr.still_frames = 0
@@ -572,6 +625,7 @@ class GestureEventEngine:
             "event": "gesture_triggered",
             "hand": hand,
             "gesture": pred.label,
+            "confidence_source": "trajectory" if early else "model",
             "confidence": round(pred.confidence, 4),
             "is_dynamic": bool(is_dynamic_gesture),
             "motion_energy": pred.motion_energy,

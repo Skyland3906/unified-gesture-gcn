@@ -413,7 +413,8 @@ def main() -> int:
         and control.get("dynamic_cooldown_sec") == 0.24
         and control.get("fast_path_confidence") == 0.93
         and control.get("max_triggers_per_sec") == 6
-        and control.get("swipe_min_palms") == 0.55,
+        and control.get("swipe_min_palms") == 0.40
+        and control.get("intent_filter") is True,
         json.dumps(
             {
                 k: control.get(k)
