@@ -3678,14 +3678,29 @@
       // ---------- 实验记录：画布 marks 之外另存一份课堂列表 ----------
       const RECORD_LIMIT = 24;
 
+      /**
+       * 记录被挤出时同步回收它在画布上的标记。
+       * `state.records` 是跨场景共享的 24 条上限，而面板、清空按钮与画布旗标都按场景分；
+       * 若挤出时不回收旗标，就会出现「面板已无记录、画布仍插着旗标」——与 reset 分支
+       * 注释里「记录列表与画布标记必须同步清（双清）」的约定相悖。
+       */
+      function pruneMark(rec) {
+        if (!rec) return;
+        const target = rec.scene === "solar" ? solar : rec.scene === "water" ? water : null;
+        if (!target) return;
+        const idx = target.marks.findIndex((m) => m.seq === rec.no);
+        if (idx >= 0) target.marks.splice(idx, 1);
+      }
+
       function pushRecord(rec) {
         state.recSeq += 1;
-        const entry = { no: state.recSeq, t: Date.now(), ...rec };
+        // no / t 放在展开之后：调用方传入的同名字段不得覆盖服务端生成的序号与时间戳。
+        const entry = { ...rec, no: state.recSeq, t: Date.now() };
         state.records.push(entry);
-        let evicted = false;
+        let evicted = null;
         if (state.records.length > RECORD_LIMIT) {
-          state.records.shift();
-          evicted = true;
+          evicted = state.records.shift();
+          pruneMark(evicted);
         }
         return { rec: entry, evicted };
       }
@@ -4231,7 +4246,9 @@
           });
           if (solar.marks.length > 6) solar.marks.shift();
           syncUI();
-          const evictNote = evicted ? `（已满 ${RECORD_LIMIT} 条，挤出最早一条）` : "";
+          const evictNote = evicted
+            ? `（已满 ${RECORD_LIMIT} 条，挤出最早一条 #${evicted.no}·${evicted.scene === "solar" ? "太阳系" : "水的三态"}）`
+            : "";
           showToast(
             ev.source_gesture_zh,
             `🚩 已在地球轨道标记 #${rec.no}：${season.name} · ${orbitDeg}°${evictNote}`
@@ -4262,7 +4279,9 @@
           if (water.marks.length > 8) water.marks.shift();
           water.viewMode = 2; // 自动平滑切至曲线视图展示刚记录的点
           syncUI();
-          const evictNote = evicted ? `（已满 ${RECORD_LIMIT} 条，挤出最早一条）` : "";
+          const evictNote = evicted
+            ? `（已满 ${RECORD_LIMIT} 条，挤出最早一条 #${evicted.no}·${evicted.scene === "solar" ? "太阳系" : "水的三态"}）`
+            : "";
           showToast(
             ev.source_gesture_zh,
             `📌 曲线已记录 #${rec.no}：${Math.round(water.temp)}℃（${phaseShort}）${evictNote}`

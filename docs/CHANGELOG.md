@@ -8,6 +8,17 @@
 
 ## 2026-12-14
 
+### 2026-12-14 19:28 | `fix`: 实验记录跨场景挤出时同步回收画布标记，并加固记录序号
+
+审查 `feat/optics-particles-science-records`（已由 `3c71329` 并入 main）时发现三处问题，均已实测复现后修复。
+
+- **跨场景挤出留下孤儿旗标**（[src/gesture_gcn/web/static/science_lab.html](src/gesture_gcn/web/static/science_lab.html)）：`state.records` 是**跨场景共享**的 24 条上限（`RECORD_LIMIT`），而面板、清空按钮与画布旗标都按场景分。挤出时只 `shift()` 记录、不回收对应 `solar.marks` / `water.marks` —— 实测先记 3 条太阳系、再记 24 条水的三态后，太阳系记录被全部挤出、**画布仍插着 3 面节气旗标**，正是 reset 分支注释里写明要避免的「列表空而画布仍有旗标」。新增 `pruneMark(rec)` 按 `seq === rec.no` 回收标记。
+- **挤出提示不准确**：`pushRecord` 此前只回 `evicted: true`，调用方无从知道被挤出的是哪条、属于哪个场景；在当前场景列表毫无变化时仍提示「挤出最早一条」。改为回传被挤出的记录对象，toast 补上 `#序号·场景`。
+- **序号可被覆盖**：`{ no, t, ...rec }` 的展开顺序使调用方传入的同名字段覆盖服务端生成的序号与时间戳；改为 `{ ...rec, no, t }`。
+- **测试**（[tests/science_records.cjs](tests/science_records.cjs)）：新增 4 组断言 —— 未超限不动标记、跨场景挤出后旗标同步回收、被挤出记录可回报场景、序号/时间戳不可被覆盖。其中 3 组在未修复代码上失败（`3 !== 0`、`undefined !== 1`、`999 !== 1`）。
+- **验收**：`pytest -q` **123 passed**；`classroom.test.cjs` 8/8、`science_records.cjs` 4/4；`gesture_sdk_keys.cjs` 与 `pointer_sdk.cjs` 均通过。science_lab.html 内联脚本 `node --check` 语法通过。
+- **未覆盖项**：未在真实浏览器与真实手势下验证面板渲染；仅以真实函数体在 vm 沙箱内驱动。
+
 ### 2026-12-14 18:13 | `fix`: 双手 OK 补捏合动静分离，移动捏合不再误触发自由跟手
 
 实机验证（真实 `/ws/predict` 注入关键点）发现 `OK_PINCH_STATIC_MAX_MOTION_ENERGY` 只在**单手** `process()` 生效，双手 combo 路径完全没有 motion 检查 —— 双手捏合**移动**（本应判为拖拽旋转）仍会触发 `toggle_hand_direct`。该缺口为 `fef161f` 原有，其提交说明写「补齐…捏合动静分离」但只覆盖了单手。
