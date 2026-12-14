@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>统一手势图卷积网络 — 实时静+动态手势识别</title>
+  <script src="/static/classroom.js"></script>
   <script src="/static/mediapipe/hands/hands.js"></script>
   <style>
     /* =====================================================================
@@ -1784,6 +1785,7 @@
           </div>
           <div class="options-bar">
             <div class="check-grid">
+              <label><input type="checkbox" id="classroomMode" /> 课堂防误触（中央保持 V 0.6 秒，收起后操作 6 秒，移开主手休眠）</label>
               <label><input type="checkbox" id="controlEnabled" checked /> 操控事件推送 (/ws/events)</label>
               <label><input type="checkbox" id="requireLeftLock" /> 左手张掌安全锁</label>
             </div>
@@ -3037,7 +3039,22 @@
       return pointerEnabled;
     };
 
+    const classroomMode = document.getElementById("classroomMode");
+    const classroom = new ClassroomGate();
+    function clearInference(hand) {
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ action: "reset", hand }));
+      }
+    }
+    classroomMode.onchange = () => classroomToggle(classroom, clearInference);
+
     function sendHandsBatch(handsBatch) {
+      handsBatch = classroomBatch(classroom, handsBatch, performance.now(), {
+        classroomMode: classroomMode.checked,
+        controlEnabled: controlConfig.enabled,
+        isRecordBusy,
+        wsOpen: Boolean(ws && ws.readyState === WebSocket.OPEN),
+      }, clearInference);
       if (!handsBatch || Object.keys(handsBatch).length === 0) return;
       const now = Date.now();
       if (wsPending && now - wsPendingSince > 2000) {
@@ -3407,6 +3424,7 @@
 
     /** 统一清空全部 ROI 追踪与候选扫描状态（用于关闭开关或停止会话）。 */
     function resetRoiState() {
+      classroom.reset();
       roiHandSeenFrames = 0;
       roiLastBox.Left = null;
       roiLastBox.Right = null;
@@ -4311,7 +4329,9 @@
       const found = [];
       if (seen.Left) found.push("左手");
       if (seen.Right) found.push("右手");
-      if (found.length === 0) {
+      if (classroomMode.checked && !isRecordBusy) {
+        camStatus.textContent = controlConfig.enabled ? classroom.status : "操控已关闭（G）";
+      } else if (found.length === 0) {
         camStatus.textContent = "未检测到手部";
       } else {
         camStatus.textContent = recording

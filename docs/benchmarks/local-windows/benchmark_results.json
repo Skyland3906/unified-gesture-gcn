@@ -1,0 +1,311 @@
+{
+  "generated_at": "2026-12-14 08:14:26 UTC",
+  "environment": {
+    "os": "Windows 11",
+    "machine": "AMD64",
+    "python": "3.12.14",
+    "torch": "2.6.0+cpu",
+    "device": "cpu"
+  },
+  "model": {
+    "checkpoint": "unified_gesture_gcn.pt",
+    "seq_len": 24,
+    "num_classes": 11,
+    "labels": [
+      "dynamic_grab_close",
+      "dynamic_pull",
+      "dynamic_push",
+      "dynamic_swipe_down",
+      "dynamic_swipe_left",
+      "dynamic_swipe_right",
+      "dynamic_swipe_up",
+      "static_fist",
+      "static_ok_pinch",
+      "static_open_palm",
+      "static_peace"
+    ]
+  },
+  "false_trigger_evaluation": {
+    "baseline": {
+      "total_frames": 1800,
+      "duration_sec": 60.0,
+      "false_triggers": 20,
+      "false_triggers_per_min": 20.0,
+      "non_idle_frame_rate_pct": 77.52,
+      "triggered_breakdown": {
+        "static_peace": 11,
+        "static_fist": 4,
+        "static_ok_pinch": 4,
+        "static_open_palm": 1
+      }
+    },
+    "optimized": {
+      "total_frames": 1800,
+      "duration_sec": 60.0,
+      "false_triggers": 6,
+      "false_triggers_per_min": 6.0,
+      "non_idle_frame_rate_pct": 42.34,
+      "triggered_breakdown": {
+        "static_peace": 2,
+        "dynamic_swipe_up": 2,
+        "dynamic_grab_close": 1,
+        "dynamic_push": 1
+      }
+    },
+    "false_trigger_reduction_pct": 70.0
+  },
+  "latency_evaluation": {
+    "single_hand_inference": {
+      "samples": 80,
+      "mean_ms": 41.781,
+      "p50_ms": 40.816,
+      "p95_ms": 49.656,
+      "p99_ms": 53.947,
+      "max_ms": 58.31
+    },
+    "dual_hand_inference": {
+      "samples": 80,
+      "mean_ms": 71.418,
+      "p50_ms": 70.335,
+      "p95_ms": 82.541,
+      "p99_ms": 91.543,
+      "max_ms": 95.89
+    },
+    "event_engine": {
+      "samples": 80,
+      "mean_ms": 0.015,
+      "p50_ms": 0.013,
+      "p95_ms": 0.022,
+      "p99_ms": 0.027,
+      "max_ms": 0.032
+    },
+    "websocket_roundtrip": {
+      "samples": 40,
+      "mean_ms": 60.428,
+      "p50_ms": 59.207,
+      "p95_ms": 69.928,
+      "p99_ms": 73.213,
+      "max_ms": 74.932
+    },
+    "swipe_onset_trigger": {
+      "triggered_trials": 7,
+      "total_trials": 12,
+      "mean_frames_at_30fps": 20.14,
+      "mean_ms_at_30fps": 671.3
+    }
+  },
+  "multi_distance_evaluation": {
+    "0.5m": {
+      "label_zh": "0.5m（近距桌面）",
+      "scale_range": [
+        0.21,
+        0.27
+      ],
+      "noise_std": 0.0015,
+      "correct": 128,
+      "total": 128,
+      "accuracy_pct": 100.0,
+      "per_class": {
+        "static_open_palm": {
+          "zh": "张开手掌",
+          "correct": 16,
+          "total": 16,
+          "accuracy_pct": 100.0,
+          "confusions": {}
+        },
+        "static_fist": {
+          "zh": "握拳",
+          "correct": 16,
+          "total": 16,
+          "accuracy_pct": 100.0,
+          "confusions": {}
+        },
+        "static_ok_pinch": {
+          "zh": "捏合",
+          "correct": 16,
+          "total": 16,
+          "accuracy_pct": 100.0,
+          "confusions": {}
+        },
+        "static_peace": {
+          "zh": "剪刀手",
+          "correct": 16,
+          "total": 16,
+          "accuracy_pct": 100.0,
+          "confusions": {}
+        },
+        "dynamic_swipe_right": {
+          "zh": "向右划",
+          "correct": 16,
+          "total": 16,
+          "accuracy_pct": 100.0,
+          "confusions": {}
+        },
+        "dynamic_swipe_left": {
+          "zh": "向左划",
+          "correct": 16,
+          "total": 16,
+          "accuracy_pct": 100.0,
+          "confusions": {}
+        },
+        "dynamic_swipe_up": {
+          "zh": "向上划",
+          "correct": 16,
+          "total": 16,
+          "accuracy_pct": 100.0,
+          "confusions": {}
+        },
+        "dynamic_swipe_down": {
+          "zh": "向下划",
+          "correct": 16,
+          "total": 16,
+          "accuracy_pct": 100.0,
+          "confusions": {}
+        }
+      }
+    },
+    "1.5m": {
+      "label_zh": "1.5m（标准讲台）",
+      "scale_range": [
+        0.105,
+        0.145
+      ],
+      "noise_std": 0.0032,
+      "correct": 127,
+      "total": 128,
+      "accuracy_pct": 99.22,
+      "per_class": {
+        "static_open_palm": {
+          "zh": "张开手掌",
+          "correct": 16,
+          "total": 16,
+          "accuracy_pct": 100.0,
+          "confusions": {}
+        },
+        "static_fist": {
+          "zh": "握拳",
+          "correct": 16,
+          "total": 16,
+          "accuracy_pct": 100.0,
+          "confusions": {}
+        },
+        "static_ok_pinch": {
+          "zh": "捏合",
+          "correct": 16,
+          "total": 16,
+          "accuracy_pct": 100.0,
+          "confusions": {}
+        },
+        "static_peace": {
+          "zh": "剪刀手",
+          "correct": 16,
+          "total": 16,
+          "accuracy_pct": 100.0,
+          "confusions": {}
+        },
+        "dynamic_swipe_right": {
+          "zh": "向右划",
+          "correct": 16,
+          "total": 16,
+          "accuracy_pct": 100.0,
+          "confusions": {}
+        },
+        "dynamic_swipe_left": {
+          "zh": "向左划",
+          "correct": 16,
+          "total": 16,
+          "accuracy_pct": 100.0,
+          "confusions": {}
+        },
+        "dynamic_swipe_up": {
+          "zh": "向上划",
+          "correct": 15,
+          "total": 16,
+          "accuracy_pct": 93.75,
+          "confusions": {
+            "static_idle": 1
+          }
+        },
+        "dynamic_swipe_down": {
+          "zh": "向下划",
+          "correct": 16,
+          "total": 16,
+          "accuracy_pct": 100.0,
+          "confusions": {}
+        }
+      }
+    },
+    "2.5m": {
+      "label_zh": "2.5m（远距教室）",
+      "scale_range": [
+        0.058,
+        0.085
+      ],
+      "noise_std": 0.0055,
+      "correct": 127,
+      "total": 128,
+      "accuracy_pct": 99.22,
+      "per_class": {
+        "static_open_palm": {
+          "zh": "张开手掌",
+          "correct": 16,
+          "total": 16,
+          "accuracy_pct": 100.0,
+          "confusions": {}
+        },
+        "static_fist": {
+          "zh": "握拳",
+          "correct": 16,
+          "total": 16,
+          "accuracy_pct": 100.0,
+          "confusions": {}
+        },
+        "static_ok_pinch": {
+          "zh": "捏合",
+          "correct": 16,
+          "total": 16,
+          "accuracy_pct": 100.0,
+          "confusions": {}
+        },
+        "static_peace": {
+          "zh": "剪刀手",
+          "correct": 16,
+          "total": 16,
+          "accuracy_pct": 100.0,
+          "confusions": {}
+        },
+        "dynamic_swipe_right": {
+          "zh": "向右划",
+          "correct": 16,
+          "total": 16,
+          "accuracy_pct": 100.0,
+          "confusions": {}
+        },
+        "dynamic_swipe_left": {
+          "zh": "向左划",
+          "correct": 16,
+          "total": 16,
+          "accuracy_pct": 100.0,
+          "confusions": {}
+        },
+        "dynamic_swipe_up": {
+          "zh": "向上划",
+          "correct": 15,
+          "total": 16,
+          "accuracy_pct": 93.75,
+          "confusions": {
+            "dynamic_push": 1
+          }
+        },
+        "dynamic_swipe_down": {
+          "zh": "向下划",
+          "correct": 16,
+          "total": 16,
+          "accuracy_pct": 100.0,
+          "confusions": {}
+        }
+      }
+    }
+  },
+  "real_clips_evaluation": null
+}

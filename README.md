@@ -128,6 +128,7 @@ bash launchers/macos/start_pc_controller.sh
 - 实时 21 点 3D 手部骨架追踪 + `UnifiedGestureGCN` 推理 + DRE 动/静态能量指示；
 - 自动跳过虚拟摄像头，并支持下拉框实时切换物理摄像头；
 - 网页端直接录制自己的真实静/动态手势样本并一键训练、热更新模型权重。
+- 可选「课堂防误触」模式（中央保持 V 手势 0.6 秒唤醒、收起后 6 秒操作窗口），用法与验收标准见 [`docs/CLASSROOM.md`](docs/CLASSROOM.md)。
 
 ---
 
