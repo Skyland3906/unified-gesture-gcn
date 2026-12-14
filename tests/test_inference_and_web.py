@@ -1233,6 +1233,104 @@ def test_two_hand_ok_triggers_toggle_hand_direct() -> None:
     assert action_evt["source_gesture_zh"] == "双手 OK"
 
 
+def test_dual_conflict_static_dwell_and_ok_motion_gate() -> None:
+    """Single-hand peace/OK require 450ms dwell under responsive config; moving OK pinch suppresses toggle."""
+    from gesture_gcn.inference.events import DEFAULT_RESPONSIVE_CONFIG
+
+    engine = GestureEventEngine(
+        DEFAULT_RESPONSIVE_CONFIG.model_copy(update={"dual_conflict_static_dwell_sec": 0.45})
+    )
+    peace = PredictionResult("static_peace", 0.92, {"static_peace": 0.92}, 0.01, False, 1.0)
+    moving_ok = PredictionResult("static_ok_pinch", 0.93, {"static_ok_pinch": 0.93}, 0.12, False, 1.0)
+    still_ok = PredictionResult("static_ok_pinch", 0.93, {"static_ok_pinch": 0.93}, 0.01, False, 1.0)
+    idle = PredictionResult("static_idle", 0.95, {"static_idle": 0.95}, 0.01, False, 1.0)
+
+    # 1. Single-hand peace held < 0.45s does not fire; fires once dwell >= 0.45s
+    fired = None
+    for step in range(8):  # 0.00s .. 0.35s
+        ev = engine.process("Right", peace, now=10.0 + step * 0.05)
+        assert ev is None
+    fired = engine.process("Right", peace, now=10.46)
+    assert fired is not None and fired["gesture"] == "static_peace"
+
+    engine.process("Right", idle, now=10.55)
+
+    # 2. Moving OK pinch (air-drag rotation) never triggers static OK toggle even after > 0.45s
+    for step in range(15):
+        assert engine.process("Right", moving_ok, now=12.0 + step * 0.05) is None
+
+    # 3. Stationary OK pinch triggers after >= 0.45s
+    for step in range(8):
+        assert engine.process("Right", still_ok, now=14.0 + step * 0.05) is None
+    ok_evt = engine.process("Right", still_ok, now=14.46)
+    assert ok_evt is not None and ok_evt["gesture"] == "static_ok_pinch"
+
+
+def test_two_hand_guard_and_post_two_hand_exit_cooldown() -> None:
+    """One hand forming peace in a two-hand frame suppresses single-hand; exit cooldown blocks asymmetric release."""
+    from gesture_gcn.inference.events import DEFAULT_RESPONSIVE_CONFIG
+
+    engine = GestureEventEngine(
+        DEFAULT_RESPONSIVE_CONFIG.model_copy(update={"dual_conflict_static_dwell_sec": 0.45})
+    )
+
+    def make_peace_lm(cx: float, cy: float = 0.50, palm: float = 0.12) -> list[list[float]]:
+        lm = [[cx, cy, 0.0] for _ in range(21)]
+        lm[0] = [cx, cy, 0.0]
+        lm[9] = [cx, cy - palm, 0.0]
+        lm[8] = [cx - 0.04, cy - palm * 1.75, 0.0]
+        lm[12] = [cx + 0.04, cy - palm * 1.75, 0.0]
+        lm[16] = [cx + 0.03, cy - palm * 0.72, 0.0]
+        lm[20] = [cx + 0.05, cy - palm * 0.68, 0.0]
+        return lm
+
+    def make_open_lm(cx: float, cy: float = 0.50, palm: float = 0.12) -> list[list[float]]:
+        lm = [[cx, cy, 0.0] for _ in range(21)]
+        lm[0] = [cx, cy, 0.0]
+        lm[9] = [cx, cy - palm, 0.0]
+        for idx, dx in ((8, -0.04), (12, 0.0), (16, 0.04), (20, 0.07)):
+            lm[idx] = [cx + dx, cy - palm * 1.75, 0.0]
+        return lm
+
+    peace = PredictionResult("static_peace", 0.92, {"static_peace": 0.92}, 0.01, False, 1.0)
+    idle = PredictionResult("static_idle", 0.92, {"static_idle": 0.92}, 0.01, False, 1.0)
+
+    lm_l_peace = make_peace_lm(0.32)
+    lm_r_idle = make_open_lm(0.68)
+    lm_r_peace = make_peace_lm(0.68)
+
+    # 1. Left hand forms peace while Right is still settling -> single-hand suppressed
+    suppress, evt, ui = engine.process_two_hand_zoom(lm_l_peace, lm_r_idle, peace, idle, now=30.0)
+    assert suppress is True
+    assert evt is None
+    assert ui.get("dual_pose_guard") is True
+
+    # 2. Both hands settle into peace -> triggers combo_two_hand_peace at 30.15
+    combo_evts = []
+    for i in range(4):
+        sup, ev, _ = engine.process_two_hand_zoom(
+            lm_l_peace, lm_r_peace, peace, peace, now=30.05 + i * 0.05
+        )
+        assert sup is True
+        if ev is not None:
+            combo_evts.append(ev)
+    assert len(combo_evts) == 1
+    assert combo_evts[0]["gesture"] == "combo_two_hand_peace"
+
+    # 3. One hand leaves frame -> app calls reset_two_hand_zoom(); remaining hand within 0.60s exit cooldown
+    engine.reset_two_hand_zoom()
+    for step in range(11):  # 30.21 .. 30.71 (< 30.20 + 0.60 = 30.80)
+        assert engine.process("Left", peace, now=30.21 + step * 0.05) is None
+
+    # 4. After exit cooldown expires (> 30.80) and 450ms dwell + 4 hold frames complete, single-hand peace works again
+    assert engine.process("Left", peace, now=30.85) is None
+    assert engine.process("Left", peace, now=31.00) is None
+    assert engine.process("Left", peace, now=31.15) is None
+    single_evt = engine.process("Left", peace, now=31.32)
+    assert single_evt is not None and single_evt["gesture"] == "static_peace"
+
+
+
 
 
 

@@ -238,8 +238,9 @@ class _AppState:
             "error": None,
         }
         # P0: boot with the low-latency preset (2-frame confirm / 240 ms dynamic cooldown)
+        # plus 450 ms dwell for single-hand poses that share shapes with two-hand combos.
         self.event_engine = GestureEventEngine(
-            ControlConfig(**DEFAULT_RESPONSIVE_CONFIG.model_dump())
+            DEFAULT_RESPONSIVE_CONFIG.model_copy(update={"dual_conflict_static_dwell_sec": 0.45})
         )
         self.latency = LatencyMonitor()
         self.pointer_hub = PointerStreamHub()
@@ -1314,7 +1315,10 @@ def create_app(
                     if name in bufs:
                         bufs[name].clear()
                         state.recognizer.reset_smoothing(hand_key(name))
-                    state.event_engine.reset(name)
+                    if hand is not None:
+                        state.event_engine.reset(name)
+                if hand is None:
+                    state.event_engine.reset(None)
 
         def serialize_pred(
             hand: str,

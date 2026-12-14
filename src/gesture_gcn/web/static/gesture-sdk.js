@@ -443,6 +443,9 @@
       this.autoReconnect = options.autoReconnect !== false;
       this.reconnectBaseMs = options.reconnectBaseMs || 1200;
       this.reconnectMaxMs = options.reconnectMaxMs || 6000;
+      this.suppressOnTwoHands = options.suppressOnTwoHands !== false;
+      this.twoHandCooldownMs =
+        typeof options.twoHandCooldownMs === "number" ? options.twoHandCooldownMs : 600;
       this._listeners = new Map();
       this._ws = null;
       this._reconnectTimer = null;
@@ -450,6 +453,7 @@
       this._closedByUser = false;
       this._positions = new Map();
       this._grab = null;
+      this._twoHandHoldoffUntil = 0;
       this._status = { connected: false, url: this.wsUrl, lastError: null, frames: 0 };
     }
 
@@ -604,7 +608,7 @@
       }
     }
 
-    _updatePointer(frame) {
+    _updatePointer(frame, opts = {}) {
       const id = frame.pointerId;
       const prev = this._positions.get(id);
       if (frame.type === "pointer_lost") {
@@ -622,6 +626,24 @@
       const dx = prev ? frame.x - prev.x : 0;
       const dy = prev ? frame.y - prev.y : 0;
       this._dispatch("move", { ...frame, dx, dy });
+
+      const twoHandsNow = Boolean(opts.twoHandsActive) || this._positions.size >= 2;
+      if (this.suppressOnTwoHands && twoHandsNow) {
+        this._twoHandHoldoffUntil = Date.now() + this.twoHandCooldownMs;
+        if (this._grab !== null) {
+          this._grab = null;
+          this._dispatch("pinchend", { ...frame, reason: "two_hand_suppressed" });
+        }
+        return;
+      }
+      if (this.suppressOnTwoHands && Date.now() < this._twoHandHoldoffUntil) {
+        if (this._grab !== null) {
+          this._grab = null;
+          this._dispatch("pinchend", { ...frame, reason: "two_hand_holdoff" });
+        }
+        return;
+      }
+
       // Only the hand that started a grab can drag or release it. A second
       // hand must start a new pinch after release to take ownership.
       if (this._grab === null && frame.pinching && !(prev && prev.pinching)) {
@@ -669,10 +691,12 @@
         }
         if (msg.type !== "pointer_batch") return;
         const frames = Array.isArray(msg.frames) ? msg.frames : [];
+        const activeBatchHands = frames.filter((f) => f && f.type !== "pointer_lost").length;
+        const twoHandsInBatch = activeBatchHands >= 2;
         for (const frame of frames) {
           if (this.hand !== "Any" && frame.hand !== this.hand) continue;
           const pointerId = (msg.source || "default") + ":" + frame.hand;
-          this._updatePointer({ ...frame, pointerId });
+          this._updatePointer({ ...frame, pointerId }, { twoHandsActive: twoHandsInBatch });
         }
       };
 

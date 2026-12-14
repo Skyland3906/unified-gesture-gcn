@@ -94,6 +94,9 @@ class ControlConfig(BaseModel):
     fast_path_motion: float | None = Field(default=None, ge=0.0, le=1.0)
     # Burst guard: hard cap on triggers per rolling second (protects against runaway loops)
     max_triggers_per_sec: int | None = Field(default=None, ge=1, le=30)
+    # Anti-conflict guards for single-hand static poses that share a shape with two-hand combos
+    dual_conflict_static_dwell_sec: float | None = Field(default=None, ge=0.0, le=2.0)
+    post_two_hand_cooldown_sec: float = Field(default=0.60, ge=0.0, le=3.0)
 
     def hold_frames_for(self, is_dynamic: bool) -> int:
         if is_dynamic and self.dynamic_hold_frames is not None:
@@ -129,6 +132,7 @@ DEFAULT_RESPONSIVE_CONFIG = ControlConfig(
 class _HandTracker:
     streak_label: str = ""
     streak_count: int = 0
+    streak_start_ts: float = 0.0
     last_trigger_ts: float = 0.0
     last_trigger_label: str = ""
     stroke: str = ""
@@ -157,6 +161,8 @@ TWO_HAND_PEACE_HOLD_FRAMES: int = 3        # Consecutive frames of both-hand pea
 TWO_HAND_PEACE_COOLDOWN: float = 1.20      # Min seconds between consecutive two-hand peace triggers
 TWO_HAND_OK_HOLD_FRAMES: int = 3           # Consecutive frames of both-hand OK pinch (👌👌) to trigger toggle_hand_direct
 TWO_HAND_OK_COOLDOWN: float = 1.20         # Min seconds between consecutive two-hand OK triggers
+DUAL_CONFLICT_STATIC_GESTURES: frozenset[str] = frozenset({"static_peace", "static_ok_pinch"})
+OK_PINCH_STATIC_MAX_MOTION_ENERGY: float = 0.06  # Moving pinch = air-drag rotation, not static OK toggle
 
 
 def _hand_open4_stats(landmarks: list[list[float]]) -> tuple[float, float]:
@@ -277,6 +283,8 @@ class GestureEventEngine:
         self._two_hand_ok_frames: int = 0
         self._two_hand_ok_latched: bool = False
         self._two_hand_last_ok_ts: float = 0.0
+        # Exit cooldown after two-hand activity so async release never triggers single-hand static poses
+        self._two_hand_exit_holdoff_until: float = 0.0
 
     def update_config(self, new_cfg: ControlConfig) -> ControlConfig:
         self.config = new_cfg
@@ -316,9 +324,16 @@ class GestureEventEngine:
         if hand is None:
             self._trackers.clear()
             self._trigger_times.clear()
+            self._two_hand_exit_holdoff_until = 0.0
         else:
             self._trackers.pop(hand, None)
         self.reset_two_hand_zoom()
+
+    def _arm_two_hand_exit_holdoff(self, ts: float) -> None:
+        self._two_hand_exit_holdoff_until = max(
+            self._two_hand_exit_holdoff_until,
+            ts + self.config.post_two_hand_cooldown_sec,
+        )
 
     def _clear_single_hand_streaks(
         self,
@@ -333,6 +348,7 @@ class GestureEventEngine:
             tr.latest_ts = ts
             tr.streak_label = ""
             tr.streak_count = 0
+            tr.streak_start_ts = 0.0
 
     def _record_fist_shift(
         self,
@@ -419,6 +435,7 @@ class GestureEventEngine:
         # 0. Both hands showing peace sign (✌️✌️) -> toggle_view (eyepiece closeup)
         if is_both_peace:
             self._clear_single_hand_streaks(left_pred, right_pred, ts)
+            self._arm_two_hand_exit_holdoff(ts)
             self._two_hand_peace_frames += 1
             if (
                 not self._two_hand_peace_latched
@@ -475,6 +492,7 @@ class GestureEventEngine:
         )
         if is_both_ok:
             self._clear_single_hand_streaks(left_pred, right_pred, ts)
+            self._arm_two_hand_exit_holdoff(ts)
             self._two_hand_ok_frames += 1
             if (
                 not self._two_hand_ok_latched
@@ -512,6 +530,14 @@ class GestureEventEngine:
         self._two_hand_ok_frames = 0
         self._two_hand_ok_latched = False
 
+        # 0c. Two hands are in frame and either hand is forming peace or OK:
+        # suppress single-hand triggers while the second hand settles into pose.
+        if (is_left_peace or is_right_peace or is_left_ok or is_right_ok) and not is_both_fist:
+            self._clear_two_hand_zoom_anchor()
+            self._clear_single_hand_streaks(left_pred, right_pred, ts)
+            self._arm_two_hand_exit_holdoff(ts)
+            return True, None, {"active": False, "dual_pose_guard": True}
+
         # 1. Both hands clenched into fists -> arm in-place reset (unless hands move significantly = clutch)
         if is_both_fist:
             self._clear_two_hand_zoom_anchor()
@@ -523,6 +549,8 @@ class GestureEventEngine:
             else:
                 self._record_fist_shift(lc, rc, raw_dist)
             self._two_hand_fist_frames += 1
+            if self._two_hand_fist_frames >= 2:
+                self._arm_two_hand_exit_holdoff(ts)
             self._two_hand_fist_ts = ts
             self._two_hand_palm_frames = 0
             return True, None, {
@@ -565,6 +593,7 @@ class GestureEventEngine:
                     self._two_hand_anchor = raw_dist
                     self._two_hand_engage_frames = 1
                     self._two_hand_zoom_holdoff_until = ts + TWO_HAND_POST_RESET_HOLDOFF
+                    self._arm_two_hand_exit_holdoff(ts)
                     evt: dict[str, Any] = {
                         "event": "gesture_triggered",
                         "hand": "Both",
@@ -638,6 +667,7 @@ class GestureEventEngine:
             self._two_hand_anchor = self._two_hand_smooth_dist
             self._two_hand_last_step_ts = ts
             self._clear_two_hand_fist_state()
+            self._arm_two_hand_exit_holdoff(ts)
             ui_state["delta"] = 0.0
             ui_state["last_gesture"] = gesture
             conf = min(0.99, max(0.92, min(left_pred.confidence, right_pred.confidence)))
@@ -745,6 +775,25 @@ class GestureEventEngine:
         is_dynamic_pred = pred.label.startswith("dynamic_") or (
             pred.is_dynamic and not pred.label.startswith("static_")
         )
+        # Exit cooldown after two-hand combos so asymmetric hand lowering never triggers single-hand static poses
+        if not is_dynamic_pred and ts < self._two_hand_exit_holdoff_until:
+            tr.streak_label = ""
+            tr.streak_count = 0
+            tr.streak_start_ts = 0.0
+            return None
+        # Motion/static separation for static_ok_pinch: moving pinch = air-grab rotation, not static OK toggle
+        if (
+            pred.label == "static_ok_pinch"
+            and self.config.dual_conflict_static_dwell_sec is not None
+            and (
+                (motion is not None and not motion.resting)
+                or pred.motion_energy >= OK_PINCH_STATIC_MAX_MOTION_ENERGY
+            )
+        ):
+            tr.streak_label = ""
+            tr.streak_count = 0
+            tr.streak_start_ts = 0.0
+            return None
         travel = getattr(pred, "swipe_travel_palms", None)
         if (
             self.config.swipe_min_palms is not None
@@ -753,6 +802,7 @@ class GestureEventEngine:
         ):
             tr.streak_label = ""
             tr.streak_count = 0
+            tr.streak_start_ts = 0.0
             return None
         eff_threshold = self.config.confidence_threshold
         if is_dynamic_pred:
@@ -760,6 +810,7 @@ class GestureEventEngine:
         if pred.label in IDLE_LABELS or pred.confidence < eff_threshold:
             tr.streak_label = ""
             tr.streak_count = 0
+            tr.streak_start_ts = 0.0
             if pred.label in IDLE_LABELS:
                 tr.latched_static_label = ""
             return None
@@ -773,11 +824,13 @@ class GestureEventEngine:
         ):
             tr.streak_label = ""
             tr.streak_count = 0
+            tr.streak_start_ts = 0.0
             return None
 
         if (ts - tr.last_trigger_ts) < self.config.cooldown_for(is_dynamic_pred):
             tr.streak_label = ""
             tr.streak_count = 0
+            tr.streak_start_ts = 0.0
             return None
 
         if pred.label == tr.streak_label:
@@ -785,11 +838,22 @@ class GestureEventEngine:
         else:
             tr.streak_label = pred.label
             tr.streak_count = 1
+            tr.streak_start_ts = ts
             if tr.latched_static_label and pred.label != tr.latched_static_label:
                 tr.latched_static_label = ""
 
         required = self.config.hold_frames_for(is_dynamic_pred)
         if tr.streak_count < required and not self._fast_path_allows(pred, is_dynamic_pred):
+            return None
+
+        dwell_sec = self.config.dual_conflict_static_dwell_sec
+        if (
+            not is_dynamic_pred
+            and dwell_sec is not None
+            and dwell_sec > 0.0
+            and pred.label in DUAL_CONFLICT_STATIC_GESTURES
+            and (ts - tr.streak_start_ts) < dwell_sec
+        ):
             return None
 
         # Defer confirmation during gradual depth changes without losing
@@ -814,6 +878,7 @@ class GestureEventEngine:
         tr.last_trigger_label = pred.label
         tr.still_frames = 0
         tr.streak_count = 0
+        tr.streak_start_ts = 0.0
         if not is_dynamic_gesture:
             tr.latched_static_label = pred.label
         self._trigger_times.append(ts)
