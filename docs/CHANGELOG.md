@@ -8,6 +8,15 @@
 
 ## 2026-12-14
 
+### 2026-12-14 19:52 | `feat`: 视频回放评测（/replay 页面与 /ws/replay 端点）
+
+用同一段视频反复测试手势，取代「真人比划一次只能测一次」。功能做到一半，先落在 `feat/gesture-intent-early-swipe` 上。
+
+- **后端**（[src/gesture_gcn/web/app.py](src/gesture_gcn/web/app.py)）：新增 `GET /replay` 与 `WS /ws/replay`，把原 `/ws/predict` 的会话抽成 `prediction_session(websocket, replay=...)`。回放模式用 `GestureEventEngine(engine.config.model_copy(update={"enabled": True}))` 起一份**独立**的模拟触发状态 —— 实时操控关闭时也能评测，且**从不向控机端发布事件**。新增 `ReplayFrame`（`ms` 严格整数、`hands` 限定 Left/Right 且每手恰好 21 个 `FiniteFloat` 点）。
+- **前端**（replay.html / replay.mjs / replay-score.mjs）：录制或导入视频，标注动作区间，按每秒 30 次定位并跳过重复帧；命中率 = 命中数 / 动作数，精确率 = 命中数 / 全部触发数；触发延迟与单帧处理耗时分开统计，均不含实际控机时间；视频与标注 JSON 分别保存，报告 JSON 可直接当标注导入复测。
+- **测试**：`tests/replay-score.test.mjs`（2 组）与 `tests/test_video_replay.py`；当前工作树 `pytest -q` **77 passed**，`replay-score.test.mjs` 2/2，`pointer_sdk.cjs` 通过。
+- **已知缺口（合入 main 前必须处理）**：本分支基线早于 main 的 WebSocket Origin 校验，`/ws/replay` 目前**未挂 `_ws_origin_allowed`**；合入 main 时需把新端点一并纳入，否则会重新打开跨站订阅手势流的攻击面。
+
 ### 2026-12-14 16:15 | `perf` 挥手提前触发与误触回放验收
 
 - 记录 `0489c4f` 的 8 帧掌心轨迹、同向防重、静态手形与推拉检查。张掌最早确认从第 4 帧延至第 12 帧。
