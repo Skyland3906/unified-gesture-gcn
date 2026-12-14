@@ -33,6 +33,8 @@
     dynamic_grab_close: { action: "toggle_play", params: { state: "toggle" } },
     static_peace: { action: "toggle_info", params: {} },
     static_ok_pinch: { action: "confirm", params: {} },
+    combo_two_hand_peace: { action: "toggle_view", params: {} },
+    combo_two_hand_ok: { action: "toggle_hand_direct", params: {} },
     combo_two_hand_fist_palm: { action: "reset", params: {} },
   };
 
@@ -51,6 +53,8 @@
     combo_two_hand_zoom_in: "双手拉开",
     combo_two_hand_zoom_out: "双手合拢",
     combo_two_hand_fist_palm: "双手握拳→张掌",
+    combo_two_hand_peace: "双手剪刀手",
+    combo_two_hand_ok: "双手 OK",
     keyboard: "键盘模拟",
     ui_button: "界面点击",
   };
@@ -386,6 +390,12 @@
       } else if (key === "Enter") {
         ev.preventDefault();
         this.emitAction("confirm", {}, meta);
+      } else if (key === "v" || key === "V") {
+        ev.preventDefault();
+        this.emitAction("toggle_view", {}, meta);
+      } else if (key === "h" || key === "H") {
+        ev.preventDefault();
+        this.emitAction("toggle_hand_direct", {}, meta);
       } else if (key === "r" || key === "R") {
         ev.preventDefault();
         this.emitAction("reset", {}, meta);

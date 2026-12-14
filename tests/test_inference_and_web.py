@@ -1136,3 +1136,99 @@ def test_semantic_actions_api_and_science_lab(tmp_path: Path) -> None:
         assert pushed["params"] == {"delta": 1}
         assert pushed["source_gesture"] == "dynamic_swipe_up"
 
+
+def test_two_hand_peace_triggers_toggle_view() -> None:
+    """Both hands showing peace sign (✌️✌️) triggers combo_two_hand_peace -> toggle_view once per hold."""
+    from gesture_gcn.inference.actions import translate_gesture_event
+
+    engine = GestureEventEngine(ControlConfig(enabled=True, confidence_threshold=0.72))
+
+    def make_peace_lm(cx: float, cy: float = 0.50, palm: float = 0.12) -> list[list[float]]:
+        lm = [[cx, cy, 0.0] for _ in range(21)]
+        lm[0] = [cx, cy, 0.0]
+        lm[9] = [cx, cy - palm, 0.0]
+        lm[8] = [cx - 0.04, cy - palm * 1.75, 0.0]
+        lm[12] = [cx + 0.04, cy - palm * 1.75, 0.0]
+        lm[16] = [cx + 0.03, cy - palm * 0.72, 0.0]
+        lm[20] = [cx + 0.05, cy - palm * 0.68, 0.0]
+        return lm
+
+    peace_pred = PredictionResult(
+        label="static_peace",
+        confidence=0.92,
+        probabilities={"static_peace": 0.92},
+        motion_energy=0.01,
+        is_dynamic=False,
+        latency_ms=1.0,
+    )
+
+    lm_l = make_peace_lm(0.32)
+    lm_r = make_peace_lm(0.68)
+
+    events = []
+    for i in range(6):
+        suppress, evt, _ = engine.process_two_hand_zoom(lm_l, lm_r, peace_pred, peace_pred, now=10.0 + i * 0.05)
+        assert suppress is True
+        if evt is not None:
+            events.append(evt)
+
+    # Latches after 3 consecutive frames and fires only once during the hold
+    assert len(events) == 1
+    assert events[0]["gesture"] == "combo_two_hand_peace"
+    assert events[0]["hand"] == "Both"
+
+    action_evt = translate_gesture_event(events[0])
+    assert action_evt is not None
+    assert action_evt["action"] == "toggle_view"
+    assert action_evt["source_gesture"] == "combo_two_hand_peace"
+    assert action_evt["source_gesture_zh"] == "双手剪刀手"
+
+
+def test_two_hand_ok_triggers_toggle_hand_direct() -> None:
+    """Both hands showing OK pinch (👌👌) triggers combo_two_hand_ok -> toggle_hand_direct once per hold."""
+    from gesture_gcn.inference.actions import translate_gesture_event
+
+    engine = GestureEventEngine(ControlConfig(enabled=True, confidence_threshold=0.72))
+
+    def make_ok_lm(cx: float, cy: float = 0.50, palm: float = 0.12) -> list[list[float]]:
+        lm = [[cx, cy, 0.0] for _ in range(21)]
+        lm[0] = [cx, cy, 0.0]
+        lm[9] = [cx, cy - palm, 0.0]
+        lm[4] = [cx - 0.02, cy - palm * 1.10, 0.0]
+        lm[8] = [cx - 0.01, cy - palm * 1.12, 0.0]
+        lm[12] = [cx + 0.01, cy - palm * 1.75, 0.0]
+        lm[16] = [cx + 0.04, cy - palm * 1.65, 0.0]
+        lm[20] = [cx + 0.07, cy - palm * 1.45, 0.0]
+        return lm
+
+    ok_pred = PredictionResult(
+        label="static_ok_pinch",
+        confidence=0.93,
+        probabilities={"static_ok_pinch": 0.93},
+        motion_energy=0.01,
+        is_dynamic=False,
+        latency_ms=1.0,
+    )
+
+    lm_l = make_ok_lm(0.32)
+    lm_r = make_ok_lm(0.68)
+
+    events = []
+    for i in range(6):
+        suppress, evt, _ = engine.process_two_hand_zoom(lm_l, lm_r, ok_pred, ok_pred, now=20.0 + i * 0.05)
+        assert suppress is True
+        if evt is not None:
+            events.append(evt)
+
+    assert len(events) == 1
+    assert events[0]["gesture"] == "combo_two_hand_ok"
+    assert events[0]["hand"] == "Both"
+
+    action_evt = translate_gesture_event(events[0])
+    assert action_evt is not None
+    assert action_evt["action"] == "toggle_hand_direct"
+    assert action_evt["source_gesture"] == "combo_two_hand_ok"
+    assert action_evt["source_gesture_zh"] == "双手 OK"
+
+
+

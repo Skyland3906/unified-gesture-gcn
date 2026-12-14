@@ -153,6 +153,10 @@ TWO_HAND_RESET_WINDOW_SEC: float = 1.10    # Max time between both-fist hold and
 TWO_HAND_RESET_MAX_SHIFT: float = 0.085    # Hands moving >= 0.085 during fist counts as clutch, not reset
 TWO_HAND_RESET_COOLDOWN: float = 1.20      # Min seconds between consecutive zoom_reset triggers
 TWO_HAND_POST_RESET_HOLDOFF: float = 0.35  # Grace window after reset so settling hands don't immediately zoom
+TWO_HAND_PEACE_HOLD_FRAMES: int = 3        # Consecutive frames of both-hand peace (✌️✌️) to trigger toggle_view
+TWO_HAND_PEACE_COOLDOWN: float = 1.20      # Min seconds between consecutive two-hand peace triggers
+TWO_HAND_OK_HOLD_FRAMES: int = 3           # Consecutive frames of both-hand OK pinch (👌👌) to trigger toggle_hand_direct
+TWO_HAND_OK_COOLDOWN: float = 1.20         # Min seconds between consecutive two-hand OK triggers
 
 
 def _hand_open4_stats(landmarks: list[list[float]]) -> tuple[float, float]:
@@ -165,6 +169,32 @@ def _hand_open4_stats(landmarks: list[list[float]]) -> tuple[float, float]:
         for tip in (8, 12, 16, 20)
     ]
     return sum(ratios) / 4.0, min(ratios)
+
+
+def _is_hand_peace_shape(landmarks: list[list[float]]) -> bool:
+    """True when index (8) & middle (12) clearly extend beyond curled ring (16) & pinky (20)."""
+    wx, wy = float(landmarks[0][0]), float(landmarks[0][1])
+    mx, my = float(landmarks[9][0]), float(landmarks[9][1])
+    palm_scale = max(math.hypot(mx - wx, my - wy), 1e-3)
+    r_idx = math.hypot(float(landmarks[8][0]) - wx, float(landmarks[8][1]) - wy) / palm_scale
+    r_mid = math.hypot(float(landmarks[12][0]) - wx, float(landmarks[12][1]) - wy) / palm_scale
+    r_ring = math.hypot(float(landmarks[16][0]) - wx, float(landmarks[16][1]) - wy) / palm_scale
+    r_pinky = math.hypot(float(landmarks[20][0]) - wx, float(landmarks[20][1]) - wy) / palm_scale
+    front2 = 0.5 * (r_idx + r_mid)
+    back2 = 0.5 * (r_ring + r_pinky)
+    return min(r_idx, r_mid) >= 1.20 and (front2 - back2) >= 0.32
+
+
+def _is_hand_ok_shape(landmarks: list[list[float]]) -> bool:
+    """True when thumb tip (4) & index tip (8) form a pinch loop while middle/ring/pinky extend."""
+    wx, wy = float(landmarks[0][0]), float(landmarks[0][1])
+    mx, my = float(landmarks[9][0]), float(landmarks[9][1])
+    palm_scale = max(math.hypot(mx - wx, my - wy), 1e-3)
+    pinch = math.hypot(float(landmarks[4][0]) - float(landmarks[8][0]), float(landmarks[4][1]) - float(landmarks[8][1])) / palm_scale
+    r_mid = math.hypot(float(landmarks[12][0]) - wx, float(landmarks[12][1]) - wy) / palm_scale
+    r_ring = math.hypot(float(landmarks[16][0]) - wx, float(landmarks[16][1]) - wy) / palm_scale
+    r_pinky = math.hypot(float(landmarks[20][0]) - wx, float(landmarks[20][1]) - wy) / palm_scale
+    return pinch <= 0.45 and min(r_mid, r_ring, r_pinky) >= 1.15
 
 
 def _palm_center_2d(landmarks: list[list[float]]) -> tuple[float, float]:
@@ -197,6 +227,14 @@ class GestureEventEngine:
         self._two_hand_last_reset_ts: float = 0.0
         # Rolling trigger timestamps for the burst guard (max_triggers_per_sec)
         self._trigger_times: deque[float] = deque(maxlen=64)
+        # Two-hand peace sign (✌️✌️) -> toggle_view (eyepiece closeup)
+        self._two_hand_peace_frames: int = 0
+        self._two_hand_peace_latched: bool = False
+        self._two_hand_last_peace_ts: float = 0.0
+        # Two-hand OK pinch (👌👌) -> toggle_hand_direct (free hand tracking)
+        self._two_hand_ok_frames: int = 0
+        self._two_hand_ok_latched: bool = False
+        self._two_hand_last_ok_ts: float = 0.0
 
     def update_config(self, new_cfg: ControlConfig) -> ControlConfig:
         self.config = new_cfg
@@ -227,6 +265,10 @@ class GestureEventEngine:
         self._two_hand_last_ts = 0.0
         self._two_hand_zoom_holdoff_until = 0.0
         self._clear_two_hand_fist_state()
+        self._two_hand_peace_frames = 0
+        self._two_hand_peace_latched = False
+        self._two_hand_ok_frames = 0
+        self._two_hand_ok_latched = False
 
     def reset(self, hand: str | None = None) -> None:
         if hand is None:
@@ -314,6 +356,107 @@ class GestureEventEngine:
             and right_open >= TWO_HAND_PALM_MIN
             and right_min4 >= TWO_HAND_PALM_MIN_FINGER
         )
+        peace_conf_bar = max(0.55, self.config.confidence_threshold - 0.12)
+        is_left_peace = (
+            left_pred.label == "static_peace" and left_pred.confidence >= peace_conf_bar
+        ) or _is_hand_peace_shape(left_landmarks)
+        is_right_peace = (
+            right_pred.label == "static_peace" and right_pred.confidence >= peace_conf_bar
+        ) or _is_hand_peace_shape(right_landmarks)
+        is_both_peace = (
+            is_left_peace
+            and is_right_peace
+            and not is_both_fist
+            and not is_both_open_palm
+            and (
+                (left_pred.label == "static_peace" and right_pred.label == "static_peace")
+                or (_is_hand_peace_shape(left_landmarks) and _is_hand_peace_shape(right_landmarks))
+            )
+        )
+
+        # 0. Both hands showing peace sign (✌️✌️) -> toggle_view (eyepiece closeup)
+        if is_both_peace:
+            self._clear_two_hand_zoom_anchor()
+            self._clear_two_hand_fist_state()
+            self._clear_single_hand_streaks(left_pred, right_pred, ts)
+            self._two_hand_peace_frames += 1
+            if (
+                not self._two_hand_peace_latched
+                and self._two_hand_peace_frames >= TWO_HAND_PEACE_HOLD_FRAMES
+                and (ts - self._two_hand_last_peace_ts) >= TWO_HAND_PEACE_COOLDOWN
+            ):
+                self._two_hand_peace_latched = True
+                self._two_hand_last_peace_ts = ts
+                self._two_hand_zoom_holdoff_until = ts + TWO_HAND_POST_RESET_HOLDOFF
+                conf = min(0.99, max(0.90, min(left_pred.confidence, right_pred.confidence)))
+                evt = {
+                    "event": "gesture_triggered",
+                    "hand": "Both",
+                    "gesture": "combo_two_hand_peace",
+                    "confidence": round(conf, 4),
+                    "is_dynamic": False,
+                    "motion_energy": round(max(left_pred.motion_energy, right_pred.motion_energy), 4),
+                    "timestamp": round(ts, 3),
+                }
+                return True, evt, {
+                    "active": False,
+                    "peace_armed": True,
+                    "last_gesture": "combo_two_hand_peace",
+                }
+            return True, None, {"active": False, "peace_armed": True}
+
+        self._two_hand_peace_frames = 0
+        self._two_hand_peace_latched = False
+
+        # 0b. Both hands showing OK pinch (👌👌) -> toggle_hand_direct (free hand tracking)
+        ok_conf_bar = max(0.55, self.config.confidence_threshold - 0.12)
+        is_left_ok = (
+            left_pred.label == "static_ok_pinch" and left_pred.confidence >= ok_conf_bar
+        ) or _is_hand_ok_shape(left_landmarks)
+        is_right_ok = (
+            right_pred.label == "static_ok_pinch" and right_pred.confidence >= ok_conf_bar
+        ) or _is_hand_ok_shape(right_landmarks)
+        is_both_ok = (
+            is_left_ok
+            and is_right_ok
+            and not is_both_fist
+            and (
+                (left_pred.label == "static_ok_pinch" and right_pred.label == "static_ok_pinch")
+                or (_is_hand_ok_shape(left_landmarks) and _is_hand_ok_shape(right_landmarks))
+            )
+        )
+        if is_both_ok:
+            self._clear_two_hand_zoom_anchor()
+            self._clear_two_hand_fist_state()
+            self._clear_single_hand_streaks(left_pred, right_pred, ts)
+            self._two_hand_ok_frames += 1
+            if (
+                not self._two_hand_ok_latched
+                and self._two_hand_ok_frames >= TWO_HAND_OK_HOLD_FRAMES
+                and (ts - self._two_hand_last_ok_ts) >= TWO_HAND_OK_COOLDOWN
+            ):
+                self._two_hand_ok_latched = True
+                self._two_hand_last_ok_ts = ts
+                self._two_hand_zoom_holdoff_until = ts + TWO_HAND_POST_RESET_HOLDOFF
+                conf = min(0.99, max(0.90, min(left_pred.confidence, right_pred.confidence)))
+                evt = {
+                    "event": "gesture_triggered",
+                    "hand": "Both",
+                    "gesture": "combo_two_hand_ok",
+                    "confidence": round(conf, 4),
+                    "is_dynamic": False,
+                    "motion_energy": round(max(left_pred.motion_energy, right_pred.motion_energy), 4),
+                    "timestamp": round(ts, 3),
+                }
+                return True, evt, {
+                    "active": False,
+                    "ok_armed": True,
+                    "last_gesture": "combo_two_hand_ok",
+                }
+            return True, None, {"active": False, "ok_armed": True}
+
+        self._two_hand_ok_frames = 0
+        self._two_hand_ok_latched = False
 
         # 1. Both hands clenched into fists -> arm in-place reset (unless hands move significantly = clutch)
         if is_both_fist:

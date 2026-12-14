@@ -29,6 +29,8 @@ GESTURE_ZH_NAMES: dict[str, str] = {
     "combo_two_hand_zoom_in": "双手拉开",
     "combo_two_hand_zoom_out": "双手合拢",
     "combo_two_hand_fist_palm": "双手握拳→张掌",
+    "combo_two_hand_peace": "双手剪刀手",
+    "combo_two_hand_ok": "双手 OK",
 }
 
 # Public schema describing all supported semantic interaction actions
@@ -86,6 +88,20 @@ SEMANTIC_ACTIONS: list[dict[str, Any]] = [
         "description": "案例内正向确认：记录实验点、标记观察状态或切换标本，不再跳转其他实验",
     },
     {
+        "action": "toggle_view",
+        "zh": "视角 / 特写切换",
+        "params": {},
+        "default_gestures": ["combo_two_hand_peace"],
+        "description": "切换主视图与特写视图（如显微镜的整机双联视角与目镜大视野特写）",
+    },
+    {
+        "action": "toggle_hand_direct",
+        "zh": "自由跟手开关",
+        "params": {},
+        "default_gestures": ["combo_two_hand_ok"],
+        "description": "开启或关闭本地离线 MediaPipe 自由跟手直驱模式",
+    },
+    {
         "action": "reset",
         "zh": "一键复位",
         "params": {},
@@ -109,6 +125,8 @@ DEFAULT_GESTURE_ACTION_MAP: dict[str, dict[str, Any]] = {
     "dynamic_grab_close": {"action": "toggle_play", "params": {"state": "toggle"}},
     "static_peace": {"action": "toggle_info", "params": {}},
     "static_ok_pinch": {"action": "confirm", "params": {}},
+    "combo_two_hand_peace": {"action": "toggle_view", "params": {}},
+    "combo_two_hand_ok": {"action": "toggle_hand_direct", "params": {}},
     "combo_two_hand_fist_palm": {"action": "reset", "params": {}},
 }
 

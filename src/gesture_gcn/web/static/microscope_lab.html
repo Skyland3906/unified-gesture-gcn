@@ -336,8 +336,8 @@
 
     /* ---------- dock ---------- */
     .dock {
-      position: relative; display: flex; align-items: center; justify-content: flex-start; gap: 8px;
-      padding: 0 14px; background: linear-gradient(0deg, rgba(17, 29, 54, 0.94), rgba(8, 14, 28, 0.95));
+      position: relative; display: flex; align-items: center; justify-content: flex-start; gap: 6px;
+      padding: 0 10px; background: linear-gradient(0deg, rgba(17, 29, 54, 0.94), rgba(8, 14, 28, 0.95));
       border-top: 1px solid var(--border); overflow-x: auto; z-index: 25;
     }
     /* 用自动外边距实现居中：宽度不够时可以完整滚动，不会把两侧的按键裁掉 */
@@ -350,7 +350,7 @@
     }
     .dock::-webkit-scrollbar { height: 0; }
     .gesture-key {
-      position: relative; display: flex; align-items: center; gap: 9px; padding: 6px 12px 6px 7px; border-radius: 13px;
+      position: relative; display: flex; align-items: center; gap: 7px; padding: 5px 9px 5px 6px; border-radius: 12px;
       border: 1px solid var(--border); background: linear-gradient(180deg, rgba(30, 41, 59, 0.66), rgba(15, 23, 42, 0.66));
       color: var(--text); font-family: inherit; cursor: pointer; white-space: nowrap; flex: none; text-align: left;
       transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
@@ -367,12 +367,12 @@
       transform: translateY(-2px);
     }
     .g-icon {
-      width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; flex: none;
-      font-size: 15px; line-height: 1; background: rgba(56, 189, 248, 0.10); border: 1px solid rgba(56, 189, 248, 0.18);
+      width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; flex: none;
+      font-size: 13.5px; line-height: 1; background: rgba(56, 189, 248, 0.10); border: 1px solid rgba(56, 189, 248, 0.18);
     }
-    .g-meta { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
-    .g-title { font-size: 12.5px; font-weight: 700; }
-    .g-hint { font-size: 10px; color: var(--muted); }
+    .g-meta { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; }
+    .g-title { font-size: 11.8px; font-weight: 700; }
+    .g-hint { font-size: 9.5px; color: var(--muted); }
 
     @media (max-width: 1380px) {
       .g-hint { display: none; }
@@ -411,8 +411,8 @@
         <span class="brand-badge">小学六年级 · 微小世界</span>
       </div>
       <div class="status-group">
-        <button class="tool-btn" id="btnViewMode" title="切换「整机 + 目镜双联视图」与「目镜大视野特写」(快捷键 V)">👁️ 目镜特写</button>
-        <button class="tool-btn" id="btnHandDirect" title="开启本地离线 MediaPipe 单手直驱：转手拧动准焦螺旋、张合切换物镜、平移玻片 (快捷键 H)">🖐️ 自由跟手</button>
+        <button class="tool-btn" id="btnViewMode" title="切换「整机 + 目镜双联视图」与「目镜大视野特写」(手势：双手剪刀手 ✌️✌️ / 快捷键 V)">👁️ 目镜特写 · ✌️✌️</button>
+        <button class="tool-btn" id="btnHandDirect" title="开启/关闭本地离线 MediaPipe 单手直驱：转手拧动准焦螺旋、张合切换物镜、平移玻片 (手势：双手 OK 👌👌 / 快捷键 H)">🖐️ 自由跟手 · 👌👌</button>
         <button class="tool-btn" id="btnChallenge" title="开启课堂手势闯关任务">🎯 课堂闯关</button>
         <button class="tool-btn active" id="btnSound" title="开启/关闭程序化仪器音效">🔊 音效</button>
         <button class="tool-btn" id="btnProjection" title="大屏投影纯净模式 (快捷键 F)">📺 投影</button>
@@ -504,6 +504,8 @@
         toggle_play: "握拳/张掌定格活体微观运动",
         toggle_info: "剪刀手开关构造标注与原理卡",
         confirm: "OK 捏合切换明场/荧光照明",
+        toggle_view: "双手剪刀手切换目镜大视野特写",
+        toggle_hand_direct: "双手 OK 开关自由跟手模式",
         reset: "双手握拳→张掌复位默认状态"
       },
       presets: [
@@ -2786,6 +2788,8 @@
           { action: "toggle_play", icon: "✊", title: "握拳 / 张掌", hint: "定格活体运动 (Space)", run: () => ctrl.emitAction("toggle_play", { state: "toggle" }, { source_gesture: "ui_button" }) },
           { action: "toggle_info", icon: "✌️", title: "剪刀手", hint: "开关标注与卡片 (I)", run: () => ctrl.emitAction("toggle_info", {}, { source_gesture: "ui_button" }) },
           { action: "confirm", icon: "👌", title: "OK 捏合", hint: "明场/荧光光源 (Enter)", run: () => ctrl.emitAction("confirm", {}, { source_gesture: "ui_button" }) },
+          { action: "toggle_view", icon: "✌️✌️", title: "双手剪刀手", hint: "目镜特写切换 (V)", run: () => ctrl.emitAction("toggle_view", {}, { source_gesture: "ui_button" }) },
+          { action: "toggle_hand_direct", icon: "👌👌", title: "双手 OK", hint: "开关自由跟手 (H)", run: () => ctrl.emitAction("toggle_hand_direct", {}, { source_gesture: "ui_button" }) },
           { action: "reset", icon: "🔄", title: "双手握拳→张掌", hint: "一键复位实验 (R)", run: () => ctrl.emitAction("reset", {}, { source_gesture: "ui_button" }) }
         ];
         dockEl.innerHTML = "";
@@ -2984,6 +2988,21 @@
         );
       });
 
+      ctrl.on("toggle_view", ({ source_gesture_zh }) => {
+        pulseDockKey("toggle_view");
+        toggleViewMode(source_gesture_zh || "双手剪刀手");
+      });
+
+      ctrl.on("toggle_hand_direct", ({ source_gesture_zh }) => {
+        pulseDockKey("toggle_hand_direct");
+        if (state.directHandActive) {
+          disableDirectHandMode();
+          showToast(source_gesture_zh || "双手 OK", "已关闭自由跟手模式，恢复标准语义手势与键鼠控制");
+        } else {
+          enableDirectHandMode();
+        }
+      });
+
       ctrl.on("reset", ({ source_gesture_zh }) => {
         pulseDockKey("reset");
         state.specimenIdx = 0;
@@ -3090,9 +3109,10 @@
           state.directHandActive = true;
           prevHandRoll = null;
           btnHandDirectEl.classList.add("hand-active");
-          btnHandDirectEl.textContent = "🖐️ 跟手开启中";
+          btnHandDirectEl.textContent = "🖐️ 跟手开启中 · 👌👌";
           handPipStateEl.textContent = "等待手掌入镜";
           showToast("🖐️ 自由跟手", "转手腕拧准焦螺旋 · 张合换物镜倍率 · 移手观察模型与玻片");
+          notifyParentState();
           handDetectLoop();
         } catch (err) {
           disableDirectHandMode();
@@ -3115,7 +3135,8 @@
         handVideoEl.srcObject = null;
         handPipEl.classList.remove("visible");
         btnHandDirectEl.classList.remove("hand-active");
-        btnHandDirectEl.textContent = "🖐️ 自由跟手";
+        btnHandDirectEl.textContent = "🖐️ 自由跟手 · 👌👌";
+        notifyParentState();
         prevHandRoll = null;
       }
 
@@ -3235,14 +3256,15 @@
 
       btnIllumEl.onclick = () => ctrl.emitAction("confirm", {}, { source_gesture: "ui_button" });
 
-      function toggleViewMode() {
+      function toggleViewMode(source = "视角切换") {
         state.eyepieceCloseup = !state.eyepieceCloseup;
         btnViewModeEl.classList.toggle("active", state.eyepieceCloseup);
-        btnViewModeEl.textContent = state.eyepieceCloseup ? "🔬 返回整机" : "👁️ 目镜特写";
+        btnViewModeEl.textContent = state.eyepieceCloseup ? "🔬 返回整机 · ✌️✌️" : "👁️ 目镜特写 · ✌️✌️";
         SoundFX.playSwitch();
-        showToast("视角切换", state.eyepieceCloseup ? "已切换至目镜大视野特写" : "已切换至 3D 整机 + 目镜双联视角");
+        showToast(source, state.eyepieceCloseup ? "👁️ 已切换至目镜大视野特写" : "🔬 已切换至 3D 整机 + 目镜双联视角");
+        notifyParentState();
       }
-      btnViewModeEl.onclick = toggleViewMode;
+      btnViewModeEl.onclick = () => toggleViewMode("视角切换");
 
       document.getElementById("btnChallenge").onclick = (ev) => {
         state.challengeMode = !state.challengeMode;
@@ -3286,12 +3308,6 @@
           } else {
             toggleProjection();
           }
-        } else if (ev.key === "h" || ev.key === "H") {
-          ev.preventDefault();
-          btnHandDirectEl.click();
-        } else if (ev.key === "v" || ev.key === "V") {
-          ev.preventDefault();
-          toggleViewMode();
         }
       });
 

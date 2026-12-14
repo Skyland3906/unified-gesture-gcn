@@ -795,8 +795,8 @@
       </button>
 
       <div class="status-group">
-        <button class="tool-btn micro-only-btn" id="btnMicroView" title="切换「整机 + 目镜双联视图」与「目镜大视野特写」(快捷键 V)">👁️ 目镜特写</button>
-        <button class="tool-btn micro-only-btn" id="btnMicroHand" title="开启本地离线 MediaPipe 单手直驱 (快捷键 H)">🖐️ 自由跟手</button>
+        <button class="tool-btn micro-only-btn" id="btnMicroView" title="切换「整机 + 目镜双联视图」与「目镜大视野特写」(手势：双手剪刀手 ✌️✌️ / 快捷键 V)">👁️ 目镜特写 · ✌️✌️</button>
+        <button class="tool-btn micro-only-btn" id="btnMicroHand" title="开启/关闭本地离线 MediaPipe 单手直驱 (手势：双手 OK 👌👌 / 快捷键 H)">🖐️ 自由跟手 · 👌👌</button>
         <button class="tool-btn" id="btnChallenge" title="开启课堂手势互动闯关任务">🎯 课堂闯关</button>
         <button class="tool-btn active" id="btnSound" title="开关拟真教学音效">🔊 音效</button>
         <button class="tool-btn" id="btnProjection" title="大屏投影纯净模式 (快捷键 F)">📺 投影</button>
@@ -3980,9 +3980,9 @@
           toggleProjectionMode();
         } else if (msg.type === "microscopeState") {
           btnMicroView.classList.toggle("active", Boolean(msg.eyepieceCloseup));
-          btnMicroView.textContent = msg.eyepieceCloseup ? "🔬 返回整机" : "👁️ 目镜特写";
+          btnMicroView.textContent = msg.eyepieceCloseup ? "🔬 返回整机 · ✌️✌️" : "👁️ 目镜特写 · ✌️✌️";
           btnMicroHand.classList.toggle("active", Boolean(msg.directHandActive));
-          btnMicroHand.textContent = msg.directHandActive ? "🖐️ 跟手开启中" : "🖐️ 自由跟手";
+          btnMicroHand.textContent = msg.directHandActive ? "🖐️ 跟手开启中 · 👌👌" : "🖐️ 自由跟手 · 👌👌";
           if (state.activeScene === "microscope") {
             document.getElementById("btnChallenge").classList.toggle("active", Boolean(msg.challengeMode));
           }
@@ -4264,6 +4264,28 @@
             ev.source_gesture_zh,
             `📌 曲线已记录 #${rec.no}：${Math.round(water.temp)}℃（${phaseShort}）${evictNote}`
           );
+        }
+      });
+
+      ctrl.on("toggle_view", (ev) => {
+        if (state.activeScene === "microscope") {
+          postToMicroscope({
+            type: "gestureAction",
+            action: "toggle_view",
+            params: {},
+            meta: { source_gesture: ev.source_gesture, source_gesture_zh: ev.source_gesture_zh },
+          });
+        }
+      });
+
+      ctrl.on("toggle_hand_direct", (ev) => {
+        if (state.activeScene === "microscope") {
+          postToMicroscope({
+            type: "gestureAction",
+            action: "toggle_hand_direct",
+            params: {},
+            meta: { source_gesture: ev.source_gesture, source_gesture_zh: ev.source_gesture_zh },
+          });
         }
       });
 
