@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-14 07:38:01 UTC",
+  "generated_at": "2026-12-14 08:14:23 UTC",
   "environment": {
     "os": "Darwin 27.2.0",
     "machine": "arm64",
@@ -34,7 +34,8 @@
     "opposite_cooldown_sec": 1.25,
     "require_left_lock": false,
     "lock_gesture": "static_open_palm",
-    "swipe_min_palms": 0.55,
+    "intent_filter": true,
+    "swipe_min_palms": 0.4,
     "dynamic_hold_frames": 2,
     "dynamic_cooldown_sec": 0.24,
     "dynamic_opposite_cooldown_sec": 0.55,
@@ -59,55 +60,51 @@
     "optimized": {
       "total_frames": 1800,
       "duration_sec": 60.0,
-      "false_triggers": 4,
-      "false_triggers_per_min": 4.0,
+      "false_triggers": 0,
+      "false_triggers_per_min": 0.0,
       "non_idle_frame_rate_pct": 42.34,
-      "triggered_breakdown": {
-        "static_peace": 2,
-        "dynamic_grab_close": 1,
-        "dynamic_push": 1
-      }
+      "triggered_breakdown": {}
     },
-    "false_trigger_reduction_pct": 80.0
+    "false_trigger_reduction_pct": 100.0
   },
   "latency_evaluation": {
     "single_hand_inference": {
       "samples": 80,
-      "mean_ms": 5.013,
-      "p50_ms": 4.962,
-      "p95_ms": 5.691,
-      "p99_ms": 6.056,
-      "max_ms": 6.216
+      "mean_ms": 6.328,
+      "p50_ms": 5.834,
+      "p95_ms": 8.228,
+      "p99_ms": 11.407,
+      "max_ms": 18.511
     },
     "dual_hand_inference": {
       "samples": 80,
-      "mean_ms": 10.292,
-      "p50_ms": 10.242,
-      "p95_ms": 11.293,
-      "p99_ms": 11.97,
-      "max_ms": 13.733
+      "mean_ms": 13.024,
+      "p50_ms": 12.216,
+      "p95_ms": 17.016,
+      "p99_ms": 18.164,
+      "max_ms": 19.177
     },
     "event_engine": {
       "samples": 80,
-      "mean_ms": 0.006,
+      "mean_ms": 0.005,
       "p50_ms": 0.005,
-      "p95_ms": 0.012,
-      "p99_ms": 0.02,
-      "max_ms": 0.03
+      "p95_ms": 0.008,
+      "p99_ms": 0.012,
+      "max_ms": 0.015
     },
     "websocket_roundtrip": {
       "samples": 40,
-      "mean_ms": 4.522,
-      "p50_ms": 4.465,
-      "p95_ms": 5.077,
-      "p99_ms": 5.357,
-      "max_ms": 5.524
+      "mean_ms": 6.571,
+      "p50_ms": 6.546,
+      "p95_ms": 7.168,
+      "p99_ms": 7.197,
+      "max_ms": 7.206
     },
     "swipe_onset_trigger": {
-      "triggered_trials": 7,
+      "triggered_trials": 12,
       "total_trials": 12,
-      "mean_frames_at_30fps": 16.29,
-      "mean_ms_at_30fps": 543.0
+      "mean_frames_at_30fps": 10.75,
+      "mean_ms_at_30fps": 358.3
     }
   },
   "multi_distance_evaluation": {
