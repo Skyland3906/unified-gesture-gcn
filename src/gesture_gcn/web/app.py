@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 import mimetypes
 import threading
 import time
@@ -1624,7 +1625,14 @@ def create_app(
                         lms,
                         ts=now,
                         gesture=gesture,
-                        capture_ts=float(capture_ts) if isinstance(capture_ts, (int, float)) else None,
+                        # `t` is client-controlled and JSON allows the bare tokens NaN /
+                        # Infinity; `PointerTracker` sanitises it again, but reject it here
+                        # too so a non-finite value never enters the pipeline at all.
+                        capture_ts=(
+                            float(capture_ts)
+                            if isinstance(capture_ts, (int, float)) and math.isfinite(capture_ts)
+                            else None
+                        ),
                     )
                     if frame is not None:
                         tracked.add(hand)

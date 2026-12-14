@@ -220,6 +220,23 @@ class PointerTracker:
         ratio = math.hypot(x4 - x8, y4 - y8) / palm_scale
         return (0.5 * (x0 + x9), 0.5 * (y0 + y9), ratio)
 
+    @staticmethod
+    def _finite_ts(value: object) -> float | None:
+        """Coerce a caller-supplied timestamp to a finite float, or None.
+
+        Timestamps arrive from untrusted clients: JSON permits the bare tokens `NaN`
+        and `Infinity`, and a string or object can show up just as easily. Returning
+        None lets the caller fall back to the server clock instead of propagating a
+        value that would either poison the 1€ filter or make the payload unparseable.
+        """
+        if value is None:
+            return None
+        try:
+            coerced = float(value)  # type: ignore[arg-type]
+        except (TypeError, ValueError, OverflowError):
+            return None
+        return coerced if math.isfinite(coerced) else None
+
     def update(
         self,
         landmarks: list[list[float]],
@@ -230,12 +247,20 @@ class PointerTracker:
         measured = self.measure(landmarks)
         if measured is None:
             return None
-        now = time.time() if ts is None else float(ts)
+        # A non-finite `ts` would make `dt` NaN inside the filter, and because the
+        # filter carries `_x_prev`/`_dx_prev`/`_t_prev` across frames that NaN would
+        # never wash out — every later frame would be NaN. Fall back to the server
+        # clock rather than drop the frame.
+        now = self._finite_ts(ts)
+        now = time.time() if now is None else now
+        # `capture_ts` is echoed straight back to the browser, so a NaN/Infinity here
+        # would produce a payload `JSON.parse` rejects. Drop it instead.
+        capture_ts = self._finite_ts(capture_ts)
         # The 1€ filter is dt-driven, so it must see the *capture* cadence rather than the
         # arrival cadence (a burst over a laggy link would otherwise look like huge speed).
         t_filter = now
         if capture_ts is not None:
-            candidate = float(capture_ts) / 1000.0
+            candidate = capture_ts / 1000.0
             if abs(now - candidate) < 5.0:  # same clock era -> trust the browser timestamp
                 t_filter = candidate
         px, py, ratio = measured
