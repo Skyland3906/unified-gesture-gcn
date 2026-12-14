@@ -6,8 +6,10 @@ import asyncio
 import logging
 import mimetypes
 import threading
+import time
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any, Literal
+from uuid import uuid4
 
 logger = logging.getLogger(__name__)
 
@@ -42,11 +44,16 @@ from gesture_gcn.inference.custom_registry import (
     SemanticActionBinding,
 )
 from gesture_gcn.inference.events import (
+    DEFAULT_RESPONSIVE_CONFIG,
     PRESET_GESTURES,
     ControlConfig,
     EventBroadcaster,
     GestureEventEngine,
+    action_for_gesture,
 )
+from gesture_gcn.inference.latency import LatencyMonitor
+from gesture_gcn.inference.pointer import PointerStreamHub, pointer_schema
+from gesture_gcn.inference.profiles import ProfileManager
 from gesture_gcn.inference.recognizer import CustomPrototype, GestureRecognizer
 from gesture_gcn.inference.recorder import CustomGestureStore
 from gesture_gcn.models.network import UnifiedGestureGCN
@@ -103,6 +110,25 @@ class TriggerActionRequest(BaseModel):
     action: str = Field(..., min_length=1, max_length=48)
     params: dict[str, Any] = Field(default_factory=dict)
     source_gesture: str = Field(default="api_trigger", max_length=64)
+
+
+LatencyMs = Annotated[float, Field(ge=0.0, le=60000.0, allow_inf_nan=False)]
+
+
+class LatencySampleRequest(BaseModel):
+    stage: Literal["actuation", "event_to_key", "frame_to_key"] = "actuation"
+    value_ms: LatencyMs | None = None
+    samples: list[LatencyMs] | None = Field(default=None, min_length=1, max_length=240)
+
+
+class ProfileActivateRequest(BaseModel):
+    id: str = Field(..., min_length=1, max_length=32)
+
+
+class ProfileContextRequest(BaseModel):
+    process: str | None = Field(default=None, max_length=160)
+    title: str | None = Field(default=None, max_length=240)
+    auto: bool = True
 
 
 class UploadCaseRequest(BaseModel):
@@ -165,7 +191,23 @@ class _AppState:
             "message": "就绪",
             "error": None,
         }
-        self.event_engine = GestureEventEngine()
+        # P0: boot with the low-latency preset (2-frame confirm / 240 ms dynamic cooldown)
+        self.event_engine = GestureEventEngine(
+            ControlConfig(**DEFAULT_RESPONSIVE_CONFIG.model_dump())
+        )
+        self.latency = LatencyMonitor()
+        self.pointer_hub = PointerStreamHub()
+        # Passive listeners (desktop laser overlay, projector HUD) that only *read*
+        # the smoothed stream, so one browser tab can drive any number of overlays.
+        self.pointer_subs: set[Any] = set()
+        self.profiles = self.load_profiles(project_root / "configs" / "profiles.yaml")
+        self.profile_context: dict[str, Any] = {
+            "process": None,
+            "title": None,
+            "auto": True,
+            "matched": None,
+            "updated_at": 0.0,
+        }
         self.broadcaster = EventBroadcaster()
         self.action_broadcaster = EventBroadcaster()
         self.overlay_hub = OverlayStateHub(
@@ -176,6 +218,55 @@ class _AppState:
         self.overlay_manager = OverlayProcessManager(project_root)
         self.case_store = TeachingCaseStore(cases_dir or (project_root / "data" / "cases"))
         self.sync_custom_gestures()
+        # A profile may start with control disabled (e.g. "纯演示")
+        self.user_enabled = True
+        self.sync_profile_control()
+
+    # -- scenario profiles -------------------------------------------------
+    def load_profiles(self, path: Path) -> ProfileManager:
+        if path.exists():
+            try:
+                return ProfileManager.from_file(path)
+            except Exception as exc:  # pragma: no cover - config guard
+                logger.warning("Failed to load profiles from %s (%s); using defaults", path, exc)
+        return ProfileManager.default()
+
+    def sync_profile_control(self) -> dict[str, Any]:
+        """Push the active profile's control switches into the live event engine."""
+        profile = self.profiles.active
+        enabled = self.user_enabled and bool(profile.control.get("enabled", True))
+        self.event_engine.update_config(
+            self.event_engine.config.model_copy(update={"enabled": enabled})
+        )
+        return self.event_engine.config.model_dump()
+
+    def allows_semantic(self, action: str) -> bool:
+        return self.profiles.active.semantic and self.profiles.allows_action(action)
+
+    async def emit_gesture(self, event: dict[str, Any], frame_ts: float | None) -> None:
+        """Filter each channel by the action actually bound to it."""
+        enriched = self.enrich_gesture_event(event)
+        if frame_ts is not None:
+            enriched = {**enriched, "frame_ts_ms": frame_ts}
+        pc_action = (enriched.get("pc_action") or {}).get("action")
+        pc_action = pc_action or action_for_gesture(enriched["gesture"])
+        if self.profiles.active.system_control and self.profiles.allows_action(pc_action):
+            await self.broadcaster.broadcast(enriched)
+        semantic = translate_gesture_event(
+            enriched,
+            extra_map=self.registry.semantic_action_map(),
+            zh_names=self.registry.zh_name_map(),
+        )
+        if semantic is not None and self.allows_semantic(semantic["action"]):
+            await self.action_broadcaster.broadcast(semantic)
+
+    def activate_profile(self, profile_id: str) -> dict[str, Any]:
+        previous = self.profiles.active_id
+        self.profiles.activate(profile_id)
+        if previous != profile_id:
+            self.event_engine.reset()
+        control = self.sync_profile_control()
+        return {**self.profiles.snapshot(), "control": control}
 
     def sync_custom_gestures(self) -> None:
         """Rebuild active few-shot custom prototypes and sync overlay/recognizer metadata."""
@@ -461,6 +552,8 @@ def create_app(
             params=req.params,
             source_gesture=req.source_gesture,
         )
+        if not state.event_engine.config.enabled or not state.allows_semantic(action_evt["action"]):
+            raise HTTPException(status_code=403, detail="当前场景已禁用该动作")
         await state.action_broadcaster.broadcast(action_evt)
         return {
             "dispatched": True,
@@ -491,6 +584,8 @@ def create_app(
                 **state.event_engine.config.model_dump(),
                 "subscribers": state.broadcaster.subscriber_count,
             },
+            "profile": state.profiles.snapshot(),
+            "latency": state.latency.snapshot(),
         }
 
     @app.get("/api/gestures")
@@ -514,7 +609,13 @@ def create_app(
 
     @app.post("/api/control/config")
     async def update_control_config(cfg_req: ControlConfig) -> dict[str, Any]:
-        updated = state.event_engine.update_config(cfg_req)
+        # Older clients send only the toggle and classic fields. Explicit null still
+        # removes an optional override, while absent keys keep their current values.
+        merged = state.event_engine.config.model_copy(update=cfg_req.model_dump(exclude_unset=True))
+        if "enabled" in cfg_req.model_fields_set:
+            state.user_enabled = cfg_req.enabled
+        merged.enabled = state.user_enabled and bool(state.profiles.active.control.get("enabled", True))
+        updated = state.event_engine.update_config(merged)
         payload = {
             **updated.model_dump(),
             "subscribers": state.broadcaster.subscriber_count,
@@ -526,6 +627,96 @@ def create_app(
         snap = state.overlay_hub.set_control_enabled(updated.enabled)
         await state.overlay_broadcaster.broadcast(snap)
         return payload
+
+    async def _broadcast_profile(snap: dict[str, Any]) -> None:
+        payload = {"event": "profile_changed", **snap}
+        await state.broadcaster.broadcast(payload)
+        await state.action_broadcaster.broadcast(payload)
+        overlay_snap = state.overlay_hub.set_control_enabled(
+            state.event_engine.config.enabled
+        )
+        await state.overlay_broadcaster.broadcast(overlay_snap)
+
+    @app.get("/api/latency")
+    async def get_latency() -> dict[str, Any]:
+        return state.latency.snapshot()
+
+    @app.post("/api/latency")
+    async def post_latency(req: LatencySampleRequest) -> dict[str, Any]:
+        """Accept actuation timings reported by the standalone PC controller."""
+        if (req.samples is None) == (req.value_ms is None):
+            raise HTTPException(status_code=422, detail="Provide either samples or value_ms")
+        values = req.samples if req.samples is not None else [req.value_ms]
+        for value in values:
+            state.latency.record(req.stage, float(value))
+        return {"recorded": True, "stage": req.stage, "count": len(values)}
+
+    @app.post("/api/latency/reset")
+    async def reset_latency() -> dict[str, Any]:
+        state.latency.reset()
+        return state.latency.snapshot()
+
+    @app.get("/api/pointer/schema")
+    async def get_pointer_schema() -> dict[str, Any]:
+        return {
+            **pointer_schema(),
+            "tracked_hands": len(state.pointer_hub.keys()),
+        }
+
+    @app.get("/api/profiles")
+    async def list_profiles() -> dict[str, Any]:
+        return {
+            **state.profiles.snapshot(),
+            "control": state.event_engine.config.model_dump(),
+            "context": dict(state.profile_context),
+        }
+
+    @app.post("/api/profiles/active")
+    async def set_active_profile(req: ProfileActivateRequest) -> dict[str, Any]:
+        try:
+            snap = state.activate_profile(req.id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=f"场景不存在：{req.id}") from exc
+        await _broadcast_profile(snap)
+        return snap
+
+    @app.get("/api/profiles/context")
+    async def get_profile_context() -> dict[str, Any]:
+        return {
+            "context": dict(state.profile_context),
+            "active": state.profiles.active_id,
+            "control": state.event_engine.config.model_dump(),
+        }
+
+    @app.post("/api/profiles/context")
+    async def update_profile_context(req: ProfileContextRequest) -> dict[str, Any]:
+        """Foreground app report from `pc_controller --auto-profile`.
+
+        Matches the first profile whose auto rules hit the process / window title and
+        switches to it, which is what makes "切回 PPT 自动恢复翻页" work.
+        """
+        matched = state.profiles.resolve_auto(req.process, req.title)
+        state.profile_context.update(
+            {
+                "process": req.process,
+                "title": req.title,
+                "auto": bool(req.auto),
+                "matched": matched,
+                "updated_at": round(time.time(), 3),
+            }
+        )
+        switched = False
+        if req.auto and matched and matched != state.profiles.active_id:
+            snap = state.activate_profile(matched)
+            await _broadcast_profile(snap)
+            switched = True
+        return {
+            "context": dict(state.profile_context),
+            "matched": matched,
+            "active": state.profiles.active_id,
+            "switched": switched,
+            "control": state.event_engine.config.model_dump(),
+        }
 
     def _resolve_local_overlay_ws_url(request: Request) -> str:
         port = request.url.port
@@ -580,7 +771,8 @@ def create_app(
                     await websocket.send_json({"event": "pong"})
                 elif act == "toggle_control":
                     cur = state.event_engine.config.model_copy()
-                    cur.enabled = not cur.enabled
+                    state.user_enabled = not cur.enabled
+                    cur.enabled = state.user_enabled and bool(state.profiles.active.control.get("enabled", True))
                     updated = state.event_engine.update_config(cur)
                     await state.broadcaster.broadcast(
                         {"event": "config_updated", "config": updated.model_dump()}
@@ -609,6 +801,7 @@ def create_app(
                     "event": "connected",
                     "labels": state.recognizer.labels,
                     "config": state.event_engine.config.model_dump(),
+                    "profile": state.profiles.active.to_dict(),
                 }
             )
             while True:
@@ -630,6 +823,7 @@ def create_app(
                     "event": "connected",
                     "labels": state.recognizer.labels,
                     "config": state.event_engine.config.model_dump(),
+                    "profile": state.profiles.active.to_dict(),
                     "schema": get_actions_schema(),
                 }
             )
@@ -1098,7 +1292,16 @@ def create_app(
                     await websocket.send_json({"status": "training"})
                     continue
 
-                # Preferred batched protocol: {"hands": {"Left": [[...]], "Right": [[...]]}}
+                capture_ts = msg.get("t")
+                if isinstance(capture_ts, (int, float)):
+                    elapsed = time.time() * 1000.0 - capture_ts
+                    if 0 <= elapsed <= 60000:
+                        state.latency.record("capture_to_server", elapsed)
+                    else:
+                        capture_ts = None
+                else:
+                    capture_ts = None
+
                 hands_payload = msg.get("hands")
                 if isinstance(hands_payload, dict) and hands_payload:
                     seqs_by_key: dict[str, torch.Tensor] = {}
@@ -1126,9 +1329,12 @@ def create_app(
                     if not seqs_by_key:
                         continue
 
+                    t_infer = time.perf_counter()
                     preds = await asyncio.to_thread(_run_predict_batch, seqs_by_key)
+                    state.latency.record("infer", (time.perf_counter() - t_infer) * 1000.0)
                     results: dict[str, Any] = {}
                     fired_events: list[dict[str, Any]] = []
+                    t_decision = time.perf_counter()
 
                     # Plan A: Two-hand continuous step zoom (overrides single-hand swipes while active)
                     suppress_single = False
@@ -1168,16 +1374,16 @@ def create_app(
                             with state.infer_lock:
                                 state.recognizer.reset_smoothing(k, keep_swipe_guard=True)
 
+                    state.latency.record(
+                        "decision", (time.perf_counter() - t_decision) * 1000.0
+                    )
+                    t_broadcast = time.perf_counter()
                     for evt in fired_events:
-                        enriched = state.enrich_gesture_event(evt)
-                        await state.broadcaster.broadcast(enriched)
-                        action_evt = translate_gesture_event(
-                            enriched,
-                            extra_map=state.registry.semantic_action_map(),
-                            zh_names=state.registry.zh_name_map(),
+                        await state.emit_gesture(evt, capture_ts)
+                    if fired_events:
+                        state.latency.record(
+                            "broadcast", (time.perf_counter() - t_broadcast) * 1000.0
                         )
-                        if action_evt is not None:
-                            await state.action_broadcaster.broadcast(action_evt)
 
                     overlay_snap = state.overlay_hub.update_frame(
                         results_by_hand=results,
@@ -1202,6 +1408,9 @@ def create_app(
                     }
                     if zoom_evt is not None:
                         resp["triggered_event"] = zoom_evt
+                    resp["server_ts"] = round(time.time(), 3)
+                    if isinstance(capture_ts, (int, float)):
+                        resp["t"] = capture_ts
                     await websocket.send_json(resp)
                     continue
 
@@ -1229,15 +1438,7 @@ def create_app(
 
                 evt = state.event_engine.process(hand, preds[k])
                 if evt is not None:
-                    enriched = state.enrich_gesture_event(evt)
-                    await state.broadcaster.broadcast(enriched)
-                    action_evt = translate_gesture_event(
-                        enriched,
-                        extra_map=state.registry.semantic_action_map(),
-                        zh_names=state.registry.zh_name_map(),
-                    )
-                    if action_evt is not None:
-                        await state.action_broadcaster.broadcast(action_evt)
+                    await state.emit_gesture(evt, capture_ts)
                 payload = serialize_pred(hand, preds[k], triggered_event=evt)
                 overlay_snap = state.overlay_hub.update_frame(
                     results_by_hand={hand: payload},
@@ -1261,5 +1462,89 @@ def create_app(
                 loop.create_task(state.overlay_broadcaster.broadcast(snap))
             except RuntimeError:
                 logger.debug("Event loop closed before overlay reset broadcast")
+
+    @app.websocket("/ws/pointer")
+    async def ws_pointer(websocket: WebSocket) -> None:
+        """Continuous pointer/pinch stream (smoothed) for air-drag, laser pointer, 3D rotate."""
+        await websocket.accept()
+        source = uuid4().hex
+        prefix = source + ":"
+        tracked: set[str] = set()
+
+        async def publish(frames: list[dict[str, Any]], *, echo: bool = False) -> None:
+            if not frames:
+                return
+            payload = {
+                "type": "pointer_batch", "source": source, "frames": frames,
+                "ts": round(time.time(), 3),
+            }
+            if echo:
+                await websocket.send_json(payload)
+            for sub in state.pointer_subs.copy():
+                if sub is websocket:
+                    continue
+                try:
+                    await sub.send_json(payload)
+                except (WebSocketDisconnect, OSError, RuntimeError):
+                    state.pointer_subs.discard(sub)
+
+        def lost(hand: str) -> dict[str, str]:
+            tracked.discard(hand)
+            state.pointer_hub.release(prefix + hand)
+            return {"type": "pointer_lost", "hand": hand}
+
+        try:
+            while True:
+                msg = await websocket.receive_json()
+                action = msg.get("action")
+                if action == "subscribe":
+                    # Read-only client: never sends landmarks, only consumes frames
+                    state.pointer_subs.add(websocket)
+                    await websocket.send_json({"status": "subscribed"})
+                    continue
+                if action == "reset":
+                    hand = msg.get("hand")
+                    removed = [hand] if hand in ("Left", "Right") else sorted(tracked)
+                    await publish([lost(side) for side in removed])
+                    await websocket.send_json({"status": "reset", "hand": hand})
+                    continue
+
+                hands_payload = msg.get("hands")
+                if not isinstance(hands_payload, dict) or not hands_payload:
+                    continue
+
+                capture_ts = msg.get("t")
+                now = time.time()
+                gesture = str(msg.get("gesture") or "")
+                frames: list[dict[str, Any]] = []
+                for raw_hand, lms in hands_payload.items():
+                    hand = "Left" if raw_hand == "Left" else "Right"
+                    key = f"{prefix}{hand}"
+                    if (
+                        not lms or not state.profiles.active.semantic
+                        or not state.event_engine.config.enabled
+                    ):
+                        frames.append(lost(hand))
+                        continue
+                    frame = state.pointer_hub.update(
+                        key,
+                        hand,
+                        lms,
+                        ts=now,
+                        gesture=gesture,
+                        capture_ts=float(capture_ts) if isinstance(capture_ts, (int, float)) else None,
+                    )
+                    if frame is not None:
+                        tracked.add(hand)
+                        frames.append(frame)
+                    else:
+                        frames.append(lost(hand))
+                await publish(frames, echo=True)
+        except WebSocketDisconnect:
+            return
+        finally:
+            state.pointer_subs.discard(websocket)
+            await publish([lost(side) for side in sorted(tracked)])
+            state.pointer_hub.reset(prefix)
 
     return app

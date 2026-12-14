@@ -1,0 +1,45 @@
+# Scenario profiles for the Unified Gesture GCN controller.
+#
+# Each profile decides three things:
+#   system_control : may the PC controller inject real OS keys / mouse wheel?
+#   semantic       : may semantic actions be broadcast to web scenes (/ws/actions)?
+#   blocked_actions: deny list for every consumer (supports ppt_* / zoom_* wildcards)
+#
+# auto_rules match the foreground process / window title reported once per second by
+# `python scripts/pc_controller.py --auto-profile`. First matching profile wins.
+
+active: ppt
+
+profiles:
+  - id: ppt
+    name: PPT 演讲
+    description: 翻页、缩放、放映控制全部开启，适合讲台与投影场景
+    system_control: true
+    semantic: true
+    blocked_actions: []
+    control:
+      enabled: true
+    auto_rules:
+      - process: ["powerpnt", "powerpoint", "wpp", "wps office", "keynote", "impress", "soffice", "acrobat"]
+
+  - id: science
+    name: 科学实验
+    description: 只驱动网页实验与 3D 教学模型，屏蔽 PowerPoint / 缩放等系统快捷键
+    system_control: false
+    semantic: true
+    blocked_actions: ["ppt_*", "zoom_*", "volume_*", "media_*", "ppt_toggle_show"]
+    control:
+      enabled: true
+    auto_rules:
+      - process: ["chrome", "msedge", "microsoft edge", "firefox", "safari", "arc"]
+        title: ["互动实验室", "science", "microscope", "显微镜", "太阳系", "水的三态", "案例", "实验室"]
+
+  - id: idle
+    name: 纯演示
+    description: 暂停所有手势触发，只保留识别与骨架显示
+    system_control: false
+    semantic: false
+    blocked_actions: ["*"]
+    control:
+      enabled: false
+    auto_rules: []

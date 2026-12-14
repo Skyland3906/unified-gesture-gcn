@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-07 08:45:29 UTC",
+  "generated_at": "2026-12-14 07:38:01 UTC",
   "environment": {
     "os": "Darwin 27.2.0",
     "machine": "arm64",
@@ -25,6 +25,23 @@
       "static_peace"
     ]
   },
+  "control": {
+    "enabled": true,
+    "confidence_threshold": 0.72,
+    "dynamic_confidence_threshold": 0.65,
+    "hold_frames": 4,
+    "cooldown_sec": 0.55,
+    "opposite_cooldown_sec": 1.25,
+    "require_left_lock": false,
+    "lock_gesture": "static_open_palm",
+    "swipe_min_palms": 0.55,
+    "dynamic_hold_frames": 2,
+    "dynamic_cooldown_sec": 0.24,
+    "dynamic_opposite_cooldown_sec": 0.55,
+    "fast_path_confidence": 0.93,
+    "fast_path_motion": 0.18,
+    "max_triggers_per_sec": 6
+  },
   "false_trigger_evaluation": {
     "baseline": {
       "total_frames": 1800,
@@ -42,56 +59,55 @@
     "optimized": {
       "total_frames": 1800,
       "duration_sec": 60.0,
-      "false_triggers": 6,
-      "false_triggers_per_min": 6.0,
+      "false_triggers": 4,
+      "false_triggers_per_min": 4.0,
       "non_idle_frame_rate_pct": 42.34,
       "triggered_breakdown": {
         "static_peace": 2,
-        "dynamic_swipe_up": 2,
         "dynamic_grab_close": 1,
         "dynamic_push": 1
       }
     },
-    "false_trigger_reduction_pct": 70.0
+    "false_trigger_reduction_pct": 80.0
   },
   "latency_evaluation": {
     "single_hand_inference": {
       "samples": 80,
-      "mean_ms": 5.859,
-      "p50_ms": 5.799,
-      "p95_ms": 6.4,
-      "p99_ms": 7.281,
-      "max_ms": 9.585
+      "mean_ms": 5.013,
+      "p50_ms": 4.962,
+      "p95_ms": 5.691,
+      "p99_ms": 6.056,
+      "max_ms": 6.216
     },
     "dual_hand_inference": {
       "samples": 80,
-      "mean_ms": 11.442,
-      "p50_ms": 11.387,
-      "p95_ms": 12.222,
-      "p99_ms": 15.118,
-      "max_ms": 25.627
+      "mean_ms": 10.292,
+      "p50_ms": 10.242,
+      "p95_ms": 11.293,
+      "p99_ms": 11.97,
+      "max_ms": 13.733
     },
     "event_engine": {
       "samples": 80,
-      "mean_ms": 0.004,
-      "p50_ms": 0.004,
-      "p95_ms": 0.005,
-      "p99_ms": 0.01,
-      "max_ms": 0.019
+      "mean_ms": 0.006,
+      "p50_ms": 0.005,
+      "p95_ms": 0.012,
+      "p99_ms": 0.02,
+      "max_ms": 0.03
     },
     "websocket_roundtrip": {
       "samples": 40,
-      "mean_ms": 6.364,
-      "p50_ms": 6.323,
-      "p95_ms": 6.85,
-      "p99_ms": 7.065,
-      "max_ms": 7.1
+      "mean_ms": 4.522,
+      "p50_ms": 4.465,
+      "p95_ms": 5.077,
+      "p99_ms": 5.357,
+      "max_ms": 5.524
     },
     "swipe_onset_trigger": {
       "triggered_trials": 7,
       "total_trials": 12,
-      "mean_frames_at_30fps": 20.14,
-      "mean_ms_at_30fps": 671.3
+      "mean_frames_at_30fps": 16.29,
+      "mean_ms_at_30fps": 543.0
     }
   },
   "multi_distance_evaluation": {

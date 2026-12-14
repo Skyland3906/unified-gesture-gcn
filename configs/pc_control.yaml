@@ -16,6 +16,10 @@ presentation_app: "auto"
 zoom_method: "ctrl_wheel"
 zoom_steps: 1
 
+# P0: drop gesture events older than this many seconds instead of replaying a backlog.
+# Keep it slightly above the camera frame interval (~33 ms) but far below one keypress.
+max_event_age_sec: 0.35
+
 # Gesture -> Action mapping
 # hand: "Any" | "Right" | "Left"
 # Supported built-in actions:

@@ -254,6 +254,11 @@
           return;
         }
 
+        if (msg.event === "profile_changed" && msg.control) {
+          this._setStatus({ controlEnabled: Boolean(msg.control.enabled) });
+          return;
+        }
+
         if (msg.event === "config_updated" && msg.config) {
           this._setStatus({ controlEnabled: Boolean(msg.config.enabled) });
           return;
@@ -388,7 +393,318 @@
     }
   }
 
+  /**
+   * PointerStreamClient — continuous mid-air pointer / pinch stream (`/ws/pointer`)
+   *
+   * Discrete gesture events tell you *what* happened; this stream tells you *where* the
+   * hand is, every camera frame, already smoothed server-side by a 1€ filter, with a
+   * hysteresis-latched `pinching` flag for grab / release.
+   *
+   * Usage (laser pointer / 3D rotation / air drag):
+   *   const ptr = new PointerStreamClient();
+   *   ptr.on("move", ({x, y}) => { cursor.style.left = `${x * innerWidth}px`; });
+   *   ptr.on("pinchstart", () => model.startRotate());
+   *   ptr.on("drag", ({dx, dy}) => model.rotate(dx * 180, dy * 180));
+   *   ptr.connect();
+   *   // Feed the same landmark frames you send to /ws/predict:
+   *   ptr.sendHands({ Right: landmarks }, { gesture: label });
+   *
+   * `ptr.enableLaserOverlay()` gives you a ready-made air-laser dot for slide talks.
+   */
+  class PointerStreamClient {
+    constructor(options = {}) {
+      const defaults = resolveDefaultUrls();
+      this.wsUrl =
+        options.wsUrl ||
+        (defaults.wsUrl || "").replace("/ws/actions", "/ws/pointer") ||
+        "ws://127.0.0.1:8000/ws/pointer";
+      this.hand = options.hand || "Any";
+      this.autoReconnect = options.autoReconnect !== false;
+      this.reconnectBaseMs = options.reconnectBaseMs || 1200;
+      this.reconnectMaxMs = options.reconnectMaxMs || 6000;
+      this._listeners = new Map();
+      this._ws = null;
+      this._reconnectTimer = null;
+      this._attempts = 0;
+      this._closedByUser = false;
+      this._positions = new Map();
+      this._grab = null;
+      this._status = { connected: false, url: this.wsUrl, lastError: null, frames: 0 };
+    }
+
+    on(eventName, handler) {
+      if (typeof handler !== "function") return () => {};
+      if (!this._listeners.has(eventName)) this._listeners.set(eventName, new Set());
+      this._listeners.get(eventName).add(handler);
+      return () => this.off(eventName, handler);
+    }
+
+    off(eventName, handler) {
+      const set = this._listeners.get(eventName);
+      if (set) set.delete(handler);
+    }
+
+    getStatus() {
+      return Object.assign({}, this._status);
+    }
+
+    connect() {
+      if (this._ws && this._ws.readyState < 2) return this;
+      this._closedByUser = false;
+      this._open();
+      return this;
+    }
+
+    disconnect() {
+      this._closedByUser = true;
+      this._releaseAll();
+      this._clearTimer();
+      if (this._ws) {
+        try {
+          this._ws.close();
+        } catch (_) {
+          /* ignore */
+        }
+        this._ws = null;
+      }
+      this._setStatus({ connected: false });
+    }
+
+    /**
+     * Push one camera frame. `hands` uses the same shape as /ws/predict:
+     * `{ Left: [[x,y,z] x21], Right: [...] }`. `t` is the capture time (epoch ms)
+     * so the server can measure browser→server latency.
+     */
+    sendHands(hands, meta = {}) {
+      if (!this._ws || this._ws.readyState !== WebSocket.OPEN) return false;
+      const payload = {
+        hands: hands || {},
+        t: meta.t || Date.now(),
+        gesture: meta.gesture || "",
+      };
+      try {
+        this._ws.send(JSON.stringify(payload));
+        return true;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    reset(hand) {
+      if (this._ws && this._ws.readyState === WebSocket.OPEN) {
+        try {
+          this._ws.send(JSON.stringify({ action: "reset", hand: hand || null }));
+        } catch (_) {
+          /* ignore */
+        }
+      }
+    }
+
+    /** Ready-made translucent always-on-top laser dot bound to the pointer stream. */
+    enableLaserOverlay(opts = {}) {
+      const color = opts.color || "#ff3b30";
+      const core = opts.size || 14;
+      const doc = document;
+      const dot = doc.createElement("div");
+      dot.style.cssText = [
+        "position:fixed",
+        "left:0",
+        "top:0",
+        "width:" + core + "px",
+        "height:" + core + "px",
+        "margin-left:" + -core / 2 + "px",
+        "margin-top:" + -core / 2 + "px",
+        "border-radius:50%",
+        "pointer-events:none",
+        "z-index:2147483000",
+        "opacity:0",
+        "transition:opacity .12s linear, box-shadow .12s linear",
+        "background:radial-gradient(circle at 35% 35%, #fff 0%, " + color + " 55%, rgba(255,59,48,0) 72%)",
+        "box-shadow:0 0 12px " + color,
+        "will-change:transform",
+      ].join(";");
+      const ring = doc.createElement("div");
+      ring.style.cssText = [
+        "position:fixed",
+        "left:0",
+        "top:0",
+        "width:" + core * 2.2 + "px",
+        "height:" + core * 2.2 + "px",
+        "margin-left:" + -core * 1.1 + "px",
+        "margin-top:" + -core * 1.1 + "px",
+        "border-radius:50%",
+        "border:2px solid " + color,
+        "pointer-events:none",
+        "z-index:2147482999",
+        "opacity:0",
+        "transition:opacity .12s linear, transform .08s linear",
+        "will-change:transform",
+      ].join(";");
+      doc.body.appendChild(ring);
+      doc.body.appendChild(dot);
+
+      let lastMove = 0;
+      let lastPointer = null;
+      const hide = () => {
+        dot.style.opacity = "0";
+        ring.style.opacity = "0";
+      };
+      const unsub = this.on("frame", (f) => {
+        if (this.hand !== "Any" && f.hand !== this.hand) return;
+        lastPointer = f.pointerId;
+        const px = (opts.mirror === false ? f.x : 1 - f.x) * window.innerWidth;
+        const py = f.y * window.innerHeight;
+        dot.style.transform = "translate(" + px + "px," + py + "px)";
+        ring.style.transform =
+          "translate(" + px + "px," + py + "px) scale(" + (0.8 + f.strength * 0.5) + ")";
+        dot.style.opacity = "1";
+        ring.style.opacity = f.pinching ? "0.95" : "0.35";
+        lastMove = performance.now();
+      });
+      const unsubLost = this.on("lost", (f) => { if (f.pointerId === lastPointer) hide(); });
+      const timer = setInterval(() => {
+        if (performance.now() - lastMove > 400) hide();
+      }, 200);
+      return {
+        element: dot,
+        destroy: () => {
+          clearInterval(timer);
+          unsub();
+          unsubLost();
+          dot.remove();
+          ring.remove();
+        },
+      };
+    }
+
+    _releaseAll() {
+      for (const [pointerId, frame] of this._positions) {
+        this._updatePointer({ type: "pointer_lost", hand: frame.hand, pointerId });
+      }
+    }
+
+    _updatePointer(frame) {
+      const id = frame.pointerId;
+      const prev = this._positions.get(id);
+      if (frame.type === "pointer_lost") {
+        this._positions.delete(id);
+        if (this._grab === id) {
+          this._grab = null;
+          this._dispatch("pinchend", frame);
+        }
+        if (prev) this._dispatch("lost", frame);
+        return;
+      }
+      this._positions.set(id, frame);
+      this._dispatch("frame", frame);
+      this._setStatus({ frames: this._status.frames + 1 });
+      const dx = prev ? frame.x - prev.x : 0;
+      const dy = prev ? frame.y - prev.y : 0;
+      this._dispatch("move", { ...frame, dx, dy });
+      // Only the hand that started a grab can drag or release it. A second
+      // hand must start a new pinch after release to take ownership.
+      if (this._grab === null && frame.pinching && !(prev && prev.pinching)) {
+        this._grab = id;
+        this._dispatch("pinchstart", frame);
+      } else if (this._grab === id) {
+        if (!frame.pinching) {
+          this._grab = null;
+          this._dispatch("pinchend", frame);
+        } else if (dx !== 0 || dy !== 0) {
+          this._dispatch("drag", { ...frame, dx, dy });
+        }
+      }
+    }
+
+    _open() {
+      this._clearTimer();
+      let ws;
+      try {
+        ws = new WebSocket(this.wsUrl);
+      } catch (err) {
+        this._setStatus({ connected: false, lastError: String(err) });
+        this._reconnect();
+        return;
+      }
+      this._ws = ws;
+
+      ws.onopen = () => {
+        if (this._ws !== ws) return;
+        this._attempts = 0;
+        // 订阅者注册：服务端只把帧 fan-out 给发过 subscribe 的连接
+        try {
+          ws.send(JSON.stringify({ action: "subscribe" }));
+        } catch (_) {}
+        this._setStatus({ connected: true, lastError: null });
+      };
+
+      ws.onmessage = (ev) => {
+        if (this._ws !== ws) return;
+        let msg;
+        try {
+          msg = JSON.parse(ev.data);
+        } catch (_) {
+          return;
+        }
+        if (msg.type !== "pointer_batch") return;
+        const frames = Array.isArray(msg.frames) ? msg.frames : [];
+        for (const frame of frames) {
+          if (this.hand !== "Any" && frame.hand !== this.hand) continue;
+          const pointerId = (msg.source || "default") + ":" + frame.hand;
+          this._updatePointer({ ...frame, pointerId });
+        }
+      };
+
+      ws.onerror = () => this._setStatus({ lastError: "指针流连接异常" });
+      ws.onclose = () => {
+        if (this._ws !== ws) return;
+        this._clearTimer();
+        this._setStatus({ connected: false });
+        this._releaseAll();
+        if (!this._closedByUser && this.autoReconnect) this._reconnect();
+      };
+    }
+
+    _reconnect() {
+      if (this._reconnectTimer) return;
+      const delay = Math.min(
+        this.reconnectMaxMs,
+        this.reconnectBaseMs * Math.pow(1.4, this._attempts)
+      );
+      this._attempts += 1;
+      this._reconnectTimer = setTimeout(() => {
+        this._reconnectTimer = null;
+        if (!this._closedByUser) this._open();
+      }, delay);
+    }
+
+    _clearTimer() {
+      if (this._reconnectTimer) {
+        clearTimeout(this._reconnectTimer);
+        this._reconnectTimer = null;
+      }
+    }
+
+    _setStatus(partial) {
+      this._status = Object.assign({}, this._status, partial);
+      this._dispatch("status", this.getStatus());
+    }
+
+    _dispatch(name, payload) {
+      const set = this._listeners.get(name);
+      if (!set || set.size === 0) return;
+      for (const fn of Array.from(set)) {
+        try {
+          fn(payload);
+        } catch (err) {
+          console.error('[PointerStreamClient] handler error for "' + name + '":', err);
+        }
+      }
+    }
+  }
+
   GestureControlClient.DEFAULT_GESTURE_MAP = DEFAULT_GESTURE_MAP;
   GestureControlClient.GESTURE_ZH = GESTURE_ZH;
   global.GestureControlClient = GestureControlClient;
+  global.PointerStreamClient = PointerStreamClient;
 })(typeof window !== "undefined" ? window : globalThis);

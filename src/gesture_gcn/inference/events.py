@@ -5,13 +5,18 @@ from __future__ import annotations
 import asyncio
 import math
 import time
+from collections import deque
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from fastapi import WebSocket
 from pydantic import BaseModel, Field
 
-from gesture_gcn.inference.recognizer import IDLE_LABELS, PredictionResult
+from gesture_gcn.inference.labels import IDLE_LABELS
+
+if TYPE_CHECKING:  # pragma: no cover - typing only, keeps this module importable without torch
+    from fastapi import WebSocket
+
+    from gesture_gcn.inference.recognizer import PredictionResult
 
 # Canonical gesture catalog (internal label -> Chinese display metadata)
 PRESET_GESTURES: list[dict[str, str]] = [
@@ -38,9 +43,35 @@ OPPOSITE_GESTURES: dict[str, str] = {
     "dynamic_pull": "dynamic_push",
 }
 
+# Best-effort mirror of the default `configs/pc_control.yaml` mappings.
+# Scenario profiles filter on action names, so the server needs the same vocabulary
+# even when the PC controller is not connected.
+GESTURE_DEFAULT_ACTIONS: dict[str, str] = {
+    "dynamic_swipe_down": "ppt_next",
+    "dynamic_swipe_up": "ppt_prev",
+    "dynamic_swipe_right": "ppt_next_arrow",
+    "dynamic_swipe_left": "ppt_prev_arrow",
+    "combo_two_hand_zoom_in": "zoom_in",
+    "combo_two_hand_zoom_out": "zoom_out",
+    "combo_two_hand_fist_palm": "zoom_reset",
+    "static_peace": "ppt_toggle_show",
+    "static_ok_pinch": "ppt_current",
+    "static_fist": "ppt_stop",
+}
+
+
+def action_for_gesture(gesture: str) -> str:
+    """Resolve the default action name used by scenario-profile filtering."""
+    return GESTURE_DEFAULT_ACTIONS.get(gesture, gesture)
+
 
 class ControlConfig(BaseModel):
-    """Runtime configuration for gesture-to-event triggering (exposed via REST API)."""
+    """Runtime configuration for gesture-to-event triggering (exposed via REST API).
+
+    The ``dynamic_*`` / ``fast_path_*`` / ``max_triggers_per_sec`` fields are opt-in
+    responsiveness knobs: leaving them at ``None`` reproduces the classic behaviour,
+    while the server boots with the low-latency preset (see ``DEFAULT_RESPONSIVE_CONFIG``).
+    """
 
     enabled: bool = True
     confidence_threshold: float = Field(default=0.72, ge=0.30, le=0.99)
@@ -51,6 +82,45 @@ class ControlConfig(BaseModel):
     opposite_cooldown_sec: float = Field(default=1.25, ge=0.1, le=5.0)
     require_left_lock: bool = False
     lock_gesture: str = "static_open_palm"
+
+    # --- P0 responsiveness knobs (None = inherit the classic value above) -------
+    swipe_min_palms: float | None = Field(default=None, ge=0.0, le=3.0)
+    dynamic_hold_frames: int | None = Field(default=None, ge=1, le=20)
+    dynamic_cooldown_sec: float | None = Field(default=None, ge=0.05, le=5.0)
+    dynamic_opposite_cooldown_sec: float | None = Field(default=None, ge=0.05, le=5.0)
+    # Fire on the very first confirmation frame when the model is both confident and fast
+    fast_path_confidence: float | None = Field(default=None, ge=0.50, le=0.999)
+    fast_path_motion: float | None = Field(default=None, ge=0.0, le=1.0)
+    # Burst guard: hard cap on triggers per rolling second (protects against runaway loops)
+    max_triggers_per_sec: int | None = Field(default=None, ge=1, le=30)
+
+    def hold_frames_for(self, is_dynamic: bool) -> int:
+        if is_dynamic and self.dynamic_hold_frames is not None:
+            return int(self.dynamic_hold_frames)
+        return int(self.hold_frames)
+
+    def cooldown_for(self, is_dynamic: bool) -> float:
+        if is_dynamic and self.dynamic_cooldown_sec is not None:
+            return float(self.dynamic_cooldown_sec)
+        return float(self.cooldown_sec)
+
+    def opposite_cooldown_for(self, is_dynamic: bool) -> float:
+        if is_dynamic and self.dynamic_opposite_cooldown_sec is not None:
+            return float(self.dynamic_opposite_cooldown_sec)
+        return float(self.opposite_cooldown_sec)
+
+
+# Low-latency preset used by the running server: two confirmation frames instead of four,
+# a 240 ms dynamic cooldown so consecutive page flips stay crisp, and a burst cap.
+DEFAULT_RESPONSIVE_CONFIG = ControlConfig(
+    swipe_min_palms=0.55,
+    dynamic_hold_frames=2,
+    dynamic_cooldown_sec=0.24,
+    dynamic_opposite_cooldown_sec=0.55,
+    fast_path_confidence=0.93,
+    fast_path_motion=0.18,
+    max_triggers_per_sec=6,
+)
 
 
 @dataclass
@@ -121,10 +191,14 @@ class GestureEventEngine:
         self._two_hand_fist_ts: float = 0.0
         self._two_hand_palm_frames: int = 0
         self._two_hand_last_reset_ts: float = 0.0
+        # Rolling trigger timestamps for the burst guard (max_triggers_per_sec)
+        self._trigger_times: deque[float] = deque(maxlen=64)
 
     def update_config(self, new_cfg: ControlConfig) -> ControlConfig:
         self.config = new_cfg
-        if not new_cfg.enabled or new_cfg.require_left_lock:
+        if not new_cfg.enabled:
+            self.reset()
+        elif new_cfg.require_left_lock:
             self.reset_two_hand_zoom()
         return self.config
 
@@ -153,6 +227,7 @@ class GestureEventEngine:
     def reset(self, hand: str | None = None) -> None:
         if hand is None:
             self._trackers.clear()
+            self._trigger_times.clear()
         else:
             self._trackers.pop(hand, None)
         self.reset_two_hand_zoom()
@@ -280,8 +355,10 @@ class GestureEventEngine:
                 if (
                     self._two_hand_palm_frames >= 2
                     and (ts - self._two_hand_last_reset_ts) >= TWO_HAND_RESET_COOLDOWN
+                    and self._burst_allows(ts)
                 ):
                     self._clear_two_hand_fist_state()
+                    self._trigger_times.append(ts)
                     self._two_hand_last_reset_ts = ts
                     self._two_hand_smooth_dist = raw_dist
                     self._two_hand_anchor = raw_dist
@@ -350,7 +427,12 @@ class GestureEventEngine:
         if self._two_hand_engage_frames < 2:
             return True, None, ui_state
 
-        if abs(delta) >= TWO_HAND_ZOOM_STEP and (ts - self._two_hand_last_step_ts) >= TWO_HAND_STEP_COOLDOWN:
+        if (
+            abs(delta) >= TWO_HAND_ZOOM_STEP
+            and (ts - self._two_hand_last_step_ts) >= TWO_HAND_STEP_COOLDOWN
+            and self._burst_allows(ts)
+        ):
+            self._trigger_times.append(ts)
             gesture = "combo_two_hand_zoom_in" if delta > 0.0 else "combo_two_hand_zoom_out"
             self._two_hand_anchor = self._two_hand_smooth_dist
             self._two_hand_last_step_ts = ts
@@ -416,7 +498,19 @@ class GestureEventEngine:
 
         # Ignore idle/background poses and release any latched static gesture
         # P0-6: dynamic swipes use a lower acceptance bar than static poses
-        is_dynamic_pred = pred.is_dynamic or pred.label.startswith("dynamic_")
+        # Motion alone must never put a static pose on the fast path.
+        is_dynamic_pred = pred.label.startswith("dynamic_") or (
+            pred.is_dynamic and not pred.label.startswith("static_")
+        )
+        travel = getattr(pred, "swipe_travel_palms", None)
+        if (
+            self.config.swipe_min_palms is not None
+            and travel is not None
+            and travel < self.config.swipe_min_palms
+        ):
+            tr.streak_label = ""
+            tr.streak_count = 0
+            return None
         eff_threshold = self.config.confidence_threshold
         if is_dynamic_pred:
             eff_threshold = min(eff_threshold, self.config.dynamic_confidence_threshold)
@@ -427,17 +521,18 @@ class GestureEventEngine:
                 tr.latched_static_label = ""
             return None
 
-        # Suppress immediate opposite-direction return stroke (e.g. swipe_right -> returning hand left)
+        # Suppress immediate opposite-direction return stroke (e.g. swipe_right -> returning hand left).
+        # Dynamic gestures get a shorter opposite lock so an intentional reversal is not swallowed.
         if (
             tr.last_trigger_label
             and pred.label == OPPOSITE_GESTURES.get(tr.last_trigger_label)
-            and (ts - tr.last_trigger_ts) < self.config.opposite_cooldown_sec
+            and (ts - tr.last_trigger_ts) < self.config.opposite_cooldown_for(is_dynamic_pred)
         ):
             tr.streak_label = ""
             tr.streak_count = 0
             return None
 
-        if (ts - tr.last_trigger_ts) < self.config.cooldown_sec:
+        if (ts - tr.last_trigger_ts) < self.config.cooldown_for(is_dynamic_pred):
             tr.streak_label = ""
             tr.streak_count = 0
             return None
@@ -450,10 +545,16 @@ class GestureEventEngine:
             if tr.latched_static_label and pred.label != tr.latched_static_label:
                 tr.latched_static_label = ""
 
-        if tr.streak_count < self.config.hold_frames:
+        required = self.config.hold_frames_for(is_dynamic_pred)
+        if tr.streak_count < required and not self._fast_path_allows(pred, is_dynamic_pred):
             return None
 
-        is_dynamic_gesture = pred.is_dynamic or pred.label.startswith("dynamic_")
+        if not self._burst_allows(ts):
+            tr.streak_label = ""
+            tr.streak_count = 0
+            return None
+
+        is_dynamic_gesture = is_dynamic_pred
 
         # Static gestures latch until hand leaves or switches pose (avoids spamming F5/Esc)
         if not is_dynamic_gesture and tr.latched_static_label == pred.label:
@@ -465,6 +566,7 @@ class GestureEventEngine:
         tr.streak_count = 0
         if not is_dynamic_gesture:
             tr.latched_static_label = pred.label
+        self._trigger_times.append(ts)
 
         return {
             "event": "gesture_triggered",
@@ -475,6 +577,29 @@ class GestureEventEngine:
             "motion_energy": pred.motion_energy,
             "timestamp": round(ts, 3),
         }
+
+    def _fast_path_allows(self, pred: PredictionResult, is_dynamic: bool) -> bool:
+        """Allow the first confirmation frame when the model is confident *and* clearly moving.
+
+        This trims one camera frame (~33 ms at 30 fps) off every swipe, but only for
+        high-confidence dynamic gestures, so static poses keep their dwell time.
+        """
+        if not is_dynamic:
+            return False
+        conf_gate = self.config.fast_path_confidence
+        motion_gate = self.config.fast_path_motion
+        if conf_gate is None or motion_gate is None:
+            return False
+        return pred.confidence >= conf_gate and pred.motion_energy >= motion_gate
+
+    def _burst_allows(self, ts: float) -> bool:
+        """Rolling one-second cap that stops runaway trigger loops from a stuck label."""
+        cap = self.config.max_triggers_per_sec
+        if not cap:
+            return True
+        recent = [t for t in self._trigger_times if ts - t < 1.0]
+        self._trigger_times = deque(recent, maxlen=64)
+        return len(recent) < int(cap)
 
 
 class EventBroadcaster:
