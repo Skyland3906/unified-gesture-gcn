@@ -46,7 +46,7 @@ def test_sliding_window_buffer_and_checkpoint(tmp_path: Path) -> None:
     assert loaded_data_cfg.seq_len == 16
 
 
-def test_web_app_status_and_websocket(tmp_path: Path) -> None:
+def test_web_app_status_and_websocket(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     app = create_app(
         checkpoint_path=tmp_path / "ckpt.pt",
         custom_store_path=tmp_path / "custom.json",
@@ -127,8 +127,20 @@ def test_web_app_status_and_websocket(tmp_path: Path) -> None:
     assert cfg_res.status_code == 200
     assert cfg_res.json()["hold_frames"] == 1
 
-    # End-to-end decoupled event broadcast: /ws/predict -> /ws/events
-    with client.websocket_connect("/ws/events") as ev_ws:
+    # End-to-end decoupled event broadcast: /ws/predict -> /ws/events.
+    # The bootstrap model is trained on synthetic data and its argmax depends on CPU/torch
+    # numerics, so pin the prediction: this test verifies the broadcast pipeline, not the model.
+    def _pinned_predict(self, seqs, **_kwargs):
+        return {
+            hand: PredictionResult("dynamic_swipe_right", 0.98, {}, 0.3, True, 1.0, 0.8)
+            for hand in seqs
+        }
+
+    with (
+        monkeypatch.context() as mp,
+        client.websocket_connect("/ws/events") as ev_ws,
+    ):
+        mp.setattr(GestureRecognizer, "predict_batch", _pinned_predict)
         hello = ev_ws.receive_json()
         assert hello["event"] == "connected"
 
