@@ -324,6 +324,15 @@ class GestureRecognizer:
             return False
         if seq_len in self._fast_runners:
             return True
+        jit = getattr(torch, "jit", None)
+        if (
+            jit is None
+            or not hasattr(jit, "trace")
+            or not hasattr(jit, "optimize_for_inference")
+        ):
+            # Newer / slimmed PyTorch builds may drop TorchScript; fall back to eager mode.
+            self._optimize_inference = False
+            return False
         try:
             num_joints = self.preprocessor.spec.num_joints
             in_ch = self.preprocessor.out_channels
@@ -371,7 +380,7 @@ class GestureRecognizer:
             self._fast_runners[seq_len] = optimized
             self._fast_emb_runners[seq_len] = opt_emb
             return True
-        except (RuntimeError, TypeError, ValueError):
+        except (RuntimeError, TypeError, ValueError, AttributeError, NotImplementedError):
             return False
 
     def _forward(self, x: torch.Tensor, dr: torch.Tensor) -> torch.Tensor:

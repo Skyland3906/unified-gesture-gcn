@@ -153,10 +153,13 @@ class GroupedTopologyAggregation(nn.Module):
 
         # Broadcast grouped static topology (K, N, N) -> (1, D or 1, N, N) without batch-size specialization.
         # Cache in eager eval mode to avoid 8x per-frame multiply + repeat_interleave allocations.
+        jit = getattr(torch, "jit", None)
+        is_tracing = getattr(jit, "is_tracing", None)
+        is_scripting = getattr(jit, "is_scripting", None)
         use_cache = (
             not self.training
-            and not torch.jit.is_tracing()
-            and not torch.jit.is_scripting()
+            and not (is_tracing is not None and is_tracing())
+            and not (is_scripting is not None and is_scripting())
         )
         cache_key = (dim, ref.device, ref.dtype)
         static_expanded = self._eval_static_cache.get(cache_key) if use_cache else None

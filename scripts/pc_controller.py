@@ -256,11 +256,11 @@ class Win32ActionExecutor:
         """Detect foreground presentation app (PowerPoint / WPS) on Windows with 1.5s TTL cache."""
         if self.presentation_app != "auto":
             return self.presentation_app
-        if self.dry_run or self._user32 is None or sys.platform != "win32":
-            return "powerpoint"
         now = time.monotonic()
         if self._cached_app_ts > 0.0 and (now - self._cached_app_ts) <= 1.5:
             return self._cached_app
+        if self.dry_run or self._user32 is None or sys.platform != "win32":
+            return "powerpoint"
         try:
             hwnd = self._user32.GetForegroundWindow()
             if not hwnd:
@@ -503,11 +503,11 @@ class MacActionExecutor:
         """Detect foreground presentation app (PowerPoint / Keynote / WPS) on macOS with 1.5s TTL cache."""
         if self.presentation_app != "auto":
             return self.presentation_app
-        if self.dry_run or sys.platform != "darwin":
-            return "powerpoint"
         now = time.monotonic()
         if self._cached_app_ts > 0.0 and (now - self._cached_app_ts) <= 1.5:
             return self._cached_app
+        if self.dry_run or sys.platform != "darwin":
+            return "powerpoint"
         try:
             res = subprocess.run(
                 [

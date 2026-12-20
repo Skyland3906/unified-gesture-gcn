@@ -121,7 +121,8 @@ def test_relative_shape_branch_direction_rotation_and_torchscript(tmp_path: Path
     # TorchScript trace + dynamic batch (B=1 & B=2) + checkpoint save/load compatibility
     labels = ["open", "fist", "ok", "swipe_r", "grab", "circle"]
     rec = GestureRecognizer(model, pre, labels, torch.device("cpu"), optimize_inference=True)
-    assert rec.compile_for_inference(32) is True
+    jit_ok = rec.compile_for_inference(32)
+    assert jit_ok is hasattr(torch.jit, "trace")
     out = rec.predict_batch({"Left": swipe_r, "Right": circle})
     assert set(out.keys()) == {"Left", "Right"}
 

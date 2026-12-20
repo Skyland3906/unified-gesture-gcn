@@ -151,8 +151,12 @@ def test_topology_cache_temporal_attn_dt_velocity_jit_prototype_and_world3d() ->
         torch.device("cpu"),
         optimize_inference=True,
     )
-    assert rec.compile_for_inference(16) is True
-    assert 16 in rec._fast_emb_runners
+    jit_ok = rec.compile_for_inference(16)
+    if hasattr(torch.jit, "trace"):
+        assert jit_ok is True
+        assert 16 in rec._fast_emb_runners
+    else:  # TorchScript removed from this PyTorch build: must degrade to eager, not crash
+        assert jit_ok is False
     proto_clip = torch.tensor(_make_clip(16, ext=1.7), dtype=torch.float32).permute(2, 0, 1)
     proto = rec.build_prototype("custom_wave", "static", [proto_clip], threshold=0.70)
     rec.set_custom_prototypes([proto])
@@ -347,3 +351,22 @@ def test_controller_cache_and_macos_laser_compile() -> None:
             check=False,
         )
         assert res.returncode == 0, res.stderr
+
+
+def test_recognizer_degrades_to_eager_when_torchscript_missing(monkeypatch: pytest.MonkeyPatch) -> None:
+    """PyTorch builds without torch.jit.trace must not crash app start-up (CI regression)."""
+    cfg = ModelConfig(hidden_dim=16, num_blocks=1, num_classes=4)
+    spec = get_skeleton_spec("mediapipe_21")
+    pre = SkeletonPreprocessor(spec=spec, use_velocity=True)
+    model = UnifiedGestureGCN(cfg=cfg, spec=spec, in_channels=pre.out_channels).eval()
+    rec = GestureRecognizer(
+        model,
+        pre,
+        ["static_fist", "static_open_palm", "static_peace", "dynamic_swipe_right"],
+        torch.device("cpu"),
+        optimize_inference=True,
+    )
+    monkeypatch.delattr(torch.jit, "trace", raising=False)
+    assert rec.compile_for_inference(16) is False
+    out = rec.predict_batch({"Right": torch.tensor(_make_clip(16), dtype=torch.float32).permute(2, 0, 1)})
+    assert "Right" in out
