@@ -442,6 +442,7 @@
   </div>
 
   <script src="/static/gesture-sdk.js"></script>
+  <script src="/static/science-kit.js"></script>
   <script>
     // =====================================================================
     // 光的反射与折射 · 八手势教学案例
@@ -552,48 +553,8 @@
     const rad = (deg) => (deg * Math.PI) / 180;
     const deg = (r) => (r * 180) / Math.PI;
 
-    // ---------------------------------------------------------------- 音效
-    const SoundFX = {
-      enabled: true,
-      ctx: null,
-      lastTickTs: 0,
-      ensure() {
-        if (!this.enabled) return null;
-        if (!this.ctx) {
-          const AC = window.AudioContext || window.webkitAudioContext;
-          if (AC) this.ctx = new AC();
-        }
-        if (this.ctx && this.ctx.state === "suspended") this.ctx.resume().catch(() => {});
-        return this.ctx;
-      },
-      tone(freq, dur, type = "sine", vol = 0.05, slideTo = null, delay = 0) {
-        const ac = this.ensure();
-        if (!ac) return;
-        const now = ac.currentTime + delay;
-        const osc = ac.createOscillator();
-        const gain = ac.createGain();
-        osc.type = type;
-        osc.frequency.setValueAtTime(freq, now);
-        if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + dur);
-        gain.gain.setValueAtTime(0.0001, now);
-        gain.gain.exponentialRampToValueAtTime(vol, now + 0.008);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
-        osc.connect(gain);
-        gain.connect(ac.destination);
-        osc.start(now);
-        osc.stop(now + dur + 0.02);
-      },
-      playTick(pitchRatio = 0.5) {
-        const now = performance.now();
-        if (now - this.lastTickTs < 55) return;
-        this.lastTickTs = now;
-        const f = 300 + pitchRatio * 260;
-        this.tone(f, 0.035, "triangle", 0.024, f * 1.05);
-      },
-      playSwitch() {
-        this.tone(420, 0.075, "sine", 0.045, 600);
-        this.tone(660, 0.085, "triangle", 0.028, 780, 0.035);
-      },
+    // ---------------------------------------------------------------- 音效 & toast（共享 ScienceKit）
+    const SoundFX = ScienceKit.createSoundFX({
       playFlip() {
         this.tone(520, 0.1, "sine", 0.05, 300);
         this.tone(300, 0.12, "triangle", 0.035, 520, 0.05);
@@ -609,17 +570,16 @@
         this.tone(700, 0.07, "sine", 0.04, 900);
         this.tone(1000, 0.09, "triangle", 0.03, null, 0.05);
       },
-    };
+    });
 
-    // ---------------------------------------------------------------- toast
-    let toastTimer = null;
-    function showToast(source, msg) {
-      toastSourceEl.textContent = source || "系统";
-      toastMessageEl.textContent = msg;
-      toastEl.classList.add("show");
-      clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2100);
-    }
+    const toastCtrl = ScienceKit.createToast({
+      rootEl: toastEl,
+      sourceEl: toastSourceEl,
+      messageEl: toastMessageEl,
+      defaultSource: "系统",
+      durationMs: 2100,
+    });
+    function showToast(source, msg) { toastCtrl.show(source, msg); }
 
     // =================================================================
     // 物理引擎
@@ -904,57 +864,14 @@
       canvas.style.height = `${state.height}px`;
     }
 
-    // ---------------------------------------------------------------- 画布小工具
+    // ---------------------------------------------------------------- 画布小工具（共享 ScienceKit）
     function roundRectPath(x, y, w, h, r) {
-      const rr = Math.max(0, Math.min(r, w / 2, h / 2));
-      ctx.beginPath();
-      ctx.moveTo(x + rr, y);
-      ctx.arcTo(x + w, y, x + w, y + h, rr);
-      ctx.arcTo(x + w, y + h, x, y + h, rr);
-      ctx.arcTo(x, y + h, x, y, rr);
-      ctx.arcTo(x, y, x + w, y, rr);
-      ctx.closePath();
+      ScienceKit.Canvas.roundRectPath(ctx, x, y, w, h, r);
     }
 
     /** 带圆角底的文字胶囊：让标注压在光路或介质上也清晰可读 */
     function drawPill(text, x, y, opt = {}) {
-      const font = opt.font || "600 11.5px -apple-system, 'Microsoft YaHei', sans-serif";
-      const padX = opt.padX === undefined ? 8 : opt.padX;
-      const h = opt.height || 22;
-      const align = opt.align || "center";
-      ctx.save();
-      ctx.font = font;
-      ctx.textBaseline = "middle";
-      ctx.textAlign = "left";
-      const tw = ctx.measureText(text).width;
-      const dotSpace = opt.dot ? 13 : 0;
-      const w = tw + padX * 2 + dotSpace;
-      let left = x - w / 2;
-      if (align === "left") left = x;
-      else if (align === "right") left = x - w;
-      roundRectPath(left, y - h / 2, w, h, opt.radius === undefined ? h / 2 : opt.radius);
-      if (opt.glow) {
-        ctx.shadowColor = opt.glow;
-        ctx.shadowBlur = opt.glowBlur || 18;
-      }
-      ctx.fillStyle = opt.bg || "rgba(6, 11, 22, 0.72)";
-      ctx.fill();
-      ctx.shadowBlur = 0;
-      ctx.shadowColor = "transparent";
-      if (opt.border) {
-        ctx.strokeStyle = opt.border;
-        ctx.lineWidth = opt.borderWidth || 1;
-        ctx.stroke();
-      }
-      if (opt.dot) {
-        ctx.beginPath();
-        ctx.fillStyle = opt.dot;
-        ctx.arc(left + padX + 3.5, y, 3.2, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.fillStyle = opt.color || "#e2e8f0";
-      ctx.fillText(text, left + padX + dotSpace, y + 0.5);
-      ctx.restore();
+      ScienceKit.Canvas.drawPill(ctx, text, x, y, opt);
     }
 
     /** 实验坐标网格：以入射点为中心，随观察倍率一起缩放 */
@@ -1728,13 +1645,10 @@
     }
 
     // =================================================================
-    // 手势坞
+    // 手势坞（共享 ScienceKit）
     // =================================================================
     function pulseDockKey(actionName) {
-      const el = dockEl.querySelector(`[data-action="${actionName}"]`);
-      if (!el) return;
-      el.classList.add("pulse");
-      setTimeout(() => el.classList.remove("pulse"), 320);
+      ScienceKit.pulseDock(dockEl, actionName, { durationMs: 320 });
     }
 
     function buildDock() {
@@ -1748,15 +1662,7 @@
         { action: "confirm", icon: "👌", title: "OK 捏合", hint: "记录实验结果 (Enter)", run: () => ctrl.emitAction("confirm", {}, { source_gesture: "ui_button" }) },
         { action: "reset", icon: "🔄", title: "双手握拳→张掌", hint: "复位 (R)", run: () => ctrl.emitAction("reset", {}, { source_gesture: "ui_button" }) },
       ];
-      dockEl.innerHTML = "";
-      for (const it of items) {
-        const btn = document.createElement("button");
-        btn.className = "gesture-key";
-        btn.dataset.action = it.action;
-        btn.innerHTML = `<span class="g-icon">${it.icon}</span><span class="g-meta"><span class="g-title">${it.title}</span><span class="g-hint">${it.hint}</span></span>`;
-        btn.onclick = it.run;
-        dockEl.appendChild(btn);
-      }
+      ScienceKit.buildDock(dockEl, items, { pulseMs: 320 });
     }
 
     // =================================================================
@@ -1839,84 +1745,10 @@
     }
 
     // =================================================================
-    // 手势 SDK 接入
+    // 手势 SDK 接入（共享 ScienceKit）
     // =================================================================
-    // SDK 没加载时（例如页面被单独拷出去打开）不让整页脚本中断：
-    // 用最小客户端兜底，界面按钮与键盘仍然可用，只是收不到引擎推送的手势。
-    function createFallbackCtrl() {
-      const bus = new Map();
-      const fire = (name, payload) => {
-        const set = bus.get(name);
-        if (set) set.forEach((fn) => { try { fn(payload); } catch (err) { console.error(err); } });
-      };
-      const keyMap = {
-        ArrowRight: ["navigate", { dir: 1 }],
-        ArrowLeft: ["navigate", { dir: -1 }],
-        ArrowUp: ["adjust", { delta: 1 }],
-        ArrowDown: ["adjust", { delta: -1 }],
-        "=": ["zoom", { delta: 1 }],
-        "+": ["zoom", { delta: 1 }],
-        "-": ["zoom", { delta: -1 }],
-        "]": ["fine_tune", { delta: 1 }],
-        "[": ["fine_tune", { delta: -1 }],
-        " ": ["toggle_play", { state: "toggle" }],
-        Space: ["toggle_play", { state: "toggle" }],
-        i: ["toggle_info", {}],
-        I: ["toggle_info", {}],
-        Enter: ["confirm", {}],
-        r: ["reset", {}],
-        R: ["reset", {}],
-      };
-      const client = {
-        _keyboardAttached: false,
-        on(name, fn) {
-          if (typeof fn !== "function") return () => {};
-          if (!bus.has(name)) bus.set(name, new Set());
-          bus.get(name).add(fn);
-          return () => {};
-        },
-        off() {},
-        emitAction(action, params = {}, meta = {}) {
-          fire(action, Object.assign({ source_gesture_zh: "界面点击" }, params, meta));
-          return true;
-        },
-        getStatus() {
-          return { connected: false, controlEnabled: true, labels: [], lastError: "GestureControlClient 未加载" };
-        },
-        _onKeyDown(ev) {
-          if (ev.target && /INPUT|TEXTAREA|SELECT/.test(ev.target.tagName)) return;
-          if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
-          const hit = keyMap[ev.key] || keyMap[ev.code];
-          if (!hit) return;
-          ev.preventDefault();
-          client.emitAction(hit[0], hit[1], { source_gesture_zh: "键盘模拟" });
-        },
-        connect() {
-          if (client._keyboardAttached) return client;
-          client._keyboardAttached = true;
-          window.addEventListener("keydown", client._onKeyDown);
-          return client;
-        },
-        disconnect() {
-          if (!client._keyboardAttached) return;
-          window.removeEventListener("keydown", client._onKeyDown);
-          client._keyboardAttached = false;
-        },
-      };
-      return client;
-    }
-
-    const ctrl = window.GestureControlClient
-      ? new window.GestureControlClient({ enableKeyboardFallback: true, minIntervalMs: 140 })
-      : createFallbackCtrl();
-
-    ctrl.on("status", (st) => {
-      connPillEl.classList.toggle("connected", Boolean(st.connected && st.controlEnabled));
-      connPillEl.classList.toggle("paused", Boolean(st.connected && !st.controlEnabled));
-      if (!st.connected) connTextEl.textContent = "等待手势引擎（键鼠可用）";
-      else if (!st.controlEnabled) connTextEl.textContent = "引擎已连接（暂停中）";
-      else connTextEl.textContent = "手势引擎已连接";
-    });
+    const ctrl = ScienceKit.createGestureClient({ enableKeyboardFallback: true, minIntervalMs: 140 });
+    ScienceKit.bindConnectionPill(ctrl, connPillEl, connTextEl);
 
     // 左右划 → 入射角 ±5°
     ctrl.on("navigate", (ev) => {
@@ -1977,24 +1809,14 @@
       if (SoundFX.enabled) SoundFX.playSwitch();
     };
 
-    function toggleProjectionMode() {
-      state.projectionMode = !state.projectionMode;
-      document.body.classList.toggle("projection-mode", state.projectionMode);
-      document.getElementById("btnProjection").classList.toggle("active", state.projectionMode);
-      setTimeout(resize, 280);
-    }
-    document.getElementById("btnProjection").onclick = toggleProjectionMode;
-    document.getElementById("exitProjBtn").onclick = toggleProjectionMode;
-
-    // 投影模式快捷键（按钮提示里写了 F，补齐实现；SDK 的键盘映射不含 F）
-    window.addEventListener("keydown", (ev) => {
-      if (ev.target && /INPUT|TEXTAREA|SELECT/.test(ev.target.tagName)) return;
-      if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
-      if (ev.key === "f" || ev.key === "F") {
-        ev.preventDefault();
-        toggleProjectionMode();
-      }
+    const projCtrl = ScienceKit.createProjectionController({
+      buttonEl: document.getElementById("btnProjection"),
+      exitButtonEl: document.getElementById("exitProjBtn"),
+      resize,
+      resizeDelayMs: 280,
+      onToggle: (active) => { state.projectionMode = active; },
     });
+    function toggleProjectionMode(forceState) { return projCtrl.toggle(forceState); }
 
     const btnChallenge = document.getElementById("btnChallenge");
     btnChallenge.onclick = () => {
@@ -2023,36 +1845,20 @@
     document.getElementById("btnMediumDown").onclick = () =>
       stepMedium(-1, "界面按钮");
 
-    function csvCell(val) {
-      const s = String(val ?? "");
-      return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-    }
-
     function exportRecords() {
-      if (!state.records.length) return;
-      const head = "序号,光路方向,介质折射率,光学现象,入射角(°),反射角(°),折射角(°)\n";
-      const body = state.records
-        .map((r) =>
-          [
-            r.idx,
-            r.dir,
-            r.n,
-            r.phenom,
-            r.angle1.toFixed(1),
-            r.angleR.toFixed(1),
-            r.angle2 === null ? "全反射(无折射光)" : r.angle2.toFixed(1),
-          ]
-            .map(csvCell)
-            .join(",")
-        )
-        .join("\n");
-      const blob = new Blob(["\uFEFF" + head + body], { type: "text/csv;charset=utf-8" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `光学反射折射实验记录_${new Date().toISOString().slice(0, 10)}.csv`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      ScienceKit.downloadCsv({
+        filename: `光学反射折射实验记录_${new Date().toISOString().slice(0, 10)}.csv`,
+        headers: ["序号", "光路方向", "介质折射率", "光学现象", "入射角(°)", "反射角(°)", "折射角(°)"],
+        rows: state.records.map((r) => [
+          r.idx,
+          r.dir,
+          r.n,
+          r.phenom,
+          r.angle1.toFixed(1),
+          r.angleR.toFixed(1),
+          r.angle2 === null ? "全反射(无折射光)" : r.angle2.toFixed(1),
+        ]),
+      });
     }
 
     document.getElementById("btnExportRecords").onclick = (ev) => {

@@ -65,20 +65,35 @@ def test_web_app_status_and_websocket(tmp_path: Path, monkeypatch: pytest.Monkey
     index_res = client.get("/")
     assert index_res.status_code == 200
     html = index_res.text
+    studio_scripts = [
+        "/static/studio-labels.js",
+        "/static/studio-ws.js",
+        "/static/studio-roi.js",
+        "/static/studio-camera.js",
+        "/static/studio-train.js",
+        "/static/studio-custom.js",
+    ]
+    bundle_parts = [html]
+    for script_url in studio_scripts:
+        assert script_url in html, f"index.html missing modular script {script_url}"
+        s_res = client.get(script_url)
+        assert s_res.status_code == 200, script_url
+        bundle_parts.append(s_res.text)
+    bundle = "\n".join(bundle_parts)
     assert '<input type="checkbox" id="swapHands" />' in html
     assert 'id="swapHands" checked' not in html
-    assert 'label: h && h.label === "Left" ? "Right" : "Left"' in html
+    assert 'label: h && h.label === "Left" ? "Right" : "Left"' in bundle
     assert '<input type="checkbox" id="antiFace" checked />' in html
-    assert "blaze_face_short_range.tflite" in html
+    assert "blaze_face_short_range.tflite" in bundle
     assert 'id="useShapeBranch"' in html
     assert "启用相对形状分支检测" in html
     assert 'id="trainProgressWrap"' in html
-    assert "/api/train/progress" in html
+    assert "/api/train/progress" in bundle
     assert 'id="btnPip"' in html
-    assert "initBgTimerWorker" in html
-    assert "combo_two_hand_zoom_in" in html
-    assert "combo_two_hand_fist_palm" in html
-    assert "drawTwoHandZoomOverlay" in html
+    assert "initBgTimerWorker" in bundle
+    assert "combo_two_hand_zoom_in" in bundle
+    assert "combo_two_hand_fist_palm" in bundle
+    assert "drawTwoHandZoomOverlay" in bundle
     assert 'id="heroControlToggle"' in html
     assert "手势操控总开关" in html
     assert 'id="stagePauseBadge"' in html

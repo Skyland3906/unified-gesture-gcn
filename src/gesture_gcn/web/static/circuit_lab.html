@@ -351,6 +351,7 @@
   </div>
 
   <script src="/static/gesture-sdk.js"></script>
+  <script src="/static/science-kit.js"></script>
   <script>
     window.SCIENCE_CASE_MANIFEST = {
       schemaVersion: "1.1",
@@ -468,38 +469,9 @@
       const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
       const lerp = (a, b, t) => a + (b - a) * t;
 
-      // ---------- 轻量程序化音效 ----------
-      const SoundFX = {
-        enabled: true,
-        ctx: null,
-        ensure() {
-          if (!this.enabled) return null;
-          if (!this.ctx) {
-            const AC = window.AudioContext || window.webkitAudioContext;
-            if (AC) this.ctx = new AC();
-          }
-          if (this.ctx && this.ctx.state === "suspended") this.ctx.resume().catch(() => {});
-          return this.ctx;
-        },
-        tone(freq, dur, type = "sine", vol = 0.045, slideTo = null, delay = 0) {
-          const ac = this.ensure();
-          if (!ac) return;
-          const now = ac.currentTime + delay;
-          const osc = ac.createOscillator();
-          const g = ac.createGain();
-          osc.type = type;
-          osc.frequency.setValueAtTime(freq, now);
-          if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + dur);
-          g.gain.setValueAtTime(0.0001, now);
-          g.gain.exponentialRampToValueAtTime(vol, now + 0.01);
-          g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
-          osc.connect(g);
-          g.connect(ac.destination);
-          osc.start(now);
-          osc.stop(now + dur + 0.02);
-        },
+      // ---------- 轻量程序化音效（共享 ScienceKit） ----------
+      const SoundFX = ScienceKit.createSoundFX({
         playSwitch() { this.tone(420, 0.06, "triangle", 0.045, 580); },
-        playAdjust(up = true) { this.tone(up ? 460 : 380, 0.07, "sine", 0.045, up ? 620 : 300); },
         playFusePop() {
           this.tone(190, 0.18, "sawtooth", 0.07, 72);
           this.tone(520, 0.08, "square", 0.04, 140, 0.02);
@@ -511,16 +483,16 @@
         playSuccess() {
           [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.14, "triangle", 0.05, null, i * 0.08));
         }
-      };
+      });
 
-      let toastTimer = null;
-      function showToast(source, msg) {
-        toastSourceEl.textContent = source || "实验台";
-        toastMsgEl.textContent = msg;
-        toastEl.classList.add("show");
-        clearTimeout(toastTimer);
-        toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2600);
-      }
+      const toastCtrl = ScienceKit.createToast({
+        rootEl: toastEl,
+        sourceEl: toastSourceEl,
+        messageEl: toastMsgEl,
+        defaultSource: "实验台",
+        durationMs: 2600
+      });
+      function showToast(source, msg) { toastCtrl.show(source, msg); }
 
       // ---------- 粒子反馈（硬上限 90 颗，零 shadowBlur） ----------
       function spawnBurst(x, y, opts = {}) {
@@ -847,38 +819,15 @@
         checkChallenges();
       }
 
-      function csvCell(val) {
-        const s = String(val ?? "");
-        return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-      }
-
       function exportRecords() {
-        if (!state.records.length) return;
-        const head = "序号,电路模式,电源电动势(V),端电压(V),干路电流(A),L1功率(W),L2功率(W),支路与元件状态,实验现象\n";
-        const body = state.records
-          .map((r) =>
-            [
-              r.no,
-              r.presetName,
-              r.E.toFixed(1),
-              r.uTerm.toFixed(2),
-              r.iTotal.toFixed(2),
-              r.p1.toFixed(2),
-              r.hasL2 ? r.p2.toFixed(2) : "—",
-              r.detail,
-              r.status
-            ]
-              .map(csvCell)
-              .join(",")
-          )
-          .join("\n");
-        const blob = new Blob(["\uFEFF" + head + body], { type: "text/csv;charset=utf-8" });
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = `简单电路实验记录_${new Date().toISOString().slice(0, 10)}.csv`;
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        ScienceKit.downloadCsv({
+          filename: `简单电路实验记录_${new Date().toISOString().slice(0, 10)}.csv`,
+          headers: ["序号", "电路模式", "电源电动势(V)", "端电压(V)", "干路电流(A)", "L1功率(W)", "L2功率(W)", "支路与元件状态", "实验现象"],
+          rows: state.records.map((r) => [
+            r.no, r.presetName, r.E.toFixed(1), r.uTerm.toFixed(2), r.iTotal.toFixed(2),
+            r.p1.toFixed(2), r.hasL2 ? r.p2.toFixed(2) : "—", r.detail, r.status
+          ])
+        });
       }
 
       // ---------- 8 类语义手势动作函数 ----------
@@ -1370,81 +1319,16 @@
       ];
 
       function buildDock() {
-        dockEl.innerHTML = "";
-        DOCK_ITEMS.forEach((it) => {
-          const btn = document.createElement("button");
-          btn.className = "gesture-key";
-          btn.dataset.action = it.action;
-          btn.innerHTML = `<span class="g-icon">${it.icon}</span><span class="g-meta"><span class="g-title">${it.title}</span><span class="g-hint">${it.hint}</span></span>`;
-          btn.onclick = () => {
-            pulseDock(it.action);
-            it.run();
-          };
-          dockEl.appendChild(btn);
-        });
+        ScienceKit.buildDock(dockEl, DOCK_ITEMS, { pulseMs: 320 });
       }
 
       function pulseDock(action) {
-        const el = dockEl.querySelector(`[data-action="${action}"]`);
-        if (!el) return;
-        el.classList.add("pulse");
-        setTimeout(() => el.classList.remove("pulse"), 320);
+        ScienceKit.pulseDock(dockEl, action, { durationMs: 320 });
       }
 
-      // ---------- 手势 SDK + 离线键盘兜底 ----------
-      function createFallbackCtrl() {
-        const bus = new Map();
-        const fire = (name, payload) => {
-          const set = bus.get(name);
-          if (set) set.forEach((fn) => fn(payload));
-        };
-        const keyMap = {
-          ArrowRight: ["navigate", { dir: 1 }],
-          ArrowLeft: ["navigate", { dir: -1 }],
-          ArrowUp: ["adjust", { delta: 1 }],
-          ArrowDown: ["adjust", { delta: -1 }],
-          "]": ["fine_tune", { delta: 1 }],
-          "[": ["fine_tune", { delta: -1 }],
-          "=": ["zoom", { delta: 1 }],
-          "+": ["zoom", { delta: 1 }],
-          "-": ["zoom", { delta: -1 }],
-          " ": ["toggle_play", { state: "toggle" }],
-          i: ["toggle_info", {}],
-          I: ["toggle_info", {}],
-          Enter: ["confirm", {}],
-          r: ["reset", {}],
-          R: ["reset", {}]
-        };
-        return {
-          on(name, fn) {
-            if (!bus.has(name)) bus.set(name, new Set());
-            bus.get(name).add(fn);
-            return () => {};
-          },
-          connect() {
-            window.addEventListener("keydown", (ev) => {
-              if (ev.target && /INPUT|TEXTAREA|SELECT/.test(ev.target.tagName)) return;
-              if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
-              const hit = keyMap[ev.key];
-              if (!hit) return;
-              ev.preventDefault();
-              fire(hit[0], Object.assign({ source_gesture_zh: "键盘模拟" }, hit[1]));
-            });
-          }
-        };
-      }
-
-      const ctrl = window.GestureControlClient
-        ? new window.GestureControlClient({ enableKeyboardFallback: true, minIntervalMs: 140 })
-        : createFallbackCtrl();
-
-      ctrl.on("status", (st) => {
-        connPillEl.classList.toggle("connected", Boolean(st.connected && st.controlEnabled));
-        connPillEl.classList.toggle("paused", Boolean(st.connected && !st.controlEnabled));
-        if (!st.connected) connTextEl.textContent = "等待手势引擎（键鼠可用）";
-        else if (!st.controlEnabled) connTextEl.textContent = "引擎已连接（暂停中）";
-        else connTextEl.textContent = "手势引擎已连接";
-      });
+      // ---------- 手势 SDK + 离线键盘兜底（共享 ScienceKit） ----------
+      const ctrl = ScienceKit.createGestureClient({ enableKeyboardFallback: true, minIntervalMs: 140 });
+      ScienceKit.bindConnectionPill(ctrl, connPillEl, connTextEl);
 
       ctrl.on("navigate", (ev) => { pulseDock("navigate"); selectPreset(state.presetIdx + (ev.dir >= 0 ? 1 : -1), ev.source_gesture_zh); });
       ctrl.on("adjust", (ev) => { pulseDock("adjust"); stepCells(ev.delta >= 0 ? 1 : -1, ev.source_gesture_zh); });
@@ -1547,21 +1431,14 @@
         btnSound.textContent = SoundFX.enabled ? "🔊 音效" : "🔇 静音";
       };
 
-      function toggleProjection() {
-        state.projectionMode = !state.projectionMode;
-        document.body.classList.toggle("projection-mode", state.projectionMode);
-        document.getElementById("btnProjection").classList.toggle("active", state.projectionMode);
-        setTimeout(resize, 260);
-      }
-      document.getElementById("btnProjection").onclick = toggleProjection;
-      document.getElementById("exitProjBtn").onclick = toggleProjection;
-      window.addEventListener("keydown", (ev) => {
-        if (ev.target && /INPUT|TEXTAREA|SELECT/.test(ev.target.tagName)) return;
-        if (!ev.metaKey && !ev.ctrlKey && !ev.altKey && (ev.key === "f" || ev.key === "F")) {
-          ev.preventDefault();
-          toggleProjection();
-        }
+      const projCtrl = ScienceKit.createProjectionController({
+        buttonEl: document.getElementById("btnProjection"),
+        exitButtonEl: document.getElementById("exitProjBtn"),
+        resize,
+        resizeDelayMs: 260,
+        onToggle: (active) => { state.projectionMode = active; }
       });
+      function toggleProjection(forceState) { return projCtrl.toggle(forceState); }
 
       const btnChallenge = document.getElementById("btnChallenge");
       btnChallenge.onclick = () => {

@@ -208,16 +208,21 @@ def test_cases_platform_api_endpoints(tmp_path: Path) -> None:
     assert circuit_checks["gesture_ready"] is True
     assert circuit_checks["warnings"] == []
 
-    # 所有独立 2D 实验室均对齐 UTF-8 BOM CSV 实验记录导出能力
+    # 所有独立 2D 实验室均通过共享 science-kit.js 对齐 UTF-8 BOM CSV 实验记录导出能力
+    r_kit = client.get("/static/science-kit.js")
+    assert r_kit.status_code == 200
+    assert "text/csv;charset=utf-8" in r_kit.text
+    assert "\\uFEFF" in r_kit.text
     for lab_route, resp in (
         ("/optics", r_optics),
         ("/pendulum", r_pendulum),
         ("/lens", r_lens),
         ("/circuit", r_circuit),
     ):
+        assert "/static/science-kit.js" in resp.text, lab_route
         assert "btnExportRecords" in resp.text, lab_route
         assert "function exportRecords()" in resp.text, lab_route
-        assert "text/csv;charset=utf-8" in resp.text, lab_route
+        assert "ScienceKit.downloadCsv" in resp.text, lab_route
 
     # Prompt generator API
     r_prompt = client.get("/api/cases/prompt-template", params={"topic": "光的反射", "grade": "小学五年级"})

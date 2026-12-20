@@ -236,15 +236,14 @@ def test_active_zone_edge_guard() -> None:
 
 
 def test_frontend_defaults_and_reset_thresholds() -> None:
-    html = (
-        Path(__file__).resolve().parents[1]
-        / "src/gesture_gcn/web/static/index.html"
-    ).read_text(encoding="utf-8")
-    assert "hold_frames: 4," in html
-    assert "if (handMissFrames[side] === 10) resetHand(side);" in html
-    assert "HAND_CONFIRM_FRAMES - 1" in html
+    static_dir = Path(__file__).resolve().parents[1] / "src/gesture_gcn/web/static"
+    ws_js = (static_dir / "studio-ws.js").read_text(encoding="utf-8")
+    roi_js = (static_dir / "studio-roi.js").read_text(encoding="utf-8")
+    assert "hold_frames: 4," in ws_js
+    assert "if (state.handMissFrames[side] === 10) resetHand(side);" in roi_js
+    assert "HAND_CONFIRM_FRAMES - 1" in roi_js
     # syncControlConfig must only push checkbox fields instead of overwriting server hold_frames.
-    sync_block = html.split("async function syncControlConfig()", 1)[1].split("controlEnabledEl.onchange", 1)[0]
+    sync_block = ws_js.split("async function syncControlConfig()", 1)[1].split("// ---- Status", 1)[0]
     assert "hold_frames:" not in sync_block
     assert "confidence_threshold:" not in sync_block
     assert "cooldown_sec:" not in sync_block

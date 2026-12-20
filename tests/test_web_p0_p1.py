@@ -160,25 +160,29 @@ def test_pointer_stream_fans_out_to_passive_subscribers(tmp_path: Path) -> None:
 def test_index_reports_latency_chip_and_profile_picker(tmp_path: Path) -> None:
     client = _client(tmp_path)
     html = client.get("/").text
+    ws_js = client.get("/static/studio-ws.js").text
 
     assert 'id="latChip"' in html
     assert 'id="profileSelect"' in html
-    assert "wsInflight < WS_MAX_INFLIGHT" in html
-    assert "pointerWs" in html
+    assert "/static/studio-ws.js" in html
+    assert "wsInflight < WS_MAX_INFLIGHT" in ws_js
+    assert "pointerWs" in ws_js
 
 
 def test_index_ships_track_driven_frame_pump(tmp_path: Path) -> None:
     """Background tabs throttle timers to ~1 FPS; the pump must be driven by camera frames."""
     client = _client(tmp_path)
     html = client.get("/").text
+    cam_js = client.get("/static/studio-camera.js").text
 
-    assert "MediaStreamTrackProcessor" in html
-    assert "FRAME_PUMP_SRC" in html
-    assert "__framePumpStats" in html
+    assert "/static/studio-camera.js" in html
+    assert "MediaStreamTrackProcessor" in cam_js
+    assert "FRAME_PUMP_SRC" in cam_js
+    assert "__framePumpStats" in cam_js
     # the timer path must stand down once the pump is live
-    assert "framePump.active && framePump.sessionId === sessionId) return;" in html
+    assert "framePump.active && framePump.sessionId === sessionId) return;" in cam_js
     # a frame arrives as an ImageBitmap, so the canvas source is no longer hardcoded to <video>
-    assert "procCtx.drawImage(pumpFrame || video" in html
+    assert "procCtx.drawImage(pumpFrame || video" in cam_js
 
 
 def test_labs_wire_pinch_air_grab(tmp_path: Path) -> None:

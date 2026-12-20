@@ -456,6 +456,7 @@
   </div>
 
   <script src="/static/gesture-sdk.js"></script>
+  <script src="/static/science-kit.js"></script>
   <script>
     // =====================================================================
     // 凸透镜成像 · 八手势教学案例
@@ -675,90 +676,18 @@
     const fmt1 = (v) => (Math.round(v * 10) / 10).toFixed(1);
 
     function roundRectPath(x, y, w, h, r) {
-      const rr = Math.max(0, Math.min(r, Math.abs(w) / 2, Math.abs(h) / 2));
-      ctx.beginPath();
-      ctx.moveTo(x + rr, y);
-      ctx.arcTo(x + w, y, x + w, y + h, rr);
-      ctx.arcTo(x + w, y + h, x, y + h, rr);
-      ctx.arcTo(x, y + h, x, y, rr);
-      ctx.arcTo(x, y, x + w, y, rr);
-      ctx.closePath();
+      ScienceKit.Canvas.roundRectPath(ctx, x, y, w, h, r);
     }
 
     /** 带圆角底的文字胶囊：让标注压在光路或刻度上也清晰可读 */
     function drawPill(text, x, y, opt = {}) {
-      const font = opt.font || "600 11.5px -apple-system, 'Microsoft YaHei', sans-serif";
-      const padX = opt.padX === undefined ? 8 : opt.padX;
-      const h = opt.height || 22;
-      const align = opt.align || "center";
-      ctx.save();
-      ctx.font = font;
-      ctx.textBaseline = "middle";
-      ctx.textAlign = "left";
-      const tw = ctx.measureText(text).width;
-      const dotSpace = opt.dot ? 13 : 0;
-      const w = tw + padX * 2 + dotSpace;
-      let left = x - w / 2;
-      if (align === "left") left = x;
-      else if (align === "right") left = x - w;
-      roundRectPath(left, y - h / 2, w, h, opt.radius === undefined ? h / 2 : opt.radius);
-      if (opt.glow) {
-        ctx.shadowColor = opt.glow;
-        ctx.shadowBlur = opt.glowBlur || 18;
-      }
-      ctx.fillStyle = opt.bg || "rgba(6, 11, 22, 0.72)";
-      ctx.fill();
-      ctx.shadowBlur = 0;
-      ctx.shadowColor = "transparent";
-      if (opt.border) {
-        ctx.strokeStyle = opt.border;
-        ctx.lineWidth = opt.borderWidth || 1;
-        ctx.stroke();
-      }
-      if (opt.dot) {
-        ctx.beginPath();
-        ctx.fillStyle = opt.dot;
-        ctx.arc(left + padX + 3.5, y, 3.2, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.fillStyle = opt.color || "#e2e8f0";
-      ctx.fillText(text, left + padX + dotSpace, y + 0.5);
-      ctx.restore();
+      ScienceKit.Canvas.drawPill(ctx, text, x, y, opt);
     }
 
     // =====================================================================
-    // 音效（零素材，全部由 WebAudio 合成）
+    // 音效 & toast（共享 ScienceKit）
     // =====================================================================
-    const SoundFX = {
-      enabled: true,
-      ctx: null,
-      lastTickTs: 0,
-      ensure() {
-        if (!this.enabled) return null;
-        if (!this.ctx) {
-          const AC = window.AudioContext || window.webkitAudioContext;
-          if (AC) this.ctx = new AC();
-        }
-        if (this.ctx && this.ctx.state === "suspended") this.ctx.resume().catch(() => {});
-        return this.ctx;
-      },
-      tone(freq, dur, type = "sine", vol = 0.05, slideTo = null, delay = 0) {
-        const ac = this.ensure();
-        if (!ac) return;
-        const now = ac.currentTime + delay;
-        const osc = ac.createOscillator();
-        const gain = ac.createGain();
-        osc.type = type;
-        osc.frequency.setValueAtTime(freq, now);
-        if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + dur);
-        gain.gain.setValueAtTime(0.0001, now);
-        gain.gain.exponentialRampToValueAtTime(vol, now + 0.008);
-        gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
-        osc.connect(gain);
-        gain.connect(ac.destination);
-        osc.start(now);
-        osc.stop(now + dur + 0.02);
-      },
+    const SoundFX = ScienceKit.createSoundFX({
       playTick(pitchRatio = 0.5) {
         const now = performance.now();
         if (now - this.lastTickTs < 55) return;
@@ -779,25 +708,19 @@
         this.tone(700, 0.07, "sine", 0.04, 900);
         this.tone(1000, 0.09, "triangle", 0.03, null, 0.05);
       },
-      playSuccess() {
-        [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.18, "triangle", 0.05, null, i * 0.07));
-      },
       playBoundary() {
         this.tone(240, 0.07, "square", 0.02, 190);
       },
-    };
+    });
 
-    // =====================================================================
-    // toast
-    // =====================================================================
-    let toastTimer = null;
-    function showToast(source, msg) {
-      toastSourceEl.textContent = source || "系统";
-      toastMessageEl.textContent = msg;
-      toastEl.classList.add("show");
-      clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2400);
-    }
+    const toastCtrl = ScienceKit.createToast({
+      rootEl: toastEl,
+      sourceEl: toastSourceEl,
+      messageEl: toastMessageEl,
+      defaultSource: "系统",
+      durationMs: 2400,
+    });
+    function showToast(source, msg) { toastCtrl.show(source, msg); }
 
     // =====================================================================
     // 物理核心：薄透镜公式
@@ -2310,83 +2233,24 @@
     }
 
     // =====================================================================
-    // 手势坞
+    // 手势坞（共享 ScienceKit）
     // =====================================================================
     function pulseDockKey(action) {
-      const el = dockEl.querySelector(`[data-action="${action}"]`);
-      if (!el) return;
-      el.classList.add("pulse");
-      setTimeout(() => el.classList.remove("pulse"), 320);
+      ScienceKit.pulseDock(dockEl, action, { durationMs: 320 });
     }
 
     function buildDock() {
       const items = [
-        {
-          action: "navigate",
-          icon: "👈👉",
-          title: "左右划",
-          hint: "移动蜡烛 ±5 (←/→)",
-          run: () => ctrl.emitAction("navigate", { dir: 1 }, { source_gesture: "ui_button" }),
-        },
-        {
-          action: "adjust",
-          icon: "👆👇",
-          title: "上下划",
-          hint: "焦距 5→15 (↑/↓)",
-          run: () => ctrl.emitAction("adjust", { delta: 1 }, { source_gesture: "ui_button" }),
-        },
-        {
-          action: "fine_tune",
-          icon: "👉👈",
-          title: "前推 / 后拉",
-          hint: "移动光屏 ±5 ([ ])",
-          run: () => ctrl.emitAction("fine_tune", { delta: 1 }, { source_gesture: "ui_button" }),
-        },
-        {
-          action: "zoom",
-          icon: "🙌",
-          title: "双手拉开/合拢",
-          hint: "视野缩放 (+/-)",
-          run: () => ctrl.emitAction("zoom", { delta: 1 }, { source_gesture: "ui_button" }),
-        },
-        {
-          action: "toggle_play",
-          icon: "✊🖐",
-          title: "握拳 / 张掌",
-          hint: "定格 / 继续 (空格)",
-          run: () => ctrl.emitAction("toggle_play", { state: "toggle" }, { source_gesture: "ui_button" }),
-        },
-        {
-          action: "toggle_info",
-          icon: "✌️",
-          title: "剪刀手",
-          hint: "标注显隐 (I)",
-          run: () => ctrl.emitAction("toggle_info", {}, { source_gesture: "ui_button" }),
-        },
-        {
-          action: "confirm",
-          icon: "👌",
-          title: "OK 捏合",
-          hint: "记录数据 (Enter)",
-          run: () => ctrl.emitAction("confirm", {}, { source_gesture: "ui_button" }),
-        },
-        {
-          action: "reset",
-          icon: "🔄",
-          title: "双手握拳→张掌",
-          hint: "复位 (R)",
-          run: () => ctrl.emitAction("reset", {}, { source_gesture: "ui_button" }),
-        },
+        { action: "navigate", icon: "👈👉", title: "左右划", hint: "移动蜡烛 ±5 (←/→)", run: () => ctrl.emitAction("navigate", { dir: 1 }, { source_gesture: "ui_button" }) },
+        { action: "adjust", icon: "👆👇", title: "上下划", hint: "焦距 5→15 (↑/↓)", run: () => ctrl.emitAction("adjust", { delta: 1 }, { source_gesture: "ui_button" }) },
+        { action: "fine_tune", icon: "👉👈", title: "前推 / 后拉", hint: "移动光屏 ±5 ([ ])", run: () => ctrl.emitAction("fine_tune", { delta: 1 }, { source_gesture: "ui_button" }) },
+        { action: "zoom", icon: "🙌", title: "双手拉开/合拢", hint: "视野缩放 (+/-)", run: () => ctrl.emitAction("zoom", { delta: 1 }, { source_gesture: "ui_button" }) },
+        { action: "toggle_play", icon: "✊🖐", title: "握拳 / 张掌", hint: "定格 / 继续 (空格)", run: () => ctrl.emitAction("toggle_play", { state: "toggle" }, { source_gesture: "ui_button" }) },
+        { action: "toggle_info", icon: "✌️", title: "剪刀手", hint: "标注显隐 (I)", run: () => ctrl.emitAction("toggle_info", {}, { source_gesture: "ui_button" }) },
+        { action: "confirm", icon: "👌", title: "OK 捏合", hint: "记录数据 (Enter)", run: () => ctrl.emitAction("confirm", {}, { source_gesture: "ui_button" }) },
+        { action: "reset", icon: "🔄", title: "双手握拳→张掌", hint: "复位 (R)", run: () => ctrl.emitAction("reset", {}, { source_gesture: "ui_button" }) },
       ];
-      dockEl.innerHTML = "";
-      for (const it of items) {
-        const btn = document.createElement("button");
-        btn.className = "gesture-key";
-        btn.dataset.action = it.action;
-        btn.innerHTML = `<span class="g-icon">${it.icon}</span><span class="g-meta"><span class="g-title">${it.title}</span><span class="g-hint">${it.hint}</span></span>`;
-        btn.onclick = it.run;
-        dockEl.appendChild(btn);
-      }
+      ScienceKit.buildDock(dockEl, items, { pulseMs: 320 });
     }
 
     // =====================================================================
@@ -2435,85 +2299,14 @@
     }
 
     // =====================================================================
-    // 手势 SDK 接入
+    // 手势 SDK 接入（共享 ScienceKit）
     // =====================================================================
-    // SDK 没加载时（页面被单独拷出去打开）不让整页脚本中断：
-    // 用最小客户端兜底，界面按钮与键盘仍然可用，只是收不到引擎推送。
-    function createFallbackCtrl() {
-      const bus = new Map();
-      const fire = (name, payload) => {
-        const set = bus.get(name);
-        if (set) set.forEach((fn) => { try { fn(payload); } catch (err) { console.error(err); } });
-      };
-      const keyMap = {
-        ArrowRight: ["navigate", { dir: 1 }],
-        ArrowLeft: ["navigate", { dir: -1 }],
-        ArrowUp: ["adjust", { delta: 1 }],
-        ArrowDown: ["adjust", { delta: -1 }],
-        "=": ["zoom", { delta: 1 }],
-        "+": ["zoom", { delta: 1 }],
-        "-": ["zoom", { delta: -1 }],
-        _: ["zoom", { delta: -1 }],
-        "]": ["fine_tune", { delta: 1 }],
-        "[": ["fine_tune", { delta: -1 }],
-        " ": ["toggle_play", { state: "toggle" }],
-        Space: ["toggle_play", { state: "toggle" }],
-        i: ["toggle_info", {}],
-        I: ["toggle_info", {}],
-        Enter: ["confirm", {}],
-        r: ["reset", {}],
-        R: ["reset", {}],
-      };
-      const client = {
-        _keyboardAttached: false,
-        on(name, fn) {
-          if (typeof fn !== "function") return () => {};
-          if (!bus.has(name)) bus.set(name, new Set());
-          bus.get(name).add(fn);
-          return () => {};
-        },
-        off() {},
-        emitAction(action, params = {}, meta = {}) {
-          fire(action, Object.assign({ source_gesture_zh: "界面点击" }, params, meta));
-          return true;
-        },
-        getStatus() {
-          return { connected: false, controlEnabled: true, labels: [], lastError: "GestureControlClient 未加载" };
-        },
-        _onKeyDown(ev) {
-          if (ev.target && /INPUT|TEXTAREA|SELECT/.test(ev.target.tagName)) return;
-          if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
-          const hit = keyMap[ev.key] || keyMap[ev.code];
-          if (!hit) return;
-          ev.preventDefault();
-          client.emitAction(hit[0], hit[1], { source_gesture_zh: "键盘模拟" });
-        },
-        connect() {
-          if (client._keyboardAttached) return client;
-          client._keyboardAttached = true;
-          window.addEventListener("keydown", client._onKeyDown);
-          return client;
-        },
-        disconnect() {
-          if (!client._keyboardAttached) return;
-          window.removeEventListener("keydown", client._onKeyDown);
-          client._keyboardAttached = false;
-        },
-      };
-      return client;
-    }
-
-    const ctrl = window.GestureControlClient
-      ? new window.GestureControlClient({ enableKeyboardFallback: true, minIntervalMs: 140 })
-      : createFallbackCtrl();
-
-    ctrl.on("status", (st) => {
-      connPillEl.classList.toggle("connected", Boolean(st.connected && st.controlEnabled));
-      connPillEl.classList.toggle("paused", Boolean(st.connected && !st.controlEnabled));
-      if (!st.connected) connTextEl.textContent = "等待手势引擎（键鼠可用）";
-      else if (!st.controlEnabled) connTextEl.textContent = "引擎已连接（暂停中）";
-      else connTextEl.textContent = "手势引擎已连接";
+    const ctrl = ScienceKit.createGestureClient({
+      enableKeyboardFallback: true,
+      minIntervalMs: 140,
+      keyMap: { _: ["zoom", { delta: -1 }] },
     });
+    ScienceKit.bindConnectionPill(ctrl, connPillEl, connTextEl);
 
     // 左右划 → 蜡烛靠近 / 远离
     ctrl.on("navigate", (ev) => {
@@ -2566,33 +2359,19 @@
     // =====================================================================
     // 按钮 / 快捷键兜底
     // =====================================================================
-    const btnSound = document.getElementById("btnSound");
-    btnSound.onclick = () => {
-      SoundFX.enabled = !SoundFX.enabled;
-      btnSound.classList.toggle("active", SoundFX.enabled);
-      btnSound.textContent = SoundFX.enabled ? "🔊 音效" : "🔇 静音";
-      if (SoundFX.enabled) SoundFX.playSwitch();
-    };
+    ScienceKit.bindSoundToggle(document.getElementById("btnSound"), SoundFX, { playOnEnable: true });
 
-    function toggleProjectionMode() {
-      state.projectionMode = !state.projectionMode;
-      document.body.classList.toggle("projection-mode", state.projectionMode);
-      document.getElementById("btnProjection").classList.toggle("active", state.projectionMode);
-      // 顶栏 / 手势坞收起的过渡结束后再量一次画布，避免投影模式留白
-      resize();
-      setTimeout(resize, 320);
-    }
-    document.getElementById("btnProjection").onclick = toggleProjectionMode;
-    document.getElementById("exitProjBtn").onclick = toggleProjectionMode;
-
-    window.addEventListener("keydown", (ev) => {
-      if (ev.target && /INPUT|TEXTAREA|SELECT/.test(ev.target.tagName)) return;
-      if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
-      if (ev.key === "f" || ev.key === "F") {
-        ev.preventDefault();
-        toggleProjectionMode();
-      }
+    const projCtrl = ScienceKit.createProjectionController({
+      buttonEl: document.getElementById("btnProjection"),
+      exitButtonEl: document.getElementById("exitProjBtn"),
+      resize,
+      resizeDelayMs: 320,
+      onToggle: (active) => {
+        state.projectionMode = active;
+        resize();
+      },
     });
+    function toggleProjectionMode(forceState) { return projCtrl.toggle(forceState); }
 
     const btnChallenge = document.getElementById("btnChallenge");
     btnChallenge.onclick = () => {
@@ -2608,39 +2387,23 @@
       }
     };
 
-    function csvCell(val) {
-      const s = String(val ?? "");
-      return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
-    }
-
     function exportRecords() {
-      if (!state.records.length) return;
-      const head = "序号,焦距f(cm),物距u(cm),理论像距v(cm),光屏位置s(cm),离焦量(cm),放大率,典型应用,像的性质,光屏状态\n";
-      const body = state.records
-        .map((r) =>
-          [
-            r.idx,
-            r.f,
-            r.u,
-            r.atFocus ? "∞" : fmt1(r.v),
-            fmt1(r.s),
-            r.d === null ? "—" : fmt1(r.d),
-            r.m === null ? "—" : `${r.m > 0 ? "+" : "-"}${Math.abs(r.m).toFixed(2)}x`,
-            r.app,
-            r.nature,
-            `光屏${r.screen}`,
-          ]
-            .map(csvCell)
-            .join(",")
-        )
-        .join("\n");
-      const blob = new Blob(["\uFEFF" + head + body], { type: "text/csv;charset=utf-8" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `凸透镜成像实验记录_${new Date().toISOString().slice(0, 10)}.csv`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      ScienceKit.downloadCsv({
+        filename: `凸透镜成像实验记录_${new Date().toISOString().slice(0, 10)}.csv`,
+        headers: ["序号", "焦距f(cm)", "物距u(cm)", "理论像距v(cm)", "光屏位置s(cm)", "离焦量(cm)", "放大率", "典型应用", "像的性质", "光屏状态"],
+        rows: state.records.map((r) => [
+          r.idx,
+          r.f,
+          r.u,
+          r.atFocus ? "∞" : fmt1(r.v),
+          fmt1(r.s),
+          r.d === null ? "—" : fmt1(r.d),
+          r.m === null ? "—" : `${r.m > 0 ? "+" : "-"}${Math.abs(r.m).toFixed(2)}x`,
+          r.app,
+          r.nature,
+          `光屏${r.screen}`,
+        ]),
+      });
     }
 
     document.getElementById("btnExportRecords").onclick = (ev) => {

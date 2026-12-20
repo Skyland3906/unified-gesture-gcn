@@ -53,16 +53,25 @@ jobs:
         with:
           node-version: "20"
 
-      - name: Syntax-check ES modules
+      - name: Syntax-check ES & Studio modules
         run: |
           node --check src/gesture_gcn/web/static/replay.mjs
           node --check src/gesture_gcn/web/static/replay-score.mjs
+          node --check src/gesture_gcn/web/static/science-kit.js
+          node --check src/gesture_gcn/web/static/studio-labels.js
+          node --check src/gesture_gcn/web/static/studio-ws.js
+          node --check src/gesture_gcn/web/static/studio-roi.js
+          node --check src/gesture_gcn/web/static/studio-camera.js
+          node --check src/gesture_gcn/web/static/studio-train.js
+          node --check src/gesture_gcn/web/static/studio-custom.js
 
       - name: Run all Node unit & integration suites
         run: |
           node --test tests/classroom.test.cjs
           node --test tests/replay-score.test.mjs
           node --test tests/studio_vision.test.cjs
+          node --test tests/science_kit.test.cjs
+          node --test tests/studio_modules.test.cjs
           node tests/gesture_sdk_keys.cjs
           node tests/pointer_sdk.cjs
           node tests/science_records.cjs

@@ -358,6 +358,7 @@ def build_ai_prompt_template(topic: str, grade: str = "小学科学") -> str:
    - `confirm`（OK 捏合）：案例内确认/记录实验观察点（不跳转其他实验）
    - `reset`（双手握拳→张掌）：一键复位初始状态
    - 连续隔空捏合直拖与数据导出：实例化 `new PointerStreamClient()`（订阅 `/ws/pointer`）响应 `pinchstart` / `drag` / `pinchend`（优先读取速度前瞻坐标 `xa, ya`），并提供 UTF-8 BOM `text/csv;charset=utf-8` 实验记录导出按钮。
+   - 推荐复用的本地公共库：可引入 `<script src="/static/science-kit.js"></script>` 直接调用 `ScienceKit.createSoundFX`（程序化音效）、`ScienceKit.createToast`（动作提示）、`ScienceKit.downloadCsv`（UTF-8 BOM CSV 导出）、`ScienceKit.buildDock` / `pulseDock`（八手势坞）、`ScienceKit.createProjectionController`（`F` 键投影纯净模式）与 `ScienceKit.createGestureClient`（离线键盘兜底）。
 3. **教学精致度要求**：
    - 深空玻璃拟态 UI（支持 `F` 键投影纯净模式），提供至少 1 个实时科学数据联动小窗（如曲线图、仪表盘或对比示意图）。
    - 提供 2 个以上「🎯 课堂互动闯关」手势任务（横幅堆叠在左上角预设栏下方，不遮挡画布），并内建 Web Audio API 轻量拟真音效（可静音）。
