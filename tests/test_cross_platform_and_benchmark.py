@@ -135,6 +135,37 @@ def test_quantitative_benchmark_and_markdown_report() -> None:
     assert "防误触能力对比" in md
     assert "端到端响应延迟拆解" in md
     assert "不同演示距离识别准确率" in md
+    assert "决策层置信度分档确认与毛刺抑制对比" in md
+    assert "连续指针 1€ 滤波与速度前瞻" in md
+    assert results["decision_tier_evaluation"]["responsive"]["idle_2frame_false_triggers_60s"] == 0
+    assert (
+        results["pointer_anticipation_evaluation"]["predict_30ms"]["subframe_lag_ms"]
+        < results["pointer_anticipation_evaluation"]["one_euro"]["subframe_lag_ms"]
+    )
+
+
+def test_github_actions_ci_workflow_is_valid_and_complete() -> None:
+    import yaml
+
+    ci_path = PROJECT_ROOT / ".github" / "workflows" / "ci.yml"
+    assert ci_path.is_file()
+    raw_text = ci_path.read_text(encoding="utf-8")
+    parsed = yaml.safe_load(raw_text)
+    assert isinstance(parsed, dict) and "jobs" in parsed
+    assert "python-tests-and-probes" in parsed["jobs"]
+    assert "frontend-node-tests" in parsed["jobs"]
+    for required_cmd in (
+        "ruff check src scripts tests",
+        "pytest -q",
+        "benchmark_baseline.py",
+        "classroom.test.cjs",
+        "replay-score.test.mjs",
+        "studio_vision.test.cjs",
+        "pointer_sdk.cjs",
+        "gesture_sdk_keys.cjs",
+        "science_records.cjs",
+    ):
+        assert required_cmd in raw_text, f"Missing CI step: {required_cmd}"
 
 
 def test_controller_pairs_frame_and_key_timestamps() -> None:

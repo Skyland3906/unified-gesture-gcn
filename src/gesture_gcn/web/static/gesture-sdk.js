@@ -577,8 +577,10 @@
       const unsub = this.on("frame", (f) => {
         if (this.hand !== "Any" && f.hand !== this.hand) return;
         lastPointer = f.pointerId;
-        const px = (opts.mirror === false ? f.x : 1 - f.x) * window.innerWidth;
-        const py = f.y * window.innerHeight;
+        const rx = typeof f.xa === "number" ? f.xa : f.x;
+        const ry = typeof f.ya === "number" ? f.ya : f.y;
+        const px = (opts.mirror === false ? rx : 1 - rx) * window.innerWidth;
+        const py = ry * window.innerHeight;
         dot.style.transform = "translate(" + px + "px," + py + "px)";
         ring.style.transform =
           "translate(" + px + "px," + py + "px) scale(" + (0.8 + f.strength * 0.5) + ")";
@@ -623,8 +625,12 @@
       this._positions.set(id, frame);
       this._dispatch("frame", frame);
       this._setStatus({ frames: this._status.frames + 1 });
-      const dx = prev ? frame.x - prev.x : 0;
-      const dy = prev ? frame.y - prev.y : 0;
+      const curX = typeof frame.xa === "number" ? frame.xa : frame.x;
+      const curY = typeof frame.ya === "number" ? frame.ya : frame.y;
+      const prevX = prev ? (typeof prev.xa === "number" ? prev.xa : prev.x) : curX;
+      const prevY = prev ? (typeof prev.ya === "number" ? prev.ya : prev.y) : curY;
+      const dx = prev ? curX - prevX : 0;
+      const dy = prev ? curY - prevY : 0;
       this._dispatch("move", { ...frame, dx, dy });
 
       const twoHandsNow = Boolean(opts.twoHandsActive) || this._positions.size >= 2;

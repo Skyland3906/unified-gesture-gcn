@@ -852,7 +852,7 @@ def test_two_hand_continuous_step_zoom_and_clutch() -> None:
     # 2. Fist clutch with movement: clench both hands wide (0.56), move closer (0.20), re-open
     #    -> must fire NEITHER zoom_out NOR combo_two_hand_fist_palm!
     for dist in [0.56, 0.40, 0.20]:
-        suppress_c, evt_c, ui_c = engine.process_two_hand_zoom(
+        _suppress_c, evt_c, ui_c = engine.process_two_hand_zoom(
             make_hand(0.5 - dist / 2, is_fist=True),
             make_hand(0.5 + dist / 2, is_fist=True),
             fist,

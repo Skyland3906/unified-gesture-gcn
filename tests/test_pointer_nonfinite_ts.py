@@ -95,7 +95,7 @@ def test_websocket_never_emits_non_finite_json(tmp_path: Path) -> None:
     base_ms = int(time.time() * 1000)
 
     with client.websocket_connect("/ws/pointer") as ws:
-        ws.send_text('{"hands": %s, "t": NaN}' % hands)
+        ws.send_text(f'{{"hands": {hands}, "t": NaN}}')
         first = ws.receive_text()
         json.loads(first, parse_constant=_reject_non_finite)
 

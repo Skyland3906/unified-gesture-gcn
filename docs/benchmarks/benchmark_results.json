@@ -1,7 +1,7 @@
 {
-  "generated_at": "2026-12-14 08:14:23 UTC",
+  "generated_at": "2026-12-20 03:43:56 UTC",
   "environment": {
-    "os": "Darwin 27.2.0",
+    "os": "Darwin 27.3.0",
     "machine": "arm64",
     "python": "3.11.18",
     "torch": "2.15.0",
@@ -39,9 +39,13 @@
     "dynamic_hold_frames": 2,
     "dynamic_cooldown_sec": 0.24,
     "dynamic_opposite_cooldown_sec": 0.55,
+    "confirm_conf_high": 0.88,
+    "hold_frames_mid": 3,
     "fast_path_confidence": 0.93,
     "fast_path_motion": 0.18,
-    "max_triggers_per_sec": 6
+    "max_triggers_per_sec": 6,
+    "dual_conflict_static_dwell_sec": null,
+    "post_two_hand_cooldown_sec": 0.6
   },
   "false_trigger_evaluation": {
     "baseline": {
@@ -62,7 +66,7 @@
       "duration_sec": 60.0,
       "false_triggers": 0,
       "false_triggers_per_min": 0.0,
-      "non_idle_frame_rate_pct": 42.34,
+      "non_idle_frame_rate_pct": 43.12,
       "triggered_breakdown": {}
     },
     "false_trigger_reduction_pct": 100.0
@@ -70,35 +74,35 @@
   "latency_evaluation": {
     "single_hand_inference": {
       "samples": 80,
-      "mean_ms": 6.328,
-      "p50_ms": 5.834,
-      "p95_ms": 8.228,
-      "p99_ms": 11.407,
-      "max_ms": 18.511
+      "mean_ms": 3.41,
+      "p50_ms": 3.314,
+      "p95_ms": 3.815,
+      "p99_ms": 4.137,
+      "max_ms": 4.648
     },
     "dual_hand_inference": {
       "samples": 80,
-      "mean_ms": 13.024,
-      "p50_ms": 12.216,
-      "p95_ms": 17.016,
-      "p99_ms": 18.164,
-      "max_ms": 19.177
+      "mean_ms": 6.671,
+      "p50_ms": 6.569,
+      "p95_ms": 7.111,
+      "p99_ms": 7.225,
+      "max_ms": 7.231
     },
     "event_engine": {
       "samples": 80,
-      "mean_ms": 0.005,
-      "p50_ms": 0.005,
-      "p95_ms": 0.008,
-      "p99_ms": 0.012,
-      "max_ms": 0.015
+      "mean_ms": 0.003,
+      "p50_ms": 0.003,
+      "p95_ms": 0.004,
+      "p99_ms": 0.01,
+      "max_ms": 0.012
     },
     "websocket_roundtrip": {
       "samples": 40,
-      "mean_ms": 6.571,
-      "p50_ms": 6.546,
-      "p95_ms": 7.168,
-      "p99_ms": 7.197,
-      "max_ms": 7.206
+      "mean_ms": 3.707,
+      "p50_ms": 3.562,
+      "p95_ms": 4.184,
+      "p99_ms": 4.32,
+      "max_ms": 4.376
     },
     "swipe_onset_trigger": {
       "triggered_trials": 12,
@@ -184,9 +188,9 @@
         0.145
       ],
       "noise_std": 0.0032,
-      "correct": 127,
+      "correct": 128,
       "total": 128,
-      "accuracy_pct": 99.22,
+      "accuracy_pct": 100.0,
       "per_class": {
         "static_open_palm": {
           "zh": "张开手掌",
@@ -232,12 +236,10 @@
         },
         "dynamic_swipe_up": {
           "zh": "向上划",
-          "correct": 15,
+          "correct": 16,
           "total": 16,
-          "accuracy_pct": 93.75,
-          "confusions": {
-            "static_idle": 1
-          }
+          "accuracy_pct": 100.0,
+          "confusions": {}
         },
         "dynamic_swipe_down": {
           "zh": "向下划",
@@ -255,9 +257,9 @@
         0.085
       ],
       "noise_std": 0.0055,
-      "correct": 127,
+      "correct": 128,
       "total": 128,
-      "accuracy_pct": 99.22,
+      "accuracy_pct": 100.0,
       "per_class": {
         "static_open_palm": {
           "zh": "张开手掌",
@@ -303,12 +305,10 @@
         },
         "dynamic_swipe_up": {
           "zh": "向上划",
-          "correct": 15,
+          "correct": 16,
           "total": 16,
-          "accuracy_pct": 93.75,
-          "confusions": {
-            "dynamic_push": 1
-          }
+          "accuracy_pct": 100.0,
+          "confusions": {}
         },
         "dynamic_swipe_down": {
           "zh": "向下划",
@@ -318,6 +318,85 @@
           "confusions": {}
         }
       }
+    }
+  },
+  "decision_tier_evaluation": {
+    "classic": {
+      "trials": 125,
+      "triggered": 125,
+      "recall": 1.0,
+      "confirm_latency_ms_mean": 133.33,
+      "confirm_latency_ms_p95": 133.33,
+      "confirm_latency_ms_min": 133.33,
+      "idle_1frame_spikes": 49,
+      "idle_1frame_false_triggers_60s": 0,
+      "idle_2frame_spikes": 39,
+      "idle_2frame_false_triggers_60s": 0,
+      "flips_in_4s": 6
+    },
+    "fixed_2frame": {
+      "trials": 125,
+      "triggered": 125,
+      "recall": 1.0,
+      "confirm_latency_ms_mean": 66.67,
+      "confirm_latency_ms_p95": 66.67,
+      "confirm_latency_ms_min": 66.67,
+      "idle_1frame_spikes": 49,
+      "idle_1frame_false_triggers_60s": 0,
+      "idle_2frame_spikes": 39,
+      "idle_2frame_false_triggers_60s": 39,
+      "flips_in_4s": 14
+    },
+    "responsive": {
+      "trials": 125,
+      "triggered": 125,
+      "recall": 1.0,
+      "confirm_latency_ms_mean": 58.13,
+      "confirm_latency_ms_p95": 66.67,
+      "confirm_latency_ms_min": 33.33,
+      "idle_1frame_spikes": 49,
+      "idle_1frame_false_triggers_60s": 0,
+      "idle_2frame_spikes": 39,
+      "idle_2frame_false_triggers_60s": 0,
+      "flips_in_4s": 14
+    }
+  },
+  "pointer_anticipation_evaluation": {
+    "raw": {
+      "horizon_ms": 0.0,
+      "rest_jitter_std": 0.00248,
+      "rest_max_drift": 0.00601,
+      "anticipation_idle_delta_max": 0.0,
+      "sweep_rmse": 0.00152,
+      "subframe_lag_ms": 0.13,
+      "stop_overshoot_max": 0.0006
+    },
+    "one_euro": {
+      "horizon_ms": 0.0,
+      "rest_jitter_std": 0.00103,
+      "rest_max_drift": 0.00308,
+      "anticipation_idle_delta_max": 0.0,
+      "sweep_rmse": 0.02226,
+      "subframe_lag_ms": 21.07,
+      "stop_overshoot_max": 0.00029
+    },
+    "predict_30ms": {
+      "horizon_ms": 30.0,
+      "rest_jitter_std": 0.00104,
+      "rest_max_drift": 0.00308,
+      "anticipation_idle_delta_max": 0.00066,
+      "sweep_rmse": 0.01129,
+      "subframe_lag_ms": 1.27,
+      "stop_overshoot_max": 0.00422
+    },
+    "predict_60ms": {
+      "horizon_ms": 60.0,
+      "rest_jitter_std": 0.00107,
+      "rest_max_drift": 0.00308,
+      "anticipation_idle_delta_max": 0.00132,
+      "sweep_rmse": 0.02528,
+      "subframe_lag_ms": 0.0,
+      "stop_overshoot_max": 0.01759
     }
   },
   "real_clips_evaluation": null

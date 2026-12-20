@@ -32,8 +32,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
 try:
     import websockets
-except Exception as exc:  # pragma: no cover
-    raise SystemExit(f"websockets missing: {exc}")
+except ImportError as exc:  # pragma: no cover
+    raise SystemExit(f"websockets missing: {exc}") from exc
 
 RESULTS: list[tuple[str, bool, str]] = []
 
@@ -232,12 +232,18 @@ def decision_checks(control: dict[str, Any]) -> None:
     live_cfg = ControlConfig(
         **{k: v for k, v in control.items() if k in ControlConfig.model_fields}
     )
-    n_live = frames_to_fire(live_cfg, 0.80, 0.10)
-    n_classic = frames_to_fire(ControlConfig(), 0.80, 0.10)
+    n_live = frames_to_fire(live_cfg, 0.90, 0.10)
+    n_mid = frames_to_fire(live_cfg, 0.80, 0.10)
+    n_classic = frames_to_fire(ControlConfig(), 0.90, 0.10)
     check(
         "P0 dynamic confirm frames: preset vs classic",
         n_live == 2 and n_classic == 4,
         f"preset={n_live} frame(s) ({n_live * 33.3:.0f} ms @30fps) vs classic={n_classic} ({n_classic * 33.3:.0f} ms)",
+    )
+    check(
+        "P0 tiered confirmation suppresses 2-frame mid-confidence spikes",
+        n_mid == 3,
+        f"mid-conf (0.80 < 0.88) requires {n_mid} frames ({n_mid * 33.3:.0f} ms) so 2-frame spikes do not fire",
     )
 
     n_fast = frames_to_fire(live_cfg, 0.96, 0.30)
@@ -247,7 +253,7 @@ def decision_checks(control: dict[str, Any]) -> None:
         f"fires after {n_fast} frame ({n_fast * 33.3:.0f} ms) when conf>=0.93 and motion>=0.18",
     )
 
-    def cadence(cfg: ControlConfig, seconds: float = 4.0, conf: float = 0.80) -> tuple[int, float]:
+    def cadence(cfg: ControlConfig, seconds: float = 4.0, conf: float = 0.90) -> tuple[int, float]:
         engine = GestureEventEngine(cfg)
         t0 = 2000.0
         fired = 0
@@ -391,7 +397,7 @@ def static_asset_checks(base: str) -> None:
             with urllib.request.urlopen(req, timeout=10) as resp:
                 ok = resp.status == 200
                 size = resp.headers.get("Content-Length")
-        except Exception as exc:
+        except (OSError, ValueError) as exc:
             check(f"static asset {path}", False, f"{exc}")
             continue
         check(f"static asset {path}", ok, f"HTTP {resp.status} bytes={size}")
@@ -410,6 +416,8 @@ def main() -> int:
     check(
         "server ready + low-latency preset loaded",
         control.get("dynamic_hold_frames") == 2
+        and control.get("confirm_conf_high") == 0.88
+        and control.get("hold_frames_mid") == 3
         and control.get("dynamic_cooldown_sec") == 0.24
         and control.get("fast_path_confidence") == 0.93
         and control.get("max_triggers_per_sec") == 6

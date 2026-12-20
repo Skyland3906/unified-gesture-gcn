@@ -124,4 +124,17 @@ function collect(options, script, types = ["pinchstart", "pinchend", "drag"]) {
   console.log("ok  twoHandCooldownMs: 0 removes the holdoff");
 }
 
+// --- 7. Anticipated xa/ya coordinates drive drag deltas when present -------
+{
+  const events = collect({}, send => {
+    send("a", {...right, x: 0.50, xa: 0.52});
+    send("a", {...right, x: 0.60, xa: 0.645});
+    send("a", {...right, x: 0.60, xa: 0.645, pinching: false});
+  });
+  assert.equal(events[0]?.[0], "pinchstart");
+  assert.equal(events[1]?.[0], "drag");
+  assert.ok(Math.abs(events[1][2] - 0.125) < 1e-9, "drag dx must use anticipated xa delta");
+  console.log("ok  anticipated xa/ya coordinates drive drag delta while preserving x/y");
+}
+
 console.log("\nAll pointer SDK tests passed.");

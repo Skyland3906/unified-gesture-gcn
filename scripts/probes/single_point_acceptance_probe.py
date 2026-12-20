@@ -24,7 +24,7 @@ import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
-from gesture_gcn.inference.recognizer import UNKNOWN_LABEL, GestureRecognizer  # noqa: E402
+from gesture_gcn.inference.recognizer import UNKNOWN_LABEL, GestureRecognizer
 
 LABELS = [
     "static_open_palm",

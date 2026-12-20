@@ -32,7 +32,8 @@ from gesture_gcn.inference.events import (
     ControlConfig,
     GestureEventEngine,
 )
-from gesture_gcn.inference.recognizer import IDLE_LABELS, GestureRecognizer
+from gesture_gcn.inference.pointer import PointerTracker
+from gesture_gcn.inference.recognizer import IDLE_LABELS, GestureRecognizer, PredictionResult
 
 # MediaPipe 21-joint canonical open-hand template in palm units (wrist at origin, +y fingers).
 BASE_HAND: dict[int, tuple[float, float]] = {
@@ -333,7 +334,7 @@ def evaluate_false_triggers(
 ) -> dict[str, Any]:
     """Simulate a natural-speech interference stream and measure false triggers / minute."""
     rng = random.Random(seed)
-    total_frames = max(seq_len * 2, int(round(duration_sec * fps)))
+    total_frames = max(seq_len * 2, round(duration_sec * fps))
     interference_keys = (
         "interference_single_point",
         "interference_thumbs_up",
@@ -556,7 +557,7 @@ def evaluate_latency(
                     ws.receive_json()
                     ws_samples.append((time.perf_counter() - t0) * 1000.0)
             ws_stats = _latency_stats(ws_samples)
-        except Exception:
+        except (ImportError, OSError, RuntimeError, ValueError):
             ws_stats = None
 
     mean_onset_frames = round(statistics.mean(onset_frames_list), 2) if onset_frames_list else 0.0
@@ -668,10 +669,10 @@ def evaluate_real_clips(
     """Read Web Studio storage (3,T,21) or exported landmarks (T,21,3)."""
     raw = json.loads(clips_path.read_text(encoding="utf-8"))
     if not isinstance(raw, dict):
-        raise ValueError(f"Unsupported real clips JSON structure in {clips_path}")
+        raise TypeError(f"Unsupported real clips JSON structure in {clips_path}")
     samples = raw.get("clips", raw.get("samples", raw))
     if not isinstance(samples, dict):
-        raise ValueError("Expected a map of labels to clips")
+        raise TypeError("Expected a map of labels to clips")
 
     per_class = {}
     total_hit = total_n = 0
@@ -724,6 +725,296 @@ def evaluate_real_clips(
     }
 
 
+def evaluate_decision_tiers(*, seed: int = 20261214) -> dict[str, Any]:
+    """Decision-layer confirmation timing & transient-spike stress benchmark.
+
+    Compares three event-engine policies on identical synthetic prediction streams:
+      * ``classic``     - 4-frame confirmation, 0.55 s cooldown
+      * ``fixed_2frame``- uniform 2-frame dynamic confirmation (no confidence tiering)
+      * ``responsive``  - DEFAULT_RESPONSIVE_CONFIG (1f fast-path / 2f >=0.88 / 3f mid-tier)
+
+    Note: This isolates event-engine state-machine latency and spike rejection; recognition
+    accuracy across distances is evaluated separately in ``evaluate_multi_distance_accuracy``.
+    """
+    frame_dt = 1.0 / 30.0
+    configs: dict[str, ControlConfig] = {
+        "classic": ControlConfig(),
+        "fixed_2frame": ControlConfig(
+            dynamic_hold_frames=2,
+            dynamic_cooldown_sec=0.24,
+            dynamic_opposite_cooldown_sec=0.55,
+            max_triggers_per_sec=6,
+        ),
+        "responsive": DEFAULT_RESPONSIVE_CONFIG.model_copy(),
+    }
+
+    def _mk_pred(
+        label: str,
+        conf: float,
+        motion_e: float,
+        *,
+        is_dyn: bool = True,
+        travel: float | None = 0.60,
+    ) -> PredictionResult:
+        return PredictionResult(
+            label=label,
+            confidence=conf,
+            probabilities={label: conf},
+            motion_energy=motion_e,
+            is_dynamic=is_dyn,
+            latency_ms=3.0,
+            swipe_travel_palms=travel if is_dyn else None,
+            motion=None,
+        )
+
+    idle_pred = _mk_pred("static_idle", 0.95, 0.01, is_dyn=False, travel=None)
+    swipes = (
+        "dynamic_swipe_right",
+        "dynamic_swipe_left",
+        "dynamic_swipe_up",
+        "dynamic_swipe_down",
+    )
+
+    out: dict[str, Any] = {}
+    for name, cfg in configs.items():
+        rng = random.Random(seed)
+        # 1) Confirmation latency across 125 decisive dynamic trials
+        latencies_ms: list[float] = []
+        hits = 0
+        for trial in range(125):
+            engine = GestureEventEngine(cfg.model_copy())
+            lbl = swipes[trial % len(swipes)]
+            conf = rng.uniform(0.88, 0.97)
+            mot = rng.uniform(0.10, 0.32)
+            t0 = 100.0 + trial * 5.0
+            for f_idx in range(8):
+                ev = engine.process(
+                    "Right", _mk_pred(lbl, conf, mot), now=t0 + f_idx * frame_dt
+                )
+                if ev is not None:
+                    hits += 1
+                    latencies_ms.append((f_idx + 1) * frame_dt * 1000.0)
+                    break
+
+        # 2) 60s idle stream with 49 single-frame high-confidence spikes (every ~1.2s)
+        engine_1f = GestureEventEngine(cfg.model_copy())
+        spikes_1f = 0
+        false_1f = 0
+        for f_idx in range(1800):
+            t_now = 1000.0 + f_idx * frame_dt
+            if f_idx >= 30 and (f_idx % 36 == 0) and spikes_1f < 49:
+                spikes_1f += 1
+                p = _mk_pred("dynamic_swipe_right", 0.91, 0.14)
+            else:
+                p = idle_pred
+            if engine_1f.process("Right", p, now=t_now) is not None:
+                false_1f += 1
+
+        # 3) 60s idle stream with 39 two-frame mid-confidence spikes (0.70..0.86, every ~1.5s)
+        rng_2f = random.Random(seed + 7)
+        engine_2f = GestureEventEngine(cfg.model_copy())
+        spikes_2f = 0
+        false_2f = 0
+        spike_remaining = 0
+        spike_conf = 0.80
+        for f_idx in range(1800):
+            t_now = 2000.0 + f_idx * frame_dt
+            if f_idx >= 30 and (f_idx % 45 == 0) and spikes_2f < 39:
+                spikes_2f += 1
+                spike_remaining = 2
+                spike_conf = rng_2f.uniform(0.70, 0.86)
+            if spike_remaining > 0:
+                spike_remaining -= 1
+                p = _mk_pred("dynamic_swipe_right", spike_conf, 0.13)
+            else:
+                p = idle_pred
+            if engine_2f.process("Right", p, now=t_now) is not None:
+                false_2f += 1
+
+        # 4) Continuous rapid same-direction page flips over 4.0s (120 frames)
+        engine_cad = GestureEventEngine(cfg.model_copy())
+        flips_4s = 0
+        for f_idx in range(120):
+            ev = engine_cad.process(
+                "Right",
+                _mk_pred("dynamic_swipe_down", 0.91, 0.15),
+                now=3000.0 + f_idx * frame_dt,
+            )
+            if ev is not None:
+                flips_4s += 1
+
+        ordered_lat = sorted(latencies_ms)
+        out[name] = {
+            "trials": 125,
+            "triggered": hits,
+            "recall": round(hits / 125.0, 4),
+            "confirm_latency_ms_mean": round(statistics.mean(ordered_lat), 2) if ordered_lat else 0.0,
+            "confirm_latency_ms_p95": round(_percentile(ordered_lat, 95.0), 2),
+            "confirm_latency_ms_min": round(ordered_lat[0], 2) if ordered_lat else 0.0,
+            "idle_1frame_spikes": spikes_1f,
+            "idle_1frame_false_triggers_60s": false_1f,
+            "idle_2frame_spikes": spikes_2f,
+            "idle_2frame_false_triggers_60s": false_2f,
+            "flips_in_4s": flips_4s,
+        }
+    return out
+
+
+def _subframe_lag_ms(truth: list[float], observed: list[float], dt_ms: float) -> float:
+    """Estimate phase lag (ms) via zero-mean cross-correlation with parabolic peak interpolation."""
+    n = min(len(truth), len(observed))
+    if n < 12:
+        return 0.0
+    m_t = statistics.mean(truth[:n])
+    m_o = statistics.mean(observed[:n])
+    zt = [v - m_t for v in truth[:n]]
+    zo = [v - m_o for v in observed[:n]]
+
+    lags = list(range(-3, 7))
+    corrs: dict[int, float] = {}
+    for k in lags:
+        num = 0.0
+        den_t = 0.0
+        den_o = 0.0
+        for i in range(n):
+            j = i + k
+            if 0 <= j < n:
+                num += zt[i] * zo[j]
+                den_t += zt[i] * zt[i]
+                den_o += zo[j] * zo[j]
+        denom = math.sqrt(max(den_t * den_o, 1e-12))
+        corrs[k] = num / denom
+
+    best_k = max(lags, key=lambda k: corrs[k])
+    if (best_k - 1) in corrs and (best_k + 1) in corrs:
+        y_m1 = corrs[best_k - 1]
+        y_0 = corrs[best_k]
+        y_p1 = corrs[best_k + 1]
+        denom = y_m1 - 2.0 * y_0 + y_p1
+        if abs(denom) > 1e-9:
+            delta = max(-0.5, min(0.5, 0.5 * (y_m1 - y_p1) / denom))
+            return round(max(0.0, (best_k + delta) * dt_ms), 2)
+    return round(max(0.0, best_k * dt_ms), 2)
+
+
+def evaluate_pointer_anticipation(*, seed: int = 20261215) -> dict[str, Any]:
+    """Noisy continuous pointer benchmark on anticipated coordinates (xa) vs raw & 1-euro.
+
+    Measures:
+      * Noisy rest jitter & drift on ``xa`` under Gaussian landmark noise (sigma=0.0035)
+      * Anticipation idle leakage ``max(|xa - x|)`` at rest (verifying deadzone safety)
+      * Sinusoidal sweep RMSE and sub-frame cross-correlation phase lag (ms)
+      * Ramp-to-stop maximum overshoot when stopping abruptly from fast motion
+    """
+    fps = 30.0
+    dt = 1.0 / fps
+    dt_ms = 1000.0 / fps
+
+    def _noisy_hand(cx: float, rng: random.Random, sigma: float) -> list[list[float]]:
+        nx0 = rng.gauss(0.0, sigma)
+        ny0 = rng.gauss(0.0, sigma)
+        nx9 = rng.gauss(0.0, sigma)
+        ny9 = rng.gauss(0.0, sigma)
+        lm = [[cx, 0.5, 0.0] for _ in range(21)]
+        lm[0] = [cx + nx0, 0.43 + ny0, 0.0]
+        lm[9] = [cx + nx9, 0.57 + ny9, 0.0]
+        lm[4] = [cx, 0.50, 0.0]
+        lm[8] = [cx, 0.70, 0.0]
+        return lm
+
+    modes: list[tuple[str, float | None]] = [
+        ("raw", None),
+        ("one_euro", 0.0),
+        ("predict_30ms", 30.0),
+        ("predict_60ms", 60.0),
+    ]
+
+    results: dict[str, Any] = {}
+    for mode_name, horizon in modes:
+        rng = random.Random(seed)
+        tracker = (
+            PointerTracker("Right", predict_horizon_ms=horizon)
+            if horizon is not None
+            else None
+        )
+
+        # 1) Noisy stationary hold (120 frames @ x=0.50, sigma=0.0035)
+        rest_xa: list[float] = []
+        idle_leak: list[float] = []
+        t_base = 100.0
+        for i in range(120):
+            lms = _noisy_hand(0.50, rng, 0.0035)
+            t_cur = t_base + i * dt
+            if tracker is None:
+                measured = PointerTracker.measure(lms)
+                assert measured is not None
+                rest_xa.append(measured[0])
+                idle_leak.append(0.0)
+            else:
+                fr = tracker.update(lms, ts=t_cur)
+                assert fr is not None and fr.xa is not None
+                rest_xa.append(fr.xa)
+                idle_leak.append(abs(fr.xa - fr.x))
+        steady_rest = rest_xa[30:]
+
+        # 2) Multi-cycle smooth sweep (180 frames, 0.85 Hz sine wave + sigma=0.0020 noise)
+        if tracker is not None:
+            tracker.reset()
+        sweep_truth: list[float] = []
+        sweep_obs: list[float] = []
+        t_sweep = 300.0
+        for i in range(180):
+            t_rel = i * dt
+            x_true = 0.50 + 0.26 * math.sin(2.0 * math.pi * 0.85 * t_rel)
+            lms = _noisy_hand(x_true, rng, 0.0020)
+            if tracker is None:
+                measured = PointerTracker.measure(lms)
+                assert measured is not None
+                obs = measured[0]
+            else:
+                fr = tracker.update(lms, ts=t_sweep + t_rel)
+                assert fr is not None and fr.xa is not None
+                obs = fr.xa
+            sweep_truth.append(x_true)
+            sweep_obs.append(obs)
+        eval_t = sweep_truth[15:]
+        eval_o = sweep_obs[15:]
+        rmse = math.sqrt(
+            sum((a - b) ** 2 for a, b in zip(eval_t, eval_o)) / max(1, len(eval_t))
+        )
+        lag_ms = _subframe_lag_ms(eval_t, eval_o, dt_ms)
+
+        # 3) Fast ramp-to-abrupt-stop overshoot test (0.20 -> 0.80 at 0.025/frame, then hold 0.80)
+        if tracker is not None:
+            tracker.reset()
+        overshoots: list[float] = []
+        t_ramp = 600.0
+        for i in range(55):
+            x_true = min(0.80, 0.20 + 0.025 * i)
+            lms = _noisy_hand(x_true, rng, 0.0005)
+            if tracker is None:
+                measured = PointerTracker.measure(lms)
+                assert measured is not None
+                obs = measured[0]
+            else:
+                fr = tracker.update(lms, ts=t_ramp + i * dt)
+                assert fr is not None and fr.xa is not None
+                obs = fr.xa
+            if i >= 24:  # once true target has clamped at 0.80
+                overshoots.append(max(0.0, obs - 0.80))
+
+        results[mode_name] = {
+            "horizon_ms": horizon if horizon is not None else 0.0,
+            "rest_jitter_std": round(statistics.pstdev(steady_rest), 5),
+            "rest_max_drift": round(max(abs(v - 0.50) for v in steady_rest), 5),
+            "anticipation_idle_delta_max": round(max(idle_leak[30:]), 5),
+            "sweep_rmse": round(rmse, 5),
+            "subframe_lag_ms": lag_ms,
+            "stop_overshoot_max": round(max(overshoots) if overshoots else 0.0, 5),
+        }
+    return results
+
+
 def run_full_benchmark(
     checkpoint_path: Path,
     *,
@@ -755,6 +1046,8 @@ def run_full_benchmark(
         seq_len=data_cfg.seq_len,
         samples_per_class=samples_per_class,
     )
+    decision_res = evaluate_decision_tiers()
+    pointer_res = evaluate_pointer_anticipation()
     real_res = (
         evaluate_real_clips(recognizer, data_cfg.seq_len, real_clips_path)
         if real_clips_path is not None and real_clips_path.exists()
@@ -780,6 +1073,8 @@ def run_full_benchmark(
         "false_trigger_evaluation": false_trigger_res,
         "latency_evaluation": latency_res,
         "multi_distance_evaluation": distance_res,
+        "decision_tier_evaluation": decision_res,
+        "pointer_anticipation_evaluation": pointer_res,
         "real_clips_evaluation": real_res,
     }
 
@@ -798,25 +1093,33 @@ def render_markdown_report(results: dict[str, Any]) -> str:
     lines: list[str] = [
         "# Unified Gesture GCN 量化评测报告（答辩数据沉淀）",
         "",
-        f"> 生成时间：`{results['generated_at']}` ｜ 评测环境：`{env['os']} ({env['machine']})` ｜ "
-        f"`Python {env['python']}` ｜ `PyTorch {env['torch']}` (`{env['device']}`)",
+        (
+            f"> 生成时间：`{results['generated_at']}` ｜ 评测环境：`{env['os']} ({env['machine']})` ｜ "
+            f"`Python {env['python']}` ｜ `PyTorch {env['torch']}` (`{env['device']}`)"
+        ),
         f"> 评测权重：`{mdl['checkpoint']}`（窗口长度 `T={mdl['seq_len']}`，共 `{mdl['num_classes']}` 类）",
         "",
         "---",
         "",
         "## 一、防误触能力对比（自然演讲干扰集）",
         "",
-        f"在连续 **{ft_opt['duration_sec']:.0f} 秒（{ft_opt['total_frames']} 帧 @ 30 FPS）** 的模拟日常演讲比划"
-        "干扰流（含单指指点、点赞、多指随意伸展、手部慢速漂移等非目标动作）下，对比「原始 GCN 单帧直出」与"
-        "「运动学先验 + OOD/非握拳门控 + 防抖事件引擎」优化方案：",
+        (
+            f"在连续 **{ft_opt['duration_sec']:.0f} 秒（{ft_opt['total_frames']} 帧 @ 30 FPS）** 的模拟日常演讲比划"
+            "干扰流（含单指指点、点赞、多指随意伸展、手部慢速漂移等非目标动作）下，对比「原始 GCN 单帧直出」与"
+            "「运动学先验 + OOD/非握拳门控 + 防抖事件引擎」优化方案："
+        ),
         "",
         "| 评测方案 | 误触发次数 | 误触发率（次/分钟） | 非空闲帧占比 (%) | 改善幅度 |",
         "| :--- | :---: | :---: | :---: | :---: |",
-        f"| Baseline（原始 GCN + 单帧直出） | {ft_base['false_triggers']} | "
-        f"**{ft_base['false_triggers_per_min']:.2f}** | {ft_base['non_idle_frame_rate_pct']:.2f}% | — |",
-        f"| **Optimized（完整防误触管线）** | **{ft_opt['false_triggers']}** | "
-        f"**{ft_opt['false_triggers_per_min']:.2f}** | **{ft_opt['non_idle_frame_rate_pct']:.2f}%** | "
-        f"**↓ {ft['false_trigger_reduction_pct']:.2f}%** |",
+        (
+            f"| Baseline（原始 GCN + 单帧直出） | {ft_base['false_triggers']} | "
+            f"**{ft_base['false_triggers_per_min']:.2f}** | {ft_base['non_idle_frame_rate_pct']:.2f}% | — |"
+        ),
+        (
+            f"| **Optimized（完整防误触管线）** | **{ft_opt['false_triggers']}** | "
+            f"**{ft_opt['false_triggers_per_min']:.2f}** | **{ft_opt['non_idle_frame_rate_pct']:.2f}%** | "
+            f"**↓ {ft['false_trigger_reduction_pct']:.2f}%** |"
+        ),
         "",
         "---",
         "",
@@ -843,9 +1146,11 @@ def render_markdown_report(results: dict[str, Any]) -> str:
     lines.extend(
         [
             "",
-            f"- **动态挥手起手至触发延迟**：平均 **{onset['mean_frames_at_30fps']:.1f} 帧** "
-            f"（约 **{onset['mean_ms_at_30fps']:.0f} ms** @ 30 FPS，触发成功率 "
-            f"`{onset['triggered_trials']}/{onset['total_trials']}`）。",
+            (
+                f"- **动态挥手起手至触发延迟**：平均 **{onset['mean_frames_at_30fps']:.1f} 帧** "
+                f"（约 **{onset['mean_ms_at_30fps']:.0f} ms** @ 30 FPS，触发成功率 "
+                f"`{onset['triggered_trials']}/{onset['total_trials']}`）。"
+            ),
             "",
             "---",
             "",
@@ -883,6 +1188,66 @@ def render_markdown_report(results: dict[str, Any]) -> str:
         ]
         lines.append(f"| {zh} (`{g_id}`) | " + " | ".join(row_vals) + " |")
 
+    dec = results.get("decision_tier_evaluation")
+    if dec:
+        lines.extend(
+            [
+                "",
+                "---",
+                "",
+                "## 四、决策层置信度分档确认与毛刺抑制对比",
+                "",
+                "> 说明：本节采用合成预测流隔离测试事件引擎（`GestureEventEngine`）的确认时序与瞬态毛刺拦截能力；识别准确率请以第三节多距离评测为准。",
+                "",
+                "| 决策预设 | 确认延迟均值 (ms) | 确认延迟 P95 (ms) | 60s 单帧毛刺误触 | 60s 双帧毛刺误触 (39 次注入) | 4s 连续翻页数 |",
+                "| :--- | :---: | :---: | :---: | :---: | :---: |",
+            ]
+        )
+        tier_labels = [
+            ("classic", "Classic（固定 4 帧确认）"),
+            ("fixed_2frame", "Fixed-2F（固定 2 帧无分档对照）"),
+            ("responsive", "**Responsive（置信度分档 + 快通道）**"),
+        ]
+        for key, title in tier_labels:
+            if key in dec:
+                d_row = dec[key]
+                lines.append(
+                    f"| {title} | {d_row['confirm_latency_ms_mean']:.2f} | "
+                    f"**{d_row['confirm_latency_ms_p95']:.2f}** | "
+                    f"{d_row['idle_1frame_false_triggers_60s']} | "
+                    f"**{d_row['idle_2frame_false_triggers_60s']}** | {d_row['flips_in_4s']} |"
+                )
+
+    ptr = results.get("pointer_anticipation_evaluation")
+    if ptr:
+        lines.extend(
+            [
+                "",
+                "---",
+                "",
+                "## 五、连续指针 1€ 滤波与速度前瞻（`xa`/`ya`）加噪评测",
+                "",
+                "> 说明：直接对输出坐标 `xa` 施加高斯关键点噪声（静止段 `σ=0.0035`、正弦扫掠段 `σ=0.0020`），采用亚帧抛物线互相关测算连续相位滞后，并量化急停最大过冲量。",
+                "",
+                "| 指针策略 | 静止抖动 σ (`xa`) | 静止最大偏移 | 前瞻静止泄漏 `max(|xa-x|)` | 扫掠 RMSE | 亚帧相位滞后 (ms) | 急停最大过冲 |",
+                "| :--- | :---: | :---: | :---: | :---: | :---: | :---: |",
+            ]
+        )
+        ptr_labels = [
+            ("raw", "Raw（原始掌心无滤波）"),
+            ("one_euro", "1€ Filter（`horizon=0 ms`）"),
+            ("predict_30ms", "**1€ + 前瞻（默认 `30 ms` + 死区）**"),
+            ("predict_60ms", "1€ + 激进前瞻（`60 ms` 对照）"),
+        ]
+        for key, title in ptr_labels:
+            if key in ptr:
+                p_row = ptr[key]
+                lines.append(
+                    f"| {title} | {p_row['rest_jitter_std']:.5f} | {p_row['rest_max_drift']:.5f} | "
+                    f"{p_row['anticipation_idle_delta_max']:.5f} | {p_row['sweep_rmse']:.5f} | "
+                    f"**{p_row['subframe_lag_ms']:.1f}** | {p_row['stop_overshoot_max']:.5f} |"
+                )
+
     real_eval = results.get("real_clips_evaluation")
     if real_eval:
         lines.extend(
@@ -890,7 +1255,7 @@ def render_markdown_report(results: dict[str, Any]) -> str:
                 "",
                 "---",
                 "",
-                "## 四、实录样本集验证",
+                "## 六、实录样本集验证",
                 "",
                 f"- 样本来源：`{real_eval['source']}`",
                 f"- 末窗分类准确率（空闲段以无事件计）为 **{real_eval['accuracy_pct']:.2f}%** ({real_eval['correct']}/{real_eval['total']})",

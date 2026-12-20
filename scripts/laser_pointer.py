@@ -77,8 +77,8 @@ def _stream_loop(feed: PointerFeed, ws_url: str, stop: threading.Event) -> None:
 
             if "proxy" in inspect.signature(websockets.connect).parameters:
                 connect_kwargs["proxy"] = None
-        except Exception:
-            pass
+        except (TypeError, ValueError):
+            connect_kwargs.setdefault("ping_interval", 20)
 
         while not stop.is_set():
             try:
@@ -134,8 +134,8 @@ def _enable_click_through(root: tk.Tk) -> None:
             GWL_EXSTYLE,
             current | WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW,
         )
-    except Exception:
-        pass
+    except (AttributeError, OSError, tk.TclError) as exc:
+        print(f"提示：Windows 鼠标穿透样式设置未生效 ({exc})", file=sys.stderr)
 
 
 class LaserOverlay:
@@ -198,7 +198,9 @@ class LaserOverlay:
         fresh = frame is not None and (now - updated) < self.args.timeout
 
         if fresh and frame and not self.hidden:
-            tx, ty = self._screen_xy(float(frame["x"]), float(frame["y"]))
+            fx = float(frame.get("xa", frame["x"]))
+            fy = float(frame.get("ya", frame["y"]))
+            tx, ty = self._screen_xy(fx, fy)
             if not self._initialised:
                 self._x, self._y = tx, ty
                 self._initialised = True
@@ -305,7 +307,7 @@ def _acquire_single_instance() -> bool:
         last_error = kernel32.GetLastError()
         _MUTEX_HANDLES.append(handle)  # keep alive for the process lifetime
         return last_error != 183  # ERROR_ALREADY_EXISTS
-    except Exception:
+    except (AttributeError, OSError):
         return True
 
 

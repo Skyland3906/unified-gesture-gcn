@@ -7,11 +7,11 @@
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#f2f5fa;color:#182e49;font:15px/1.55 system-ui,"PingFang SC",sans-serif}
-main{width:min(1160px,94%);margin:28px auto 60px}
+main{width:min(1180px,94%);margin:28px auto 60px}
 header,.bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 header{justify-content:space-between;margin:0 0 18px}
 a{color:#245ae5;text-decoration:none}
-h1,h2,p{margin:0}h1{font-size:28px;letter-spacing:.02em}h2{font-size:18px}
+h1,h2,h3,p{margin:0}h1{font-size:28px;letter-spacing:.02em}h2{font-size:18px}h3{font-size:16px;color:#203e63}
 small,p,#clock{font-size:14px;color:#536781}
 .grid{display:grid;grid-template-columns:1.15fr 1fr;gap:16px}
 section{min-width:0;background:white;border:1px solid #dfe7f1;border-radius:18px;padding:20px;box-shadow:0 4px 20px #19325506}
@@ -21,6 +21,7 @@ button{cursor:pointer;font-weight:550}
 button:hover:enabled{border-color:#205cec;color:#1648bb;background:#edf4ff}
 button:disabled,fieldset:disabled button{opacity:.48;cursor:default}
 .primary{background:#205cec;border-color:#205cec;color:white}
+.primary:hover:enabled{background:#184bc8;color:white}
 #stop,#cancel{color:#ad2431;background:#fff1ef}
 .stage{position:relative;background:#112036;aspect-ratio:16/9;border-radius:12px;overflow:hidden;display:grid;place-items:center}
 video{position:absolute;width:100%;height:100%;object-fit:contain;}
@@ -31,10 +32,16 @@ fieldset>*+*{margin-top:12px}
 label{display:grid;gap:5px;flex:1;color:#455e7b;font-size:14px;min-width:110px}
 label button{font-size:13px;padding:6px}
 input{width:100%;font-variant-numeric:tabular-nums}
-.scroll{overflow:auto;max-height:230px}
+.scroll{overflow:auto;max-height:240px}
 table{border-collapse:collapse;width:100%;font-size:14px;text-align:left;white-space:nowrap;font-variant-numeric:tabular-nums}
 th,td{padding:8px;border-bottom:1px solid #e7edf6}th{background:#f6f9fe;color:#526984;font-weight:500}
 td button{padding:3px 7px;font-size:13px}
+tr.seekable{cursor:pointer}
+tr.seekable:hover{background:#f6f9ff}
+.pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;font-weight:600}
+.pill-hit{background:#dff4ed;color:#12644e}
+.pill-warn{background:#fef3c7;color:#92400e}
+.pill-err{background:#fee2e2;color:#b91c1c}
 #summary{margin-top:16px}
 #metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px}
 #metrics div{background:#eff5ff;border-radius:12px;padding:14px}
@@ -43,13 +50,15 @@ progress{width:100%;accent-color:#205cec}
 #status{flex:1;min-width:160px}
 #status.error{color:#ad2431}
 .badge{font-size:13px;color:#156650;background:#dff4ed;padding:6px 12px;border-radius:22px}
+#compareBox{background:#f8fbff;border:1px solid #e1ebf8;border-radius:12px;padding:14px}
+#compareBox h3{margin-bottom:10px}
 [hidden]{display:none!important}
 @media(max-width:900px){.grid{grid-template-columns:1fr}section{padding:15px}}
 </style>
 </head>
 <body>
 <main>
-<header><div><a href="/">‹ 返回手势识别工作室</a><h1>视频评测</h1></div><span class="badge">仅评测 · 不触发电脑控制</span></header>
+<header><div><a href="/">‹ 返回手势识别工作室</a><h1>视频评测与预设 A/B 对比</h1></div><span class="badge">仅评测 · 不触发电脑控制</span></header>
 <div class="grid">
 <section>
   <h2>1　准备视频</h2>
@@ -62,7 +71,7 @@ progress{width:100%;accent-color:#205cec}
   <div class="bar">
     <button id="back" disabled>− 0.033 秒</button><button id="next" disabled>+ 0.033 秒</button><span id="clock">0.000 / 0.000 秒</span>
   </div>
-  <p>预览显示原始画面。录制不含声音，视频留在浏览器中，只有手部关键点和时间发给识别服务。离开前请保存视频和标注。</p>
+  <p>预览显示原始画面。录制不含声音，视频留在浏览器中；首次提取关键点后将自动缓存，切换预设或跑 A/B 对比无需重复扫帧。</p>
 </section>
 <section>
   <h2>2　标注预期动作</h2>
@@ -80,11 +89,23 @@ progress{width:100%;accent-color:#205cec}
 </section>
 </div>
 <section id="summary">
-  <div class="bar"><button id="run" class="primary" disabled>开始评测</button><button id="cancel" hidden>取消</button><span id="status" role="status">等待视频</span><button id="export" disabled>导出报告</button></div>
+  <div class="bar">
+    <select id="preset" aria-label="决策预设" disabled></select>
+    <button id="run" class="primary" disabled>开始评测</button>
+    <button id="compare" disabled>A/B 预设对比</button>
+    <button id="cancel" hidden>取消</button>
+    <span id="status" role="status">等待视频</span>
+    <button id="exportClips" disabled title="导出为 eval_benchmark.py --real-clips 标准骨架集">导出实录基准集</button>
+    <button id="export" disabled>导出报告</button>
+  </div>
   <progress hidden id="progress" value="0" max="1"></progress>
   <div id="metrics"></div>
   <p id="details"></p>
-  <div class="scroll" id="log" hidden><table><thead><tr><th>视频时间（秒）</th><th>实际触发</th><th>手别</th><th>判定</th></tr></thead><tbody id="events"></tbody></table></div>
+  <div id="compareBox" hidden>
+    <h3>多预设同片 A/B 评测对比</h3>
+    <div class="scroll"><table><thead><tr><th>决策预设</th><th>命中率</th><th>精确率</th><th>平均触发延迟</th><th>P95 延迟</th><th>漏检</th><th>额外误触</th><th>总触发</th></tr></thead><tbody id="compareRows"></tbody></table></div>
+  </div>
+  <div class="scroll" id="log" hidden><table><thead><tr><th>视频时间（秒）</th><th>实际触发</th><th>手别</th><th>判定（点击定位）</th></tr></thead><tbody id="events"></tbody></table></div>
   <p>触发延迟按视频中的动作起点到首次正确触发计算。命中率按标注动作数计算，精确率按全部触发数计算。错识、重复和区间外触发均计为额外触发。</p>
 </section>
 </main>

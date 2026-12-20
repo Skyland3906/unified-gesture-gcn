@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  python-tests-and-probes:
+    name: Python Lint, Pytest & Kinematic Probes
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Install CPU PyTorch and project dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -e ".[web,controller,dev]"
+
+      - name: Run Ruff lint checks
+        run: ruff check src scripts tests
+
+      - name: Run Pytest suite
+        run: pytest -q
+
+      - name: Run decision-tier, pointer, and kinematic regression probes
+        run: |
+          python scripts/probes/benchmark_baseline.py
+          python scripts/probes/swipe_regression_probe.py
+          python scripts/probes/single_point_acceptance_probe.py
+
+  frontend-node-tests:
+    name: Frontend SDK, Studio Vision & Replay Node Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Syntax-check ES modules
+        run: |
+          node --check src/gesture_gcn/web/static/replay.mjs
+          node --check src/gesture_gcn/web/static/replay-score.mjs
+
+      - name: Run all Node unit & integration suites
+        run: |
+          node --test tests/classroom.test.cjs
+          node --test tests/replay-score.test.mjs
+          node --test tests/studio_vision.test.cjs
+          node tests/gesture_sdk_keys.cjs
+          node tests/pointer_sdk.cjs
+          node tests/science_records.cjs

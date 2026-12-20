@@ -129,3 +129,97 @@ def test_pointer_fanout_survives_backpressured_subscriber(tmp_path: Path) -> Non
     assert all(p["type"] == "pointer_batch" for p in sent)
     # The stalled subscriber was timed out rather than awaited to completion.
     assert sub.fanout_attempts >= 1
+
+
+def test_event_broadcaster_evicts_stalled_subscriber_without_blocking_healthy_one() -> None:
+    """EventBroadcaster (used by /ws/events, /ws/actions, /ws/overlay) must bound send_json."""
+    from gesture_gcn.inference.events import EventBroadcaster
+
+    class _HealthySub:
+        def __init__(self) -> None:
+            self.received: list[dict[str, Any]] = []
+
+        async def accept(self) -> None:
+            return None
+
+        async def send_json(self, payload: dict[str, Any]) -> None:
+            self.received.append(payload)
+
+    class _StalledSub:
+        def __init__(self) -> None:
+            self.closed_code: int | None = None
+
+        async def accept(self) -> None:
+            return None
+
+        async def send_json(self, payload: dict[str, Any]) -> None:
+            await asyncio.sleep(BACKPRESSURE_SECONDS)
+
+        async def close(self, code: int = 1000, reason: str = "") -> None:
+            self.closed_code = code
+
+    async def run() -> tuple[_HealthySub, _StalledSub, EventBroadcaster, float]:
+        hub = EventBroadcaster(send_timeout_s=0.12)
+        healthy = _HealthySub()
+        stalled = _StalledSub()
+        await hub.connect(healthy)  # type: ignore[arg-type]
+        await hub.connect(stalled)  # type: ignore[arg-type]
+        assert hub.subscriber_count == 2
+        t0 = time.monotonic()
+        await hub.broadcast({"event": "gesture_triggered", "gesture": "dynamic_swipe_right"})
+        elapsed = time.monotonic() - t0
+        # Subsequent broadcasts must immediately skip the evicted stalled client
+        await hub.broadcast({"event": "gesture_triggered", "gesture": "dynamic_swipe_left"})
+        return healthy, stalled, hub, elapsed
+
+    healthy, stalled, hub, elapsed = asyncio.run(run())
+    assert elapsed < 1.5
+    assert len(healthy.received) == 2
+    assert stalled.closed_code == 1013
+    assert hub.subscriber_count == 1
+
+
+def test_predict_loop_survives_backpressured_overlay_and_event_subscribers(
+    tmp_path: Path, monkeypatch: Any
+) -> None:
+    """A hung /ws/overlay or /ws/events subscriber must never freeze /ws/predict inference."""
+    from gesture_gcn.inference.recognizer import GestureRecognizer, PredictionResult
+
+    def fast_predict(self: Any, seqs: dict[str, Any]) -> dict[str, PredictionResult]:
+        pred = PredictionResult(
+            "dynamic_swipe_right", 0.96, {"dynamic_swipe_right": 0.96}, 0.28, True, 1.0, 0.7
+        )
+        return {k: pred for k in seqs}
+
+    monkeypatch.setattr(GestureRecognizer, "predict_batch", fast_predict)
+    app = create_app(cases_dir=tmp_path / "cases", custom_store_path=tmp_path / "custom.json")
+    overlay_handler = _ws_handler(app, "/ws/overlay")
+    events_handler = _ws_handler(app, "/ws/events")
+    predict_handler = _ws_handler(app, "/ws/predict")
+
+    async def scenario() -> list[dict[str, Any]]:
+        stalled_overlay = _BackpressuredWS()
+        stalled_events = _BackpressuredWS()
+        t_ov = asyncio.create_task(overlay_handler(stalled_overlay))
+        t_ev = asyncio.create_task(events_handler(stalled_events))
+        while not stalled_overlay.acks or not stalled_events.acks:
+            await asyncio.sleep(0.01)
+
+        producer = _ProducerWS(
+            [
+                {"hands": {"Right": _hand(0.4)}},
+                {"hands": {"Right": _hand(0.45)}},
+            ]
+        )
+        t_pred = asyncio.create_task(predict_handler(producer))
+        deadline = time.monotonic() + DEADLINE_SECONDS
+        while len(producer.sent) < 2 and time.monotonic() < deadline:
+            await asyncio.sleep(0.02)
+        t_pred.cancel()
+        t_ov.cancel()
+        t_ev.cancel()
+        return producer.sent
+
+    sent = asyncio.run(scenario())
+    assert len(sent) == 2, f"/ws/predict stalled after {len(sent)} frame(s)"
+    assert all("results" in msg for msg in sent)

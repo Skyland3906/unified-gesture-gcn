@@ -6,6 +6,28 @@
 
 ---
 
+## 2026-12-20
+
+### 2026-12-20 11:30 | `feat/perf`: 置信度分档防误触、连续指针前瞻、远距上划 100%、全通道背压隔离、回放 A/B 对比与模块化 CI
+
+集中完成算法与评测闭环（A）、实时链路与评测台加固（B）、工程化模块解耦与全栈 CI（C）三线升级：
+
+- **算法核心指标与报告基准闭环（A）**：
+  - **置信度分档确认（`confirm_conf_high=0.88`, `hold_frames_mid=3`）**（[src/gesture_gcn/inference/events.py](src/gesture_gcn/inference/events.py)）：在 `ControlConfig.required_frames()` 统一收口分档策略（`≥0.93` 且高运动量走 1 帧快通道，`≥0.88` 走 2 帧确认，`[0.65, 0.88)` 中置信区间要求 3 帧确认）。在 60s 注入 39 次双帧中置信毛刺的压力测试下，误触发由无分档固定 2 帧的 **39 次降至 0 次**，同时确认延迟 P95 保持 **66.67 ms**（较 Classic 133.33 ms 下降 50%），60s / 300s 自然演讲干扰流误触发率均保持 **0.00 次/分**。
+  - **远距 `dynamic_swipe_up` 提至 100.0%**（[src/gesture_gcn/inference/recognizer.py](src/gesture_gcn/inference/recognizer.py)）：修复运动学先验中两处远距惩罚——（1）明确单轴平移（`is_clear_translation`）的远距挥手不再因原始像素动态范围 `< 0.055` 落入静止 `0.30x` 惩罚；（2）首尾掌尺度/掌宽改用双帧均值抗噪，并为强一维方向挥手（`axis_ratio >= 2.5` 且位移 `>= 0.85` 掌长）补充纵轴防推拉误判守卫。`0.5m / 1.5m / 2.5m` 三档综合识别准确率全部达到 **100.00%**（128/128）。
+  - **连续指针速度前瞻（`xa` / `ya`）与静止死区**（[src/gesture_gcn/inference/pointer.py](src/gesture_gcn/inference/pointer.py)、[src/gesture_gcn/web/static/gesture-sdk.js](src/gesture_gcn/web/static/gesture-sdk.js)、[scripts/laser_pointer.py](scripts/laser_pointer.py)）：新增 `predict_horizon_ms=30`、`predict_gain=0.70`、`predict_deadzone=0.002`、`predict_max_speed=1.60` 速度外推坐标 `xa`/`ya`，SDK 与桌面激光笔优先消费 `xa`/`ya` 并保留原始滤波坐标 `x`/`y`。加噪实测将亚帧相位滞后由纯 1€ 滤波的 **21.07 ms 压至 1.27 ms（↓ 94.0%）**，扫掠 RMSE 降低 **49.3%**，且静止抖动与纯 1€ 持平（`0.00104` vs `0.00103`）。
+  - **非恒真决策/指针加噪基准入库**（[src/gesture_gcn/evaluation/benchmark.py](src/gesture_gcn/evaluation/benchmark.py)、[scripts/probes/benchmark_baseline.py](scripts/probes/benchmark_baseline.py)）：正式纳入 `Classic / Fixed-2F / Responsive` 三组决策对比与 `xa` 加噪静止抖动、亚帧抛物线互相关滞后、急停最大过冲指标，同步输出至 `BENCHMARK_REPORT.md`。
+- **实时链路加固、热路径向量化与 `/replay` A/B 升级（B）**：
+  - **全 WebSocket 广播背压超时隔离**（[src/gesture_gcn/inference/events.py](src/gesture_gcn/inference/events.py)）：为 `EventBroadcaster`（覆盖 `/ws/events`、`/ws/actions`、`/ws/overlay`）统一加上 `0.5s` 发送超时与 `1013` 慢订阅者自动剔除，消除单慢客户端挂死 `/ws/predict` 推理主循环的隐患。
+  - **推理几何特征向量化与单次复用**（[src/gesture_gcn/inference/recognizer.py](src/gesture_gcn/inference/recognizer.py)）：将 4 指骨骼伸直度、外指余弦及拇指对 16 关节间隙计算全部向量化，并在 `predict_batch` 内单次提取复用 `geo`，单帧几何耗时由 `0.247 ms` 降至 `0.110 ms`（提速 **2.25×**），单/双手整体推理耗时下降约 **12%–13%**；`_pick_fastest_device` 扩展支持 Apple MPS 候选测速。
+  - **`/replay` 视频评测台多预设 A/B 对比与实录集导出**（[src/gesture_gcn/web/routes_realtime.py](src/gesture_gcn/web/routes_realtime.py)、[src/gesture_gcn/web/static/replay.html](src/gesture_gcn/web/static/replay.html)、[src/gesture_gcn/web/static/replay.mjs](src/gesture_gcn/web/static/replay.mjs)、[src/gesture_gcn/web/static/replay-score.mjs](src/gesture_gcn/web/static/replay-score.mjs)）：支持 `?preset=` 与会话内 `configure` 热切预设、首次提取关键点内存缓存免重复扫帧、一键对比 `Responsive / Classic / Fixed-2F` 命中率与延迟、点击触发行跳转视频帧，以及一键导出 `eval_benchmark.py --real-clips` 兼容的 `.clips.json` 骨架集。
+- **前后端模块化拆分与 GitHub Actions 全栈 CI（C）**：
+  - **后端拆分**（[src/gesture_gcn/web/](src/gesture_gcn/web/)）：原 1,770+ 行 `app.py` 拆分为 `security.py`、`schemas.py`、`state.py`、`routes_pages_cases.py`、`routes_training.py`、`routes_realtime.py` 及 102 行组合根 `app.py`（完整保留原有导出符号）。
+  - **前端抽离与离线视觉单测**（[src/gesture_gcn/web/static/studio.css](src/gesture_gcn/web/static/studio.css)、[src/gesture_gcn/web/static/studio-vision.js](src/gesture_gcn/web/static/studio-vision.js)、[tests/studio_vision.test.cjs](tests/studio_vision.test.cjs)）：抽离 1,457 行样式与远距肤色连通块/贪心 NMS 运动峰纯像素算法，`index.html` 精简 1,652 行。
+  - **全栈 CI 与零 Lint 告警**（[.github/workflows/ci.yml](.github/workflows/ci.yml)）：新增 GitHub Actions 自动执行 `ruff check src scripts tests`（全仓 40 项历史告警全部清零）、全量 `pytest`、6 套 Node 单测及全部运动学/基线探针。
+
+---
+
 ## 2026-12-14
 
 ### 2026-12-14 19:52 | `feat`: 视频回放评测（/replay 页面与 /ws/replay 端点）
@@ -27,6 +49,21 @@
 - **测试**（[tests/science_records.cjs](tests/science_records.cjs)）：新增 4 组断言 —— 未超限不动标记、跨场景挤出后旗标同步回收、被挤出记录可回报场景、序号/时间戳不可被覆盖。其中 3 组在未修复代码上失败（`3 !== 0`、`undefined !== 1`、`999 !== 1`）。
 - **验收**：`pytest -q` **123 passed**；`classroom.test.cjs` 8/8、`science_records.cjs` 4/4；`gesture_sdk_keys.cjs` 与 `pointer_sdk.cjs` 均通过。science_lab.html 内联脚本 `node --check` 语法通过。
 - **未覆盖项**：未在真实浏览器与真实手势下验证面板渲染；仅以真实函数体在 vm 沙箱内驱动。
+
+### 2026-12-14 19:19 | `fix`: 非有限时间戳不再污染 1€ 滤波器或泄漏进 JSON 负载
+
+- **滤波器与 JSON 净化**（[src/gesture_gcn/inference/pointer.py](src/gesture_gcn/inference/pointer.py)、[src/gesture_gcn/web/app.py](src/gesture_gcn/web/app.py)）：新增 `PointerTracker._finite_ts()` 与入口 `math.isfinite` 校验；客户端传入 `NaN` / `Infinity` 或非法类型的 `ts` 时回退服务端时钟（避免 1€ 滤波器递归状态永久变 `NaN`），非有限 `capture_ts` 直接丢弃不回显进 JSON（防止浏览器 `JSON.parse` 抛错）。
+- **测试**（[tests/test_pointer_nonfinite_ts.py](tests/test_pointer_nonfinite_ts.py)）：新增 13 项单元与 WebSocket 端到端断言，`pytest -q` 123 passed。
+
+### 2026-12-14 19:00 | `fix`: `/ws/pointer` fan-out 发送加超时，慢订阅者不再阻塞帧生产
+
+- **背压超时剔除**（[src/gesture_gcn/web/app.py](src/gesture_gcn/web/app.py)）：`/ws/pointer` 扇出循环对每个订阅者施加 `POINTER_FANOUT_SEND_TIMEOUT_S = 0.5` 超时保护；超时后取消当帧发送、移出 `pointer_subs` 并尽力以 `1013` 关闭重连，避免多屏/后台标签页 TCP 背压卡住生产者接收循环。
+- **测试**（[tests/test_pointer_fanout_timeout.py](tests/test_pointer_fanout_timeout.py)）：模拟背压订阅者验证生产者持续吐帧不挂死。
+
+### 2026-12-14 19:00 | `feat`: 合入课堂防误触门控（`classroom.js` / 测试 / 文档）
+
+- **前端主动唤醒门控**（[src/gesture_gcn/web/static/classroom.js](src/gesture_gcn/web/static/classroom.js)、[docs/CLASSROOM.md](docs/CLASSROOM.md)）：支持可选「课堂防误触」开关（画面中央保持 V 手势 0.6 秒唤醒，获得 6 秒操作窗口），补齐 `reset()` 状态清理、残缺关键点守卫及纯函数接线导出 `classroomBatch` / `classroomToggle`。
+- **测试**（[tests/classroom.test.cjs](tests/classroom.test.cjs)）：8 项 Node 单测全部通过。
 
 ### 2026-12-14 18:13 | `fix`: 双手 OK 补捏合动静分离，移动捏合不再误触发自由跟手
 

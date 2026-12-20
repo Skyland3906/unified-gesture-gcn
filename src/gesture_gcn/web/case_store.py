@@ -338,8 +338,8 @@ class TeachingCaseStore:
             data = json.loads(self.index_path.read_text(encoding="utf-8"))
             if isinstance(data, list):
                 return [item for item in data if isinstance(item, dict) and item.get("id")]
-        except Exception:
-            pass
+        except (OSError, ValueError, TypeError):
+            return []
         return []
 
     def _save_index(self) -> None:

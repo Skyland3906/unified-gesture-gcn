@@ -25,7 +25,20 @@ _LAZY_ATTRS: dict[str, tuple[str, str]] = {
     "ProfileManager": ("gesture_gcn.inference.profiles", "ProfileManager"),
 }
 
-__all__ = sorted(_LAZY_ATTRS)
+__all__ = [
+    "DEFAULT_GESTURE_ACTION_MAP",
+    "SEMANTIC_ACTIONS",
+    "CustomGestureStore",
+    "GestureRecognizer",
+    "LatencyMonitor",
+    "PointerStreamHub",
+    "PredictionResult",
+    "ProfileManager",
+    "SlidingWindowBuffer",
+    "build_action_event",
+    "get_actions_schema",
+    "translate_gesture_event",
+]
 
 
 def __getattr__(name: str) -> Any:

@@ -101,6 +101,11 @@ FINGER_CHAINS: dict[str, tuple[int, int, int, int]] = {
     "ring": (13, 14, 15, 16),
     "pinky": (17, 18, 19, 20),
 }
+_FINGER_NAMES: tuple[str, ...] = ("idx", "mid", "ring", "pinky")
+_MCP_IDX: tuple[int, ...] = (5, 9, 13, 17)
+_PIP_IDX: tuple[int, ...] = (6, 10, 14, 18)
+_DIP_IDX: tuple[int, ...] = (7, 11, 15, 19)
+_TIP_IDX: tuple[int, ...] = (8, 12, 16, 20)
 
 # Thumb chain (CMC, MCP, IP, TIP) of the MediaPipe 21-point topology.
 THUMB_CHAIN: tuple[int, int, int, int] = (1, 2, 3, 4)
@@ -308,7 +313,7 @@ class GestureRecognizer:
                 _ = optimized(dummy_x.repeat(2, 1, 1, 1), dummy_dr.repeat(2, 1, 1))
             self._fast_runners[seq_len] = optimized
             return True
-        except Exception:
+        except (RuntimeError, TypeError, ValueError):
             return False
 
     def _forward(self, x: torch.Tensor, dr: torch.Tensor) -> torch.Tensor:
@@ -400,46 +405,65 @@ class GestureRecognizer:
         from the thumb tip to any of the four fingertips, divided by palm length.
         """
         t_len = int(raw_seq.shape[1])
-        palm_scales = torch.linalg.norm(raw_seq[:2, :, 9] - raw_seq[:2, :, 0], dim=0).clamp(min=1e-4)
-        tips = raw_seq[:2, :, (8, 12, 16, 20)] - raw_seq[:2, :, 0:1]
-        tip_norms = torch.linalg.norm(tips, dim=0) / palm_scales.unsqueeze(1)
+        xy = raw_seq[:2]
+        palm_scales = torch.linalg.norm(xy[:, :, 9] - xy[:, :, 0], dim=0).clamp(min=1e-4)
         tail = min(2, t_len)
-        tail_tips = tip_norms[-tail:].mean(dim=0)
+        tail_xy = xy[:, -tail:, :]  # (2, tail, 21)
+        tail_scales = palm_scales[-tail:]  # (tail,)
         palm_scale_med = float(palm_scales.median().item())
 
-        gap_vec = raw_seq[:2, -tail:, 8] - raw_seq[:2, -tail:, 12]
-        tip_gap = float(
-            (torch.linalg.norm(gap_vec, dim=0) / palm_scales[-tail:]).mean().item()
-        )
-        dir_idx = (raw_seq[:2, -tail:, 8] - raw_seq[:2, -tail:, 5]).mean(dim=1)
-        dir_mid = (raw_seq[:2, -tail:, 12] - raw_seq[:2, -tail:, 9]).mean(dim=1)
+        tail_tips_vec = tail_xy[:, :, _TIP_IDX] - tail_xy[:, :, 0:1]  # (2, tail, 4)
+        tail_tips = (torch.linalg.norm(tail_tips_vec, dim=0) / tail_scales.unsqueeze(1)).mean(dim=0)
+        r_vals = tail_tips.tolist()
+
+        gap_vec = tail_xy[:, :, 8] - tail_xy[:, :, 12]
+        tip_gap = float((torch.linalg.norm(gap_vec, dim=0) / tail_scales).mean().item())
+        dir_idx = (tail_xy[:, :, 8] - tail_xy[:, :, 5]).mean(dim=1)
+        dir_mid = (tail_xy[:, :, 12] - tail_xy[:, :, 9]).mean(dim=1)
         cos_ang = torch.dot(dir_idx, dir_mid) / (
             torch.linalg.norm(dir_idx) * torch.linalg.norm(dir_mid)
         ).clamp(min=1e-6)
         angle_deg = float(torch.rad2deg(torch.acos(cos_ang.clamp(-1.0, 1.0))).item())
 
-        straightness: dict[str, float] = {}
-        outward: dict[str, float] = {}
-        for name, chain in FINGER_CHAINS.items():
-            value = _bone_straightness(raw_seq, chain, tail, palm_scale_med)
-            straightness[f"s_{name}"] = -1.0 if value is None else float(value)
-            mcp, _, _, tip = chain
-            v_finger = (raw_seq[:2, -tail:, tip] - raw_seq[:2, -tail:, mcp]).mean(dim=1)
-            v_palm = (raw_seq[:2, -tail:, mcp] - raw_seq[:2, -tail:, 0]).mean(dim=1)
-            out_cos = torch.dot(v_finger, v_palm) / (
-                torch.linalg.norm(v_finger) * torch.linalg.norm(v_palm)
-            ).clamp(min=1e-6)
-            outward[f"out_{name}"] = float(out_cos.clamp(-1.0, 1.0).item())
+        # Vectorized bone straightness & outward cosines across all 4 fingers (idx, mid, ring, pinky)
+        mcps = tail_xy[:, :, _MCP_IDX]  # (2, tail, 4)
+        pips = tail_xy[:, :, _PIP_IDX]
+        dips = tail_xy[:, :, _DIP_IDX]
+        tips4 = tail_xy[:, :, _TIP_IDX]
+        seg1 = torch.linalg.norm(pips - mcps, dim=0)  # (tail, 4)
+        seg2 = torch.linalg.norm(dips - pips, dim=0)
+        seg3 = torch.linalg.norm(tips4 - dips, dim=0)
+        paths = (seg1 + seg2 + seg3).mean(dim=0)  # (4,)
+        chords = torch.linalg.norm(tips4 - mcps, dim=0).mean(dim=0)  # (4,)
+        pip_max = pips.abs().amax(dim=(0, 1))  # (4,)
+        valid_mask = (paths >= 0.25 * palm_scale_med) & (pip_max >= 1e-4)
+        s_tensor = torch.where(
+            valid_mask,
+            chords / paths.clamp(min=1e-6),
+            torch.full_like(paths, -1.0),
+        )
+        s_vals = s_tensor.tolist()
 
-        geo = {
-            "r_idx": float(tail_tips[0].item()),
-            "r_mid": float(tail_tips[1].item()),
-            "r_ring": float(tail_tips[2].item()),
-            "r_pinky": float(tail_tips[3].item()),
+        v_fingers = (tips4 - mcps).mean(dim=1)  # (2, 4)
+        v_palms = (mcps - tail_xy[:, :, 0:1]).mean(dim=1)  # (2, 4)
+        out_den = (torch.linalg.norm(v_fingers, dim=0) * torch.linalg.norm(v_palms, dim=0)).clamp(min=1e-6)
+        out_vals = ((v_fingers * v_palms).sum(dim=0) / out_den).clamp(-1.0, 1.0).tolist()
+
+        geo: dict[str, float] = {
+            "r_idx": float(r_vals[0]),
+            "r_mid": float(r_vals[1]),
+            "r_ring": float(r_vals[2]),
+            "r_pinky": float(r_vals[3]),
             "tip_gap": tip_gap,
             "angle_deg": angle_deg,
-            **straightness,
-            **outward,
+            "s_idx": float(s_vals[0]),
+            "s_mid": float(s_vals[1]),
+            "s_ring": float(s_vals[2]),
+            "s_pinky": float(s_vals[3]),
+            "out_idx": float(out_vals[0]),
+            "out_mid": float(out_vals[1]),
+            "out_ring": float(out_vals[2]),
+            "out_pinky": float(out_vals[3]),
         }
         geo.update(
             self._thumb_geometry(raw_seq, tail, palm_scales, palm_scale_med)
@@ -461,28 +485,27 @@ class GestureRecognizer:
         """
         value = _bone_straightness(raw_seq, THUMB_CHAIN, tail, palm_scale_med)
         s_thumb = -1.0 if value is None else float(value)
+        tail_xy = raw_seq[:2, -tail:, :]
+        tail_scales = palm_scales[-tail:]
+        thumb_tip = tail_xy[:, :, 4:5]  # (2, tail, 1)
 
         r_thumb = float(
-            (torch.linalg.norm(raw_seq[:2, -tail:, 4] - raw_seq[:2, -tail:, 0], dim=0) / palm_scales[-tail:])
+            (torch.linalg.norm(thumb_tip.squeeze(2) - tail_xy[:, :, 0], dim=0) / tail_scales)
             .mean()
             .item()
         )
         thumb_len_ratio = float(
-            (torch.linalg.norm(raw_seq[:2, -tail:, 4] - raw_seq[:2, -tail:, 1], dim=0) / palm_scales[-tail:])
+            (torch.linalg.norm(thumb_tip.squeeze(2) - tail_xy[:, :, 1], dim=0) / tail_scales)
             .mean()
             .item()
         )
 
-        # Measure distance to all 16 four-finger joints (MCP/PIP/DIP/TIP of index..pinky).
-        all_finger_gaps = torch.stack(
-            [
-                torch.linalg.norm(raw_seq[:2, -tail:, 4] - raw_seq[:2, -tail:, j], dim=0)
-                / palm_scales[-tail:]
-                for j in range(5, 21)
-            ],
-            dim=0,
-        )  # (16, tail)
-        thumb_finger_clearance = float(all_finger_gaps.min(dim=0).values.mean(dim=0).item())
+        # Vectorized distance from thumb tip (4) to all 16 four-finger joints (5..20): (tail, 16)
+        all_finger_gaps = (
+            torch.linalg.norm(thumb_tip - tail_xy[:, :, 5:21], dim=0)
+            / tail_scales.unsqueeze(1)
+        )
+        thumb_finger_clearance = float(all_finger_gaps.min(dim=1).values.mean().item())
         return {
             "s_thumb": s_thumb,
             "r_thumb": r_thumb,
@@ -512,9 +535,7 @@ class GestureRecognizer:
         if value is not None and value < self.nonfist_min_bone_ratio:
             return False
         out_cos = geo.get(f"out_{finger}")
-        if out_cos is not None and out_cos < self.nonfist_min_outward_cos:
-            return False
-        return True
+        return not (out_cos is not None and out_cos < self.nonfist_min_outward_cos)
 
     def _is_thumb_extended(self, geo: dict[str, float]) -> bool:
         """Thumbs-up / thumbs-down (点赞) test: a straight thumb raised clear of the entire finger mass.
@@ -620,6 +641,7 @@ class GestureRecognizer:
         smoothed: torch.Tensor,
         motion_energy: float | None = None,
         raw_seq: torch.Tensor | None = None,
+        geo: dict[str, float] | None = None,
     ) -> bool:
         """OOD fallback that never overrides genuine dynamic gestures or matched custom prototypes."""
         if not self._static_taxonomy:
@@ -652,21 +674,29 @@ class GestureRecognizer:
                     if palm >= 0.01 and max(wrist_disp, rec_disp) < 0.045:
                         return True
             return False
-        if top_label == "static_fist" and raw_seq is not None:
+        if (
+            top_label == "static_fist"
+            and raw_seq is not None
+            and raw_seq.shape[2] == 21
+            and raw_seq.shape[1] >= 4
+        ):
             # Final safety net: a static top-1 of fist with ANY extended finger is not a fist.
             # Report it as unrecognised (static_idle) instead of guessing the runner-up label.
-            if raw_seq.shape[2] == 21 and raw_seq.shape[1] >= 4:
-                if self._is_nonfist_pose(self._finger_geometry(raw_seq)):
-                    return True
+            use_geo = geo if geo is not None else self._finger_geometry(raw_seq)
+            if self._is_nonfist_pose(use_geo):
+                return True
         return self._is_unknown_pose(smoothed)
 
-    def _single_point_fallback(self, raw_seq: torch.Tensor) -> bool:
+    def _single_point_fallback(
+        self, raw_seq: torch.Tensor, geo: dict[str, float] | None = None
+    ) -> bool:
         """True when the window is a single-index pose the taxonomy cannot name yet."""
         if self._single_point_label is not None:
             return False
         if raw_seq.shape[2] != 21 or raw_seq.shape[1] < 4:
             return False
-        return self._is_single_point_pose(self._finger_geometry(raw_seq))
+        use_geo = geo if geo is not None else self._finger_geometry(raw_seq)
+        return self._is_single_point_pose(use_geo)
 
     @torch.inference_mode()
     def predict(self, raw_seq: torch.Tensor, hand: str = "default") -> PredictionResult:
@@ -680,6 +710,7 @@ class GestureRecognizer:
         motion_energy: float,
         hand: str | None = None,
         now: float | None = None,
+        geo: dict[str, float] | None = None,
     ) -> torch.Tensor:
         """Enforce axis/direction isolation, suppress return strokes, and block phantom grabs."""
         if not self._use_kinematic_prior or raw_seq.shape[2] != 21 or raw_seq.shape[1] < 4:
@@ -711,17 +742,20 @@ class GestureRecognizer:
         # only foreshortens (0 -> 9) while keeping palm width (5 -> 17) nearly constant.
         palm_vecs = raw_seq[:2, :, 9] - raw_seq[:2, :, 0]  # (2, T)
         palm_scales = torch.linalg.norm(palm_vecs, dim=0).clamp(min=1e-4)  # (T,)
-        s_start = float(palm_scales[0].item())
-        s_recent = float(palm_scales[-k].item())
-        s_end = float(palm_scales[-1].item())
+        end_k = min(2, t_len)
+        rec_slice = palm_scales[-k : -k + end_k] if (-k + end_k) < 0 else palm_scales[-k:]
+        s_start = float(palm_scales[:end_k].mean().item())
+        s_recent = float(rec_slice.mean().item())
+        s_end = float(palm_scales[-end_k:].mean().item())
         ds_rec = (s_end - s_recent) / max(s_recent, 0.05)
         ds_full = (s_end - s_start) / max(s_start, 0.05)
         ds = ds_full if (abs(ds_full) > abs(ds_rec) and ds_rec * ds_full >= -0.01) else ds_rec
 
         palm_widths = torch.linalg.norm(raw_seq[:2, :, 17] - raw_seq[:2, :, 5], dim=0).clamp(min=1e-4)
-        w_start = float(palm_widths[0].item())
-        w_recent = float(palm_widths[-k].item())
-        w_end = float(palm_widths[-1].item())
+        w_rec_slice = palm_widths[-k : -k + end_k] if (-k + end_k) < 0 else palm_widths[-k:]
+        w_start = float(palm_widths[:end_k].mean().item())
+        w_recent = float(w_rec_slice.mean().item())
+        w_end = float(palm_widths[-end_k:].mean().item())
         dw_rec = (w_end - w_recent) / max(w_recent, 0.04)
         dw_full = (w_end - w_start) / max(w_start, 0.04)
         ds_wid = dw_full if (abs(dw_full) > abs(dw_rec) and dw_rec * dw_full >= -0.01) else dw_rec
@@ -763,6 +797,11 @@ class GestureRecognizer:
         # XY sweep (abs(ds) >= 1.6 * disp_xy), and (4) not a clear horizontal swipe across the frame
         # (sweeping the forearm across the chest naturally scales the palm by 25-35%).
         is_strong_h_swipe = is_clear_translation_h and abs_dx >= max(0.08, 0.50 * palm_scale_med)
+        is_strong_1d_swipe = (
+            is_clear_translation
+            and axis_ratio >= 2.5
+            and disp_xy >= max(0.065, 0.85 * palm_scale_med)
+        )
         is_genuine_push = (
             wrist_range >= 0.040
             and ds >= 0.28
@@ -770,6 +809,7 @@ class GestureRecognizer:
             and abs(ds) >= 1.6 * disp_xy
             and open_end >= 1.25
             and not is_strong_h_swipe
+            and not is_strong_1d_swipe
         )
         is_genuine_pull = (
             wrist_range >= 0.040
@@ -777,6 +817,7 @@ class GestureRecognizer:
             and ds_wid <= -0.28
             and abs(ds) >= 1.6 * disp_xy
             and not is_strong_h_swipe
+            and not is_strong_1d_swipe
         )
         is_in_place_finger_flex = open_span >= 0.38 and wrist_range < 0.045 and disp_xy < 0.08
         is_strong_translation_or_zoom = (
@@ -797,69 +838,28 @@ class GestureRecognizer:
         # Latest 2-frame static finger geometry (calibrated on 21-point MediaPipe hands):
         # cleanly separates OK-pinch vs fist vs open-palm during rapid fist<->palm transitions.
         tail = min(2, t_len)
-        tail_tips = tip_norms[-tail:].mean(dim=0)  # [index, middle, ring, pinky]
-        r_idx = float(tail_tips[0].item())
-        r_mid = float(tail_tips[1].item())
-        r_ring = float(tail_tips[2].item())
-        r_pinky = float(tail_tips[3].item())
+        if geo is None:
+            geo = self._finger_geometry(raw_seq)
+        r_idx = geo["r_idx"]
+        r_mid = geo["r_mid"]
+        r_ring = geo["r_ring"]
+        r_pinky = geo["r_pinky"]
         r_three = (r_mid + r_ring + r_pinky) / 3.0
         r_front2 = 0.5 * (r_idx + r_mid)
         r_back2 = 0.5 * (r_ring + r_pinky)
-        r_min4 = float(tail_tips.min().item())
-        r_max4 = float(tail_tips.max().item())
+        r_min4 = min(r_idx, r_mid, r_ring, r_pinky)
+        r_max4 = max(r_idx, r_mid, r_ring, r_pinky)
         pinch_vec = raw_seq[:2, -tail:, 4] - raw_seq[:2, -tail:, 8]  # (2, tail)
         pinch_dist = float(
             (torch.linalg.norm(pinch_vec, dim=0) / palm_scales[-tail:]).mean().item()
         )
-
-        # issue-07 P0: index/middle tip separation + finger-direction angle. These disambiguate
-        # "index only" and "two fingers glued together" from a genuine peace sign.
-        gap_vec = raw_seq[:2, -tail:, 8] - raw_seq[:2, -tail:, 12]
-        tip_gap = float(
-            (torch.linalg.norm(gap_vec, dim=0) / palm_scales[-tail:]).mean().item()
-        )
-        dir_idx = (raw_seq[:2, -tail:, 8] - raw_seq[:2, -tail:, 5]).mean(dim=1)
-        dir_mid = (raw_seq[:2, -tail:, 12] - raw_seq[:2, -tail:, 9]).mean(dim=1)
-        cos_finger_ang = torch.dot(dir_idx, dir_mid) / (
-            torch.linalg.norm(dir_idx) * torch.linalg.norm(dir_mid)
-        ).clamp(min=1e-6)
-        finger_angle_deg = float(
-            torch.rad2deg(torch.acos(cos_finger_ang.clamp(-1.0, 1.0))).item()
-        )
-
-        geo = {
-            "r_idx": r_idx,
-            "r_mid": r_mid,
-            "r_ring": r_ring,
-            "r_pinky": r_pinky,
-            "tip_gap": tip_gap,
-            "angle_deg": finger_angle_deg,
-            "s_idx": -1.0,
-            "s_mid": -1.0,
-            "s_ring": -1.0,
-            "s_pinky": -1.0,
-        }
-
+        tip_gap = geo["tip_gap"]
+        finger_angle_deg = geo["angle_deg"]
         peace_angle_lo, peace_angle_hi = self.peace_angle_deg
-        # Side-angle / back-of-hand peace: curled ring & pinky can project sideways with large
-        # wrist-to-tip distance (r_back2 > 1.38), so also detect curling via bone straightness
-        # dist(MCP, TIP) / (|MCP-PIP| + |PIP-DIP| + |DIP-TIP|).
-        s_idx = _bone_straightness(raw_seq, FINGER_CHAINS["idx"], tail, palm_scale_med)
-        s_mid = _bone_straightness(raw_seq, FINGER_CHAINS["mid"], tail, palm_scale_med)
-        s_ring = _bone_straightness(raw_seq, FINGER_CHAINS["ring"], tail, palm_scale_med)
-        s_pinky = _bone_straightness(raw_seq, FINGER_CHAINS["pinky"], tail, palm_scale_med)
-        geo["s_idx"] = -1.0 if s_idx is None else float(s_idx)
-        geo["s_mid"] = -1.0 if s_mid is None else float(s_mid)
-        geo["s_ring"] = -1.0 if s_ring is None else float(s_ring)
-        geo["s_pinky"] = -1.0 if s_pinky is None else float(s_pinky)
-        for name, (mcp, _, _, tip) in FINGER_CHAINS.items():
-            v_finger = (raw_seq[:2, -tail:, tip] - raw_seq[:2, -tail:, mcp]).mean(dim=1)
-            v_palm = (raw_seq[:2, -tail:, mcp] - raw_seq[:2, -tail:, 0]).mean(dim=1)
-            out_cos = torch.dot(v_finger, v_palm) / (
-                torch.linalg.norm(v_finger) * torch.linalg.norm(v_palm)
-            ).clamp(min=1e-6)
-            geo[f"out_{name}"] = float(out_cos.clamp(-1.0, 1.0).item())
-        geo.update(self._thumb_geometry(raw_seq, tail, palm_scales, palm_scale_med))
+        s_idx = None if geo["s_idx"] < 0.0 else geo["s_idx"]
+        s_mid = None if geo["s_mid"] < 0.0 else geo["s_mid"]
+        s_ring = None if geo["s_ring"] < 0.0 else geo["s_ring"]
+        s_pinky = None if geo["s_pinky"] < 0.0 else geo["s_pinky"]
 
         # Both single-point and non-fist tests need the bone track (four s_* values plus the
         # thumbs-up track), so they are evaluated only after geo is complete.
@@ -1066,11 +1066,14 @@ class GestureRecognizer:
 
             # Suppress dynamic labels when hand is practically stationary
             if (lbl.startswith("dynamic_") or custom_kind == "dynamic") and motion_energy < 0.055 and max_close_drop < 0.18:
-                if lbl.startswith("dynamic_swipe") and disp_xy < move_thresh:
-                    # Under a stationary non-fist pose (where static labels were pushed down to
-                    # nonfist_fist_weight), keep stationary swipe weights equally low so an 11-class
-                    # taxonomy without static_idle never spills into a phantom swipe.
-                    weights[i] *= self.nonfist_fist_weight if is_nonfist_pose else 0.15
+                if lbl.startswith("dynamic_swipe"):
+                    if disp_xy < move_thresh:
+                        # Under a stationary non-fist pose (where static labels were pushed down to
+                        # nonfist_fist_weight), keep stationary swipe weights equally low so an 11-class
+                        # taxonomy without static_idle never spills into a phantom swipe.
+                        weights[i] *= self.nonfist_fist_weight if is_nonfist_pose else 0.15
+                    elif not is_clear_translation:
+                        weights[i] *= 0.30
                 else:
                     weights[i] *= 0.30
 
@@ -1087,9 +1090,9 @@ class GestureRecognizer:
         # so the outer `if` must NOT exclude `is_nonfist_pose` or it would kill the open_palm floor.
         if is_in_place_finger_flex and not is_strong_translation_or_zoom:
             for i, lbl in enumerate(self.labels):
-                if lbl == "static_fist" and is_fist_pose:
-                    adjusted[i] = max(float(adjusted[i].item()), 0.18)
-                elif lbl == "static_open_palm" and is_open_palm_pose:
+                if (lbl == "static_fist" and is_fist_pose) or (
+                    lbl == "static_open_palm" and is_open_palm_pose
+                ):
                     adjusted[i] = max(float(adjusted[i].item()), 0.18)
         # Back-of-hand peace sign may have very low raw GCN probability (trained mostly on palm-facing
         # samples); give stationary geometric peace a clean floor so it is not drowned out by OOD.
@@ -1201,16 +1204,23 @@ class GestureRecognizer:
 
         results: dict[str, PredictionResult] = {}
         for i, hand in enumerate(hand_names):
+            raw_seq = seqs_by_hand[hand]
+            shared_geo = (
+                self._finger_geometry(raw_seq)
+                if (raw_seq.shape[2] == 21 and raw_seq.shape[1] >= 4)
+                else None
+            )
             refined = self._apply_kinematic_prior(
-                seqs_by_hand[hand],
+                raw_seq,
                 probs_batch[i],
                 energies[i],
                 hand=hand,
                 now=now,
+                geo=shared_geo,
             )
             if emb_norms is not None:
                 refined = self._fuse_custom_prototypes(
-                    seqs_by_hand[hand],
+                    raw_seq,
                     refined,
                     emb_norms[i],
                     energies[i],
@@ -1221,16 +1231,17 @@ class GestureRecognizer:
             unknown = (
                 not is_custom_winner
                 and (
-                    self._single_point_fallback(seqs_by_hand[hand])
+                    self._single_point_fallback(raw_seq, geo=shared_geo)
                     or self._is_ood_result(
                         smoothed,
                         motion_energy=energies[i],
-                        raw_seq=seqs_by_hand[hand],
+                        raw_seq=raw_seq,
+                        geo=shared_geo,
                     )
                 )
             )
             res = self._format_result(
-                smoothed, energies[i], latency_ms, unknown=unknown, raw_seq=seqs_by_hand[hand]
+                smoothed, energies[i], latency_ms, unknown=unknown, raw_seq=raw_seq
             )
             if res.label in OPPOSITE_GESTURES and res.confidence >= 0.58:
                 self._swipe_guard[hand] = (res.label, now, 0)
@@ -1318,6 +1329,8 @@ class GestureRecognizer:
         candidates = [torch.device("cpu")]
         if torch.cuda.is_available():
             candidates.append(torch.device("cuda"))
+        if hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
+            candidates.append(torch.device("mps"))
         best_device = candidates[0]
         best_ms = float("inf")
         seq_len = data_cfg.seq_len

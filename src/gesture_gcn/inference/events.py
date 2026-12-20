@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import math
 import time
 from collections import deque
@@ -89,6 +90,9 @@ class ControlConfig(BaseModel):
     dynamic_hold_frames: int | None = Field(default=None, ge=1, le=20)
     dynamic_cooldown_sec: float | None = Field(default=None, ge=0.05, le=5.0)
     dynamic_opposite_cooldown_sec: float | None = Field(default=None, ge=0.05, le=5.0)
+    # Tiered confirmation: require extra frames when confidence is below confirm_conf_high
+    confirm_conf_high: float | None = Field(default=None, ge=0.30, le=0.999)
+    hold_frames_mid: int | None = Field(default=None, ge=1, le=20)
     # Fire on the very first confirmation frame when the model is both confident and fast
     fast_path_confidence: float | None = Field(default=None, ge=0.50, le=0.999)
     fast_path_motion: float | None = Field(default=None, ge=0.0, le=1.0)
@@ -102,6 +106,18 @@ class ControlConfig(BaseModel):
         if is_dynamic and self.dynamic_hold_frames is not None:
             return int(self.dynamic_hold_frames)
         return int(self.hold_frames)
+
+    def required_frames(self, is_dynamic: bool, confidence: float | None = None) -> int:
+        """Confidence-tiered confirmation frames (single entry point for hold policy)."""
+        required = self.hold_frames_for(is_dynamic)
+        if (
+            confidence is not None
+            and self.confirm_conf_high is not None
+            and self.hold_frames_mid is not None
+            and confidence < self.confirm_conf_high
+        ):
+            return max(required, int(self.hold_frames_mid))
+        return required
 
     def cooldown_for(self, is_dynamic: bool) -> float:
         if is_dynamic and self.dynamic_cooldown_sec is not None:
@@ -122,6 +138,8 @@ DEFAULT_RESPONSIVE_CONFIG = ControlConfig(
     dynamic_hold_frames=2,
     dynamic_cooldown_sec=0.24,
     dynamic_opposite_cooldown_sec=0.55,
+    confirm_conf_high=0.88,
+    hold_frames_mid=3,
     fast_path_confidence=0.93,
     fast_path_motion=0.18,
     max_triggers_per_sec=6,
@@ -868,7 +886,7 @@ class GestureEventEngine:
             if tr.latched_static_label and pred.label != tr.latched_static_label:
                 tr.latched_static_label = ""
 
-        required = self.config.hold_frames_for(is_dynamic_pred)
+        required = self.config.required_frames(is_dynamic_pred, pred.confidence)
         if tr.streak_count < required and not self._fast_path_allows(pred, is_dynamic_pred):
             return None
 
@@ -944,11 +962,15 @@ class GestureEventEngine:
         return len(recent) < int(cap)
 
 
-class EventBroadcaster:
-    """Async pub/sub hub broadcasting gesture trigger events to external /ws/events clients."""
+BROADCASTER_SEND_TIMEOUT_S: float = 0.5
 
-    def __init__(self) -> None:
+
+class EventBroadcaster:
+    """Async pub/sub hub broadcasting JSON events with bounded per-subscriber timeout."""
+
+    def __init__(self, send_timeout_s: float = BROADCASTER_SEND_TIMEOUT_S) -> None:
         self._clients: set[WebSocket] = set()
+        self._send_timeout_s = max(0.05, float(send_timeout_s))
 
     @property
     def subscriber_count(self) -> int:
@@ -978,6 +1000,10 @@ class EventBroadcaster:
         dead: list[WebSocket],
     ) -> None:
         try:
-            await ws.send_json(payload)
-        except Exception:
+            await asyncio.wait_for(ws.send_json(payload), timeout=self._send_timeout_s)
+        except (TimeoutError, asyncio.TimeoutError):
+            dead.append(ws)
+            with contextlib.suppress(Exception):
+                await asyncio.wait_for(ws.close(code=1013), timeout=1.0)
+        except Exception:  # noqa: BLE001 - disconnect or broken pipe evicts subscriber
             dead.append(ws)

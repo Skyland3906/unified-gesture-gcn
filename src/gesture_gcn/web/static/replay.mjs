@@ -1,10 +1,20 @@
-import {score, stats, validate} from "./replay-score.mjs";
+import {
+  REPLAY_PRESETS,
+  buildRealClips,
+  comparePresets,
+  score,
+  stats,
+  validate
+} from "./replay-score.mjs";
 
 const $ = id => document.getElementById(id);
 const clip = $("clip");
 const labels = new Map();
 const sec = ms => (ms / 1000).toFixed(3);
 let file, duration = 0, segments = [], report, recorder, controller;
+let cachedKey = "", cachedBatches = null, cachedTracking = null, cachedExtractTimes = null;
+
+for (const p of REPLAY_PRESETS) $("preset").add(new Option(p.title, p.id));
 
 function status(text, error = false) {
   $("status").textContent = text;
@@ -12,9 +22,10 @@ function status(text, error = false) {
 }
 function lock(busy) {
   $("open").disabled = $("record").disabled = busy;
-  for (const id of ["save", "back", "next", "run", "editor"])
+  for (const id of ["save", "back", "next", "run", "compare", "preset", "editor"])
     $(id).disabled = busy || !duration;
   $("export").disabled = busy || !report;
+  $("exportClips").disabled = busy || !cachedBatches?.length;
   clip.controls = !busy && !!duration;
   clip.inert = busy;
 }
@@ -62,10 +73,12 @@ async function seek(time, signal) {
 }
 function clearReport() {
   report = null;
-  $("export").disabled = $("log").hidden = true;
+  $("export").disabled = true;
+  $("log").hidden = $("compareBox").hidden = true;
   $("metrics").replaceChildren();
   $("details").textContent = "";
   $("events").replaceChildren();
+  $("compareRows").replaceChildren();
   drawRows();
 }
 async function loadVideo(source) {
@@ -74,6 +87,10 @@ async function loadVideo(source) {
   file = source;
   duration = 0;
   segments = [];
+  cachedKey = "";
+  cachedBatches = null;
+  cachedTracking = null;
+  cachedExtractTimes = null;
   clearReport();
   $("empty").hidden = true;
   try {
@@ -88,7 +105,7 @@ async function loadVideo(source) {
     $("start").value = 0;
     $("end").value = sec(duration);
     clock();
-    status(file.name + " · 可标注动作或直接评测");
+    status(file.name + " · 可标注动作、单跑评测或做 A/B 预设对比");
   } catch (e) {
     $("empty").hidden = false;
     status(e.message, true);
@@ -173,16 +190,29 @@ for (const [id, field] of [["markStart", "start"], ["markEnd", "end"]]) {
 
 function row(table, ...cells) {
   const tr = $(table).insertRow();
-  for (const text of cells) tr.insertCell().textContent = text;
+  for (const cell of cells) {
+    const td = tr.insertCell();
+    if (cell instanceof Node) td.append(cell);
+    else td.textContent = cell;
+  }
   return tr;
+}
+function resultPill(res) {
+  const span = document.createElement("span");
+  const cls = res === "命中" ? "pill-hit" : (res === "重复" ? "pill-warn" : "pill-err");
+  span.className = "pill " + cls;
+  span.textContent = res || "未评分";
+  return span;
 }
 function drawRows() {
   $("rows").replaceChildren();
   $("hint").hidden = !!segments.length;
   segments.forEach(({gesture, start, end}, i) => {
-    const delay = report?.rows[i].delayMs;
-    const tr = row("rows", labels.get(gesture), sec(start) + " – " + sec(end),
-      report ? (delay === null ? "漏检" : delay + " ms") : "—");
+    const delay = report?.rows?.[i]?.delayMs;
+    const delayNode = !report ? "—" : (delay === null ? resultPill("漏检") : delay + " ms");
+    const tr = row("rows", labels.get(gesture) || gesture, sec(start) + " – " + sec(end), delayNode);
+    tr.className = "seekable";
+    tr.onclick = e => { if (e.target.tagName !== "BUTTON") jump(start); };
     const remove = document.createElement("button");
     remove.textContent = "移除";
     remove.onclick = () => {
@@ -225,15 +255,28 @@ $("json").onchange = async e => {
   } catch (err) { status("标注读取失败 · " + err.message, true); }
 };
 $("export").onclick = () => saveJSON(report, ".report.json");
+$("exportClips").onclick = () => {
+  try {
+    const dataset = buildRealClips(segments, cachedBatches, {durationMs: duration});
+    const total = Object.values(dataset.clips).reduce((acc, arr) => acc + arr.length, 0);
+    if (!total) throw Error("未提取到有效手部片段（至少需连续 4 帧检出手部）");
+    saveJSON(dataset, ".clips.json");
+    status("已导出 " + total + " 段实录骨架集，可直接传入 eval_benchmark.py --real-clips");
+  } catch (err) { status("导出失败 · " + err.message, true); }
+};
 
-function showReport() {
+const pct = x => x === null ? "—" : (100 * x).toFixed(1) + "%";
+const fmtMs = x => x === null ? "—" : x + " ms";
+
+function showReport(comparisonRows = null) {
   const r = report;
   drawRows();
-  const pct = x => x === null ? "—" : (100 * x).toFixed(1) + "%";
-  const ms = x => x === null ? "—" : x + " ms";
+  $("metrics").replaceChildren();
+  $("events").replaceChildren();
+  $("compareRows").replaceChildren();
   const values = segments.length ? [
     ["动作命中率", pct(r.recall)], ["触发精确率", pct(r.precision)],
-    ["平均触发延迟", ms(r.delayMs.mean)], ["P95 触发延迟", ms(r.delayMs.p95)],
+    ["平均触发延迟", fmtMs(r.delayMs.mean)], ["P95 触发延迟", fmtMs(r.delayMs.p95)],
     ["漏检", r.misses], ["额外触发", r.extra]
   ] : [["触发次数", r.triggers.length]];
   for (const [label, value] of values) {
@@ -243,13 +286,39 @@ function showReport() {
     box.append(label, n);
     $("metrics").append(box);
   }
-  $("details").textContent = "共处理 " + r.frames + " 帧，检测到手 " + r.handFrames +
-    " 帧。单帧处理平均 " + ms(r.processingMs.mean) + "，P95 " + ms(r.processingMs.p95) +
-    "（含手部检测和识别往返，不含视频定位和控机执行）。";
+  const cacheHint = r.reusedLandmarks ? "（复用已缓存关键点）" : "";
+  $("details").textContent = "预设：" + (r.presetTitle || r.preset || "当前服务") +
+    " · 共处理 " + r.frames + " 帧，检测到手 " + r.handFrames +
+    " 帧" + cacheHint + "。单帧处理平均 " + fmtMs(r.processingMs.mean) + "，P95 " + fmtMs(r.processingMs.p95) +
+    "（不含视频定位和控机执行）。";
+
+  if (comparisonRows?.length) {
+    $("compareBox").hidden = false;
+    for (const c of comparisonRows) {
+      row(
+        "compareRows",
+        c.title,
+        pct(c.recall),
+        pct(c.precision),
+        fmtMs(c.meanDelayMs),
+        fmtMs(c.p95DelayMs),
+        String(c.misses),
+        String(c.extra),
+        String(c.triggerCount)
+      );
+    }
+  } else {
+    $("compareBox").hidden = true;
+  }
+
   $("log").hidden = !r.triggers.length;
-  for (const t of r.triggers)
-    row("events", sec(t.ms), labels.get(t.gesture) || t.gesture,
-      {Left:"左手", Right:"右手", Both:"双手"}[t.hand], t.result || "未评分");
+  for (const t of r.triggers) {
+    const tr = row("events", sec(t.ms), labels.get(t.gesture) || t.gesture,
+      {Left:"左手", Right:"右手", Both:"双手"}[t.hand] || t.hand,
+      t.result ? resultPill(t.result) : "未评分");
+    tr.className = "seekable";
+    tr.onclick = () => jump(t.ms);
+  }
   status(segments.length ? "评测完成 · 命中 " + r.hits + " / " + segments.length : "完成 · 添加标注后可评估准确性");
 }
 
@@ -259,11 +328,22 @@ async function receive(socket, signal) {
   if (response.error || response.status) throw Error(response.error || "训练中，请稍后重试");
   return response;
 }
-async function evaluate(signal) {
+
+async function ensureLandmarks(signal) {
+  const videoKey = file.name + ":" + file.size + ":" + duration;
+  if (cachedKey === videoKey && cachedBatches?.length) {
+    return {
+      batches: cachedBatches,
+      tracking: cachedTracking,
+      extractTimes: cachedExtractTimes,
+      reused: true
+    };
+  }
+  status("正在加载手部追踪模型并提取视频关键点…");
   const iframe = document.createElement("iframe");
   iframe.hidden = true;
   iframe.src = "/?replay";
-  let tracker, socket;
+  let tracker;
   try {
     const loaded = wait(iframe, "load", signal);
     document.body.append(iframe);
@@ -271,18 +351,13 @@ async function evaluate(signal) {
     tracker = iframe.contentWindow.replayTracker;
     const tracking = await tracker.init(clip);
     signal.throwIfAborted();
-    const url = new URL("/ws/replay", location.href);
-    url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
-    socket = new WebSocket(url);
-    const {control} = await receive(socket, signal);
-    const times = [], events = [];
-    let last = -1, handFrames = 0;
+    const batches = [], extractTimes = [];
+    let last = -1;
     const samples = Math.ceil(duration * 30 / 1000);
     for (let i = 0; i <= samples; i++) {
       signal.throwIfAborted();
       const target = Math.min(duration - 1, Math.round(i * 1000 / 30));
       await seek(target / 1000, signal);
-      // Use the decoded frame's presentation timestamp, not the seek target.
       const ms = frameTimestamp();
       if (ms === last) continue;
       if (!Number.isFinite(ms) || ms < 0 || ms < last || ms > duration)
@@ -290,47 +365,118 @@ async function evaluate(signal) {
       last = ms;
       const before = performance.now();
       const batch = await tracker.detect(ms);
+      extractTimes.push(performance.now() - before);
       signal.throwIfAborted();
-      if (Object.keys(batch.hands).length) handFrames++;
-      socket.send(JSON.stringify(batch));
-      const reply = await receive(socket, signal);
-      events.push(...reply.events);
-      times.push(performance.now() - before);
-      $("progress").value = ms / duration;
-      status("评测中 · " + sec(ms) + " / " + sec(duration) + " 秒");
+      batches.push(batch);
+      $("progress").value = (ms / duration) * 0.8;
+      status("提取关键点 · " + sec(ms) + " / " + sec(duration) + " 秒");
     }
-    if (!times.length || (duration > 1000 && last < duration / 2))
+    if (!batches.length || (duration > 1000 && last < duration / 2))
       throw Error("视频定位失败，无法完成整段评测");
-    const result = segments.length ? score(segments, events) : {triggers: events};
-    report = {...manifest(), ...result, tracking, control, frames: times.length,
-      handFrames, processingMs: stats(times), sampleHz: 30};
-    showReport();
+    cachedKey = videoKey;
+    cachedBatches = batches;
+    cachedTracking = tracking;
+    cachedExtractTimes = extractTimes;
+    return {batches, tracking, extractTimes, reused: false};
   } finally {
-    socket?.close();
     try { tracker?.close(); } finally { iframe.remove(); }
   }
 }
-$("cancel").onclick = () => controller?.abort();
-$("run").onclick = async () => {
+
+async function replayOverSocket(batches, presets, signal) {
+  const url = new URL("/ws/replay", location.href);
+  url.protocol = location.protocol === "https:" ? "wss:" : "ws:";
+  url.searchParams.set("preset", presets[0]);
+  const socket = new WebSocket(url);
+  try {
+    let initResp = await receive(socket, signal);
+    const out = {};
+    for (let pIdx = 0; pIdx < presets.length; pIdx++) {
+      const preset = presets[pIdx];
+      if (pIdx > 0) {
+        socket.send(JSON.stringify({action: "configure", preset}));
+        initResp = await receive(socket, signal);
+      }
+      const events = [], wsTimes = [];
+      for (let i = 0; i < batches.length; i++) {
+        signal.throwIfAborted();
+        const t0 = performance.now();
+        socket.send(JSON.stringify(batches[i]));
+        const reply = await receive(socket, signal);
+        wsTimes.push(performance.now() - t0);
+        events.push(...reply.events);
+        const frac = (pIdx + (i + 1) / batches.length) / presets.length;
+        $("progress").value = 0.8 + 0.2 * frac;
+      }
+      out[preset] = {events, control: initResp.control, wsTimes};
+    }
+    return out;
+  } finally {
+    socket.close();
+  }
+}
+
+async function runEvaluation({abCompare = false} = {}) {
   clip.pause();
   clearReport();
   lock(true);
   $("cancel").hidden = $("progress").hidden = false;
   $("progress").value = 0;
-  status("正在加载手部追踪模型…");
   controller = new AbortController();
+  const signal = controller.signal;
   try {
     if (!window.VideoFrame) throw Error("请使用支持 VideoFrame 的新版 Chrome 或 Edge");
-    await evaluate(controller.signal);
+    const {batches, tracking, extractTimes, reused} = await ensureLandmarks(signal);
+    const handFrames = batches.filter(b => Object.keys(b.hands).length > 0).length;
+    const primaryPreset = $("preset").value || "live";
+    const presetList = abCompare
+      ? ["responsive", "classic", "fixed_2frame"]
+      : [primaryPreset];
+    status(abCompare ? "正在对 3 套决策预设执行同片回放对比…" : "正在回放识别事件…");
+    const runs = await replayOverSocket(batches, presetList, signal);
+
+    const activePreset = abCompare ? "responsive" : primaryPreset;
+    const chosen = runs[activePreset];
+    const combinedTimes = batches.map((_, idx) =>
+      (reused ? 0 : (extractTimes[idx] || 0)) + (chosen.wsTimes[idx] || 0)
+    );
+    const result = segments.length ? score(segments, chosen.events) : {triggers: chosen.events};
+    const presetTitle = REPLAY_PRESETS.find(p => p.id === activePreset)?.title || activePreset;
+    const comparison = abCompare
+      ? comparePresets(
+          segments,
+          Object.fromEntries(presetList.map(k => [k, runs[k].events]))
+        )
+      : null;
+
+    report = {
+      ...manifest(),
+      ...result,
+      preset: activePreset,
+      presetTitle,
+      reusedLandmarks: reused,
+      comparison,
+      tracking,
+      control: chosen.control,
+      frames: batches.length,
+      handFrames,
+      processingMs: stats(combinedTimes),
+      sampleHz: 30
+    };
+    showReport(comparison);
   } catch (e) {
-    status(controller.signal.aborted ? "本次评测已取消" : "评测中止 · " + e.message, true);
+    status(signal.aborted ? "本次评测已取消" : "评测中止 · " + e.message, true);
   } finally {
     controller = null;
     $("cancel").hidden = $("progress").hidden = true;
     lock(false);
     jump(0);
   }
-};
+}
+
+$("cancel").onclick = () => controller?.abort();
+$("run").onclick = () => runEvaluation({abCompare: false});
+$("compare").onclick = () => runEvaluation({abCompare: true});
 
 try {
   const data = await (await fetch("/api/gestures")).json();

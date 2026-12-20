@@ -49,3 +49,93 @@ export function score(segments, events) {
     delayMs: stats(delays)
   };
 }
+
+export const REPLAY_PRESETS = [
+  {id: "live", title: "当前服务配置"},
+  {id: "responsive", title: "低延迟分档预设 (Responsive)"},
+  {id: "classic", title: "经典 4 帧预设 (Classic)"},
+  {id: "fixed_2frame", title: "固定 2 帧无分档 (Fixed-2F)"}
+];
+
+export function comparePresets(segments, eventsByPreset) {
+  const titleMap = new Map(REPLAY_PRESETS.map(p => [p.id, p.title]));
+  return Object.entries(eventsByPreset).map(([preset, events]) => {
+    const scored = segments.length ? score(segments, events) : {
+      hits: 0, misses: 0, extra: events.length, recall: null, precision: null,
+      delayMs: {mean: null, p95: null}, triggers: events
+    };
+    return {
+      preset,
+      title: titleMap.get(preset) || preset,
+      triggerCount: events.length,
+      hits: scored.hits,
+      misses: scored.misses,
+      extra: scored.extra,
+      recall: scored.recall,
+      precision: scored.precision,
+      meanDelayMs: scored.delayMs.mean,
+      p95DelayMs: scored.delayMs.p95
+    };
+  });
+}
+
+/**
+ * Export extracted landmark timeline + annotations into `eval_benchmark.py --real-clips` format:
+ * `{ clips: { [gesture]: [ [[x,y,z]x21, ...], ... ], static_idle: [...] } }`.
+ */
+export function buildRealClips(segments, batches, {
+  durationMs = 0,
+  minFrames = 4,
+  minIdleMs = 800,
+  preferredHand = "Right"
+} = {}) {
+  if (!Array.isArray(batches) || !batches.length) throw Error("请先运行一次评测以提取手部关键点");
+  const pickHand = hands => {
+    if (!hands || typeof hands !== "object") return null;
+    if (Array.isArray(hands[preferredHand]) && hands[preferredHand].length === 21)
+      return hands[preferredHand];
+    const other = preferredHand === "Right" ? "Left" : "Right";
+    if (Array.isArray(hands[other]) && hands[other].length === 21)
+      return hands[other];
+    return null;
+  };
+
+  const clips = {};
+  const pushClip = (label, startMs, endMs) => {
+    const seq = [];
+    for (const b of batches) {
+      if (b.ms < startMs || b.ms >= endMs) continue;
+      const pts = pickHand(b.hands);
+      if (pts) seq.push(pts);
+    }
+    if (seq.length >= minFrames) {
+      if (!clips[label]) clips[label] = [];
+      clips[label].push(seq);
+    }
+  };
+
+  const sorted = [...segments].sort((a, b) => a.start - b.start);
+  let cursor = 0;
+  for (const seg of sorted) {
+    if (!seg.gesture.startsWith("combo_")) {
+      pushClip(seg.gesture, seg.start, seg.end);
+    }
+    // Leave 200ms guard margin around active gestures when harvesting idle intervals
+    const idleStart = cursor + (cursor > 0 ? 200 : 0);
+    const idleEnd = seg.start - 200;
+    if (idleEnd - idleStart >= minIdleMs) {
+      pushClip("static_idle", idleStart, idleEnd);
+    }
+    cursor = seg.end;
+  }
+  const endBound = Math.max(durationMs, batches[batches.length - 1].ms + 1);
+  const tailStart = sorted.length ? cursor + 200 : 0;
+  if (endBound - tailStart >= minIdleMs) {
+    pushClip("static_idle", tailStart, endBound);
+  }
+  return {
+    schema: "gesture_gcn.real_clips.v1",
+    sample_hz: 30,
+    clips
+  };
+}

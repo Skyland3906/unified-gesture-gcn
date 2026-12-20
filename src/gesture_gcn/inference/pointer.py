@@ -28,6 +28,13 @@ PINCH_ENTER_RATIO = 0.42
 PINCH_EXIT_RATIO = 0.62
 PINCH_DWELL_FRAMES = 2
 
+# Anticipation defaults: 30 ms horizon with 0.7x damping gain, 0.002 rest deadzone,
+# and 1.6 norm-units/s speed cap so sweeps track tightly without resting drift or wild spikes.
+PREDICT_HORIZON_MS = 30.0
+PREDICT_GAIN = 0.70
+PREDICT_DEADZONE = 0.002
+PREDICT_MAX_SPEED = 1.60
+
 
 def _alpha(cutoff: float, dt: float) -> float:
     tau = 1.0 / (2.0 * math.pi * max(cutoff, 1e-6))
@@ -144,13 +151,25 @@ class PointerFrame:
     gesture: str
     ts: float
     capture_ts: float | None = None
+    xa: float | None = None
+    ya: float | None = None
+
+    def __post_init__(self) -> None:
+        if self.xa is None:
+            self.xa = self.x
+        if self.ya is None:
+            self.ya = self.y
 
     def as_dict(self) -> dict[str, Any]:
+        xa_val = self.x if self.xa is None else self.xa
+        ya_val = self.y if self.ya is None else self.ya
         payload: dict[str, Any] = {
             "type": "pointer",
             "hand": self.hand,
             "x": round(self.x, 4),
             "y": round(self.y, 4),
+            "xa": round(xa_val, 4),
+            "ya": round(ya_val, 4),
             "pinch": round(self.pinch, 4),
             "pinching": self.pinching,
             "strength": round(self.strength, 4),
@@ -165,7 +184,7 @@ class PointerFrame:
 
 
 class PointerTracker:
-    """Per-hand pointer state: filtered palm centre, pinch state, velocity."""
+    """Per-hand pointer state: filtered palm centre, velocity anticipation, pinch state."""
 
     def __init__(
         self,
@@ -179,8 +198,16 @@ class PointerTracker:
         pinch_beta: float = 0.8,
         pinch_enter: float = PINCH_ENTER_RATIO,
         pinch_exit: float = PINCH_EXIT_RATIO,
+        predict_horizon_ms: float = PREDICT_HORIZON_MS,
+        predict_gain: float = PREDICT_GAIN,
+        predict_deadzone: float = PREDICT_DEADZONE,
+        predict_max_speed: float = PREDICT_MAX_SPEED,
     ) -> None:
         self.hand = hand
+        self.predict_horizon_ms = max(0.0, float(predict_horizon_ms))
+        self.predict_gain = max(0.0, float(predict_gain))
+        self.predict_deadzone = max(0.0, float(predict_deadzone))
+        self.predict_max_speed = max(1e-3, float(predict_max_speed))
         self._fx = OneEuroFilter(pos_min_cutoff, pos_beta)
         self._fy = OneEuroFilter(pos_min_cutoff, pos_beta)
         self._fp = OneEuroFilter(pinch_min_cutoff, pinch_beta)
@@ -270,19 +297,41 @@ class PointerTracker:
         fp = self._fp(ratio, t_filter)
         pinching, strength = self._pinch.update(fp)
 
+        prev_x = self._last_x
+        prev_y = self._last_y
+        step_dist = 0.0
         if self._last_t is not None and t_filter > self._last_t:
             dt = min(max(t_filter - self._last_t, 1e-3), 0.25)
-            nx = (fx - (self._last_x if self._last_x is not None else fx)) / dt
-            ny = (fy - (self._last_y if self._last_y is not None else fy)) / dt
+            base_x = prev_x if prev_x is not None else fx
+            base_y = prev_y if prev_y is not None else fy
+            step_dist = math.hypot(fx - base_x, fy - base_y)
+            nx = (fx - base_x) / dt
+            ny = (fy - base_y) / dt
             # Exponential smoothing keeps velocity readable instead of spiking per frame
             self._vx = 0.6 * nx + 0.4 * self._vx
             self._vy = 0.6 * ny + 0.4 * self._vy
         self._last_x, self._last_y, self._last_t = fx, fy, t_filter
 
+        clamped_x = min(max(fx, 0.0), 1.0)
+        clamped_y = min(max(fy, 0.0), 1.0)
+        xa, ya = clamped_x, clamped_y
+        if self.predict_horizon_ms > 0.0 and step_dist >= self.predict_deadzone:
+            speed = math.hypot(self._vx, self._vy)
+            scale = (
+                self.predict_max_speed / speed
+                if speed > self.predict_max_speed
+                else 1.0
+            )
+            lead = self.predict_gain * (self.predict_horizon_ms / 1000.0)
+            xa = min(max(fx + self._vx * scale * lead, 0.0), 1.0)
+            ya = min(max(fy + self._vy * scale * lead, 0.0), 1.0)
+
         return PointerFrame(
             hand=self.hand,
-            x=min(max(fx, 0.0), 1.0),
-            y=min(max(fy, 0.0), 1.0),
+            x=clamped_x,
+            y=clamped_y,
+            xa=xa,
+            ya=ya,
             pinch=fp,
             pinching=pinching,
             strength=strength,
@@ -343,6 +392,7 @@ def pointer_schema() -> dict[str, Any]:
             "hand": "Left | Right",
             "x": "normalized palm-centre X in the *unmirrored* camera image (0 left - 1 right)",
             "y": "normalized palm-centre Y (0 top - 1 bottom)",
+            "xa,ya": "velocity-anticipated (x, y) with rest deadzone & speed clamp for low-lag cursor/drag",
             "pinch": "thumb-index distance / palm length (raw, filtered)",
             "pinching": "hysteresis latch: true while finger and thumb are closed",
             "strength": "0..1 engagement derived from pinch ratio",
@@ -351,7 +401,11 @@ def pointer_schema() -> dict[str, Any]:
             "t": "browser capture timestamp (epoch ms), echoed for end-to-end latency",
         },
         "filters": {
-            "position": "1 euro filter (Casiez et al., CHI 2012)",
+            "position": "1 euro filter (Casiez et al., CHI 2012, min_cutoff=1.6 Hz, beta=6.0)",
+            "anticipation": (
+                f"horizon={PREDICT_HORIZON_MS:.0f}ms, gain={PREDICT_GAIN}, "
+                f"deadzone={PREDICT_DEADZONE}, max_speed={PREDICT_MAX_SPEED}"
+            ),
             "pinch": f"hysteresis {PINCH_ENTER_RATIO}/{PINCH_EXIT_RATIO} + {PINCH_DWELL_FRAMES} dwell frames",
         },
         "lost_event": {"type": "pointer_lost", "hand": "Left | Right"},

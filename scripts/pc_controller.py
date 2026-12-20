@@ -257,8 +257,8 @@ class Win32ActionExecutor:
             title = buf.value.lower()
             if "wps" in title or "wpp" in title or "金山" in title:
                 return "wps"
-        except Exception:
-            pass
+        except (AttributeError, OSError, ValueError):
+            return "powerpoint"
         return "powerpoint"
 
     def _send_inputs(self, inputs: list[Any]) -> None:
@@ -275,7 +275,7 @@ class Win32ActionExecutor:
         if self._user32 is not None and sys.platform == "win32":
             try:
                 scan = int(self._user32.MapVirtualKeyW(vk, 0)) & 0xFFFF
-            except Exception:
+            except (AttributeError, OSError, TypeError, ValueError):
                 scan = 0
         return INPUT(
             type=INPUT_KEYBOARD,
@@ -494,8 +494,8 @@ class MacActionExecutor:
                 return "keynote"
             if "wps" in name:
                 return "wps"
-        except Exception:
-            pass
+        except (OSError, subprocess.SubprocessError, ValueError):
+            return "powerpoint"
         return "powerpoint"
 
     def _run_osascript(self, script: str) -> None:
@@ -509,8 +509,8 @@ class MacActionExecutor:
                 stderr=subprocess.DEVNULL,
                 timeout=2.0,
             )
-        except Exception:
-            pass
+        except (OSError, subprocess.SubprocessError):
+            return
 
     def execute(self, rule: dict[str, Any]) -> str:
         action = str(rule.get("action", "")).strip()
@@ -713,7 +713,7 @@ def foreground_context() -> tuple[str | None, str | None]:
             finally:
                 kernel32.CloseHandle(handle)
         return exe, (buf.value[:240] or None)
-    except Exception:
+    except (AttributeError, OSError, TypeError, ValueError):
         return None, None
 
 
@@ -820,8 +820,8 @@ async def run_controller(
 
         if "proxy" in inspect.signature(websockets.connect).parameters:
             connect_kwargs["proxy"] = None
-    except Exception:
-        pass
+    except (TypeError, ValueError):
+        connect_kwargs.setdefault("ping_interval", 20)
 
     async def telemetry_loop() -> None:
         """Report the foreground app and every actuation latency once per second."""
@@ -841,12 +841,12 @@ async def run_controller(
                 batch = {key: list(values) for key, values in telemetry.items()}
                 for values in telemetry.values():
                     values.clear()
-                for stage in batch:
-                    if batch[stage]:
+                for stage, samples in batch.items():
+                    if samples:
                         await asyncio.to_thread(
                             post_json,
                             f"{http_base}/api/latency",
-                            {"stage": stage, "samples": batch[stage]},
+                            {"stage": stage, "samples": samples},
                         )
 
     monitor = asyncio.create_task(telemetry_loop())

@@ -100,7 +100,7 @@ def _check_dependencies() -> list[CheckItem]:
             elif getattr(torch.backends, "mps", None) and torch.backends.mps.is_available():
                 accel = "Apple MPS"
             torch_ver = torch.__version__
-        except Exception:
+        except (ImportError, AttributeError, RuntimeError):
             torch_ver = "unknown"
         items.append(
             CheckItem(
@@ -210,7 +210,7 @@ def _check_platform_readiness(platform_name: str | None = None) -> list[CheckIte
                 lib.AXIsProcessTrusted.argtypes = []
                 lib.AXIsProcessTrusted.restype = ctypes.c_bool
                 trusted = bool(lib.AXIsProcessTrusted())
-            except Exception:
+            except (AttributeError, OSError):
                 trusted = None
         if trusted is True:
             items.append(

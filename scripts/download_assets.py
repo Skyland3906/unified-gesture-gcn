@@ -10,6 +10,7 @@ from __future__ import annotations
 import io
 import json
 import tarfile
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -42,7 +43,7 @@ def _fetch_bytes(urls: tuple[str, ...], desc: str, timeout: int = 90) -> bytes:
             req = urllib.request.Request(url, headers={"User-Agent": "gesture-gcn-setup/0.2"})
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 return resp.read()
-        except Exception as exc:
+        except (urllib.error.URLError, TimeoutError, OSError) as exc:
             last_err = exc
             print(f"  Failed ({exc}), trying next mirror...")
     raise RuntimeError(f"Failed to download {desc}: {last_err}")

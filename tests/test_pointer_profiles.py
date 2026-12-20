@@ -245,6 +245,54 @@ def test_pointer_schema_documents_endpoint() -> None:
     schema = pointer_schema()
     assert schema["ws_endpoint"] == "/ws/pointer"
     assert "pinching" in schema["fields"]
+    assert "xa,ya" in schema["fields"]
+    assert "anticipation" in schema["filters"]
+
+
+def test_pointer_anticipation_is_idle_safe_under_noise() -> None:
+    """Deadzone must prevent velocity anticipation from amplifying resting sensor noise."""
+    import random
+
+    rng = random.Random(42)
+    tracker = PointerTracker("Right", predict_horizon_ms=30.0)
+    leaks: list[float] = []
+    xs: list[float] = []
+    for i in range(60):
+        jitter = rng.gauss(0.0, 0.0025)
+        fr = tracker.update(_hand(0.50 + jitter), ts=10.0 + i / 30.0)
+        assert fr is not None and fr.xa is not None and fr.ya is not None
+        xs.append(fr.xa)
+        leaks.append(abs(fr.xa - fr.x))
+
+    # After filter warm-up, filtered frame-to-frame steps stay inside the 0.002 deadzone
+    assert max(leaks[15:]) == 0.0
+    assert max(xs[15:]) - min(xs[15:]) < 0.008
+
+
+def test_pointer_anticipation_leads_sweep_and_clamps_speed() -> None:
+    """During active motion xa leads x toward the sweep target while staying bounded in [0, 1]."""
+    base_tracker = PointerTracker("Right", predict_horizon_ms=0.0)
+    lead_tracker = PointerTracker("Right", predict_horizon_ms=30.0)
+    errs_base: list[float] = []
+    errs_lead: list[float] = []
+    for i in range(25):
+        target = 0.20 + 0.020 * i
+        lms = _hand(target)
+        t = 50.0 + i / 30.0
+        fb = base_tracker.update(lms, ts=t)
+        fl = lead_tracker.update(lms, ts=t)
+        assert fb is not None and fl is not None and fl.xa is not None
+        if i >= 5:
+            errs_base.append(abs(target - fb.x))
+            errs_lead.append(abs(target - fl.xa))
+            assert fl.xa > fl.x
+
+    assert sum(errs_lead) < sum(errs_base)
+
+    # Extreme jump must respect predict_max_speed and [0, 1] clamping
+    jump = lead_tracker.update(_hand(0.99), ts=50.0 + 25 / 30.0)
+    assert jump is not None and jump.xa is not None
+    assert 0.0 <= jump.xa <= 1.0
 
 
 # ------------------------------------------------------------------ profiles ---
@@ -319,6 +367,38 @@ def test_moving_static_pose_keeps_static_dwell() -> None:
     peace = StubPrediction("static_peace", 0.99, 0.3, True)
     assert all(engine.process("Right", peace, now=30.0 + i / 30) is None for i in range(3))
     assert engine.process("Right", peace, now=30.1) is not None
+
+
+def test_tiered_confirmation_blocks_2frame_mid_confidence_spikes() -> None:
+    """Mid-confidence (0.65..0.88) dynamic spikes of 2 frames must be blocked while >=0.88 fires in 2."""
+    engine = GestureEventEngine(DEFAULT_RESPONSIVE_CONFIG.model_copy())
+    idle = StubPrediction("static_idle", 0.95, 0.0, False)
+    spike_mid = StubPrediction("dynamic_swipe_right", 0.80, 0.12, True)
+    spike_mid.swipe_travel_palms = 0.55
+
+    # 39 injected 2-frame spikes over 60 seconds -> 0 false triggers
+    false_triggers = 0
+    for k in range(39):
+        t_base = 100.0 + k * 1.5
+        if engine.process("Right", spike_mid, now=t_base) is not None:
+            false_triggers += 1
+        if engine.process("Right", spike_mid, now=t_base + 1 / 30) is not None:
+            false_triggers += 1
+        engine.process("Right", idle, now=t_base + 2 / 30)
+    assert false_triggers == 0
+
+    # Sustained 3-frame mid-confidence stroke still fires on frame 3
+    assert engine.process("Right", spike_mid, now=200.0) is None
+    assert engine.process("Right", spike_mid, now=200.0 + 1 / 30) is None
+    fired_mid = engine.process("Right", spike_mid, now=200.0 + 2 / 30)
+    assert fired_mid is not None and fired_mid["gesture"] == "dynamic_swipe_right"
+
+    # High-confidence (>=0.88) non-fast-path stroke fires in 2 frames
+    high_slow = StubPrediction("dynamic_swipe_left", 0.90, 0.12, True)
+    high_slow.swipe_travel_palms = 0.55
+    assert engine.process("Right", high_slow, now=205.0) is None
+    fired_high = engine.process("Right", high_slow, now=205.0 + 1 / 30)
+    assert fired_high is not None and fired_high["gesture"] == "dynamic_swipe_left"
 
 
 def test_latency_requires_paired_observations() -> None:
