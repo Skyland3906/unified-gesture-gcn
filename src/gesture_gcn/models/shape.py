@@ -7,7 +7,7 @@ skeleton coordinates `x[:, :3, :, :]` (no raw pixels or frontend protocol change
      - Ch 1: Per-frame fingertip contour occupancy (finger-spread silhouette)
      - Ch 2: Window swept-trajectory density (horizontal/vertical stripe, ring, dot)
      - Ch 3: Signed Motion History Grid (temporal gradient t in [-1, 1] preserving direction)
-  2. Explicit 20-D relative geometry vector combining:
+  2. Explicit 21-D relative geometry vector combining:
      - Axis-aligned aspect ratios & signed displacement (distinguishes H/V & L/R/U/D)
      - Rotation-invariant 2D PCA elongation, compactness/solidity proxy, fingertip spread,
        scale/area delta, trajectory hollowness, tortuosity, signed winding angle & consistency.
@@ -165,7 +165,7 @@ class RelativeShapeBranch(nn.Module):
         return torch.bmm(wy.transpose(1, 2), wx)
 
     def extract_shape_features(self, x: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
-        """Extract 4-channel relative shape grid (B, 4, G, G) and 20-D geometry vector (B, 20).
+        """Extract 4-channel relative shape grid (B, 4, G, G) and 21-D geometry vector (B, 21).
 
         Args:
             x: Preprocessed skeleton features (B, C_in, T, N), where x[:, :3] are
@@ -318,7 +318,7 @@ class RelativeShapeBranch(nn.Module):
                 tip_disp_mean.clamp(0.0, 3.0),
                 tip_spread_mean.clamp(0.0, 4.0),
                 solidity_mean.clamp(0.0, 2.0),
-                # Dynamic swept region (12 dims)
+                # Dynamic swept region (13 dims)
                 traj_aspect.clamp(-3.0, 3.0),
                 traj_span_x.clamp(0.0, 3.0),
                 traj_span_y.clamp(0.0, 3.0),

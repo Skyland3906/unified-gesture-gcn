@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import copy
 import logging
+import shutil
 import threading
 from pathlib import Path
 from typing import Any
@@ -79,10 +81,13 @@ class AppState:
             "total_epochs": 0,
             "train_loss": None,
             "train_acc": None,
+            "val_loss": None,
+            "val_acc": None,
             "use_shape_branch": self.recognizer.model.shape_branch is not None,
             "message": "就绪",
             "error": None,
         }
+        self.active_predict_conns: set[int] = set()
         self.event_engine = GestureEventEngine(
             DEFAULT_RESPONSIVE_CONFIG.model_copy(update={"dual_conflict_static_dwell_sec": 0.45})
         )
@@ -103,7 +108,7 @@ class AppState:
             control_enabled=self.event_engine.config.enabled,
             pc_control_path=project_root / "configs" / "pc_control.yaml",
         )
-        self.overlay_broadcaster = EventBroadcaster()
+        self.overlay_broadcaster = EventBroadcaster(send_timeout_s=0.15)
         self.overlay_manager = OverlayProcessManager(project_root)
         self.case_store = TeachingCaseStore(cases_dir or (project_root / "data" / "cases"))
         self.sync_custom_gestures()
@@ -131,21 +136,26 @@ class AppState:
         return self.profiles.active.semantic and self.profiles.allows_action(action)
 
     async def emit_gesture(self, event: dict[str, Any], frame_ts: float | None) -> None:
-        """Filter each channel by the action actually bound to it."""
+        """Filter each channel by the action actually bound to it and fan out concurrently."""
         enriched = self.enrich_gesture_event(event)
         if frame_ts is not None:
             enriched = {**enriched, "frame_ts_ms": frame_ts}
         pc_action = (enriched.get("pc_action") or {}).get("action")
         pc_action = pc_action or action_for_gesture(enriched["gesture"])
+        tasks = []
         if self.profiles.active.system_control and self.profiles.allows_action(pc_action):
-            await self.broadcaster.broadcast(enriched)
+            tasks.append(self.broadcaster.broadcast(enriched))
         semantic = translate_gesture_event(
             enriched,
             extra_map=self.registry.semantic_action_map(),
             zh_names=self.registry.zh_name_map(),
         )
         if semantic is not None and self.allows_semantic(semantic["action"]):
-            await self.action_broadcaster.broadcast(semantic)
+            tasks.append(self.action_broadcaster.broadcast(semantic))
+        if len(tasks) == 1:
+            await tasks[0]
+        elif len(tasks) > 1:
+            await asyncio.gather(*tasks)
 
     def activate_profile(self, profile_id: str) -> dict[str, Any]:
         previous = self.profiles.active_id
@@ -222,6 +232,53 @@ class AppState:
         if gesture in pc_map:
             enriched["pc_action"] = pc_map[gesture]
         return enriched
+
+    @property
+    def backup_checkpoint_path(self) -> Path:
+        return self.checkpoint_path.with_suffix(".bak.pt")
+
+    @property
+    def factory_checkpoint_path(self) -> Path:
+        return self.checkpoint_path.with_suffix(".factory.pt")
+
+    def checkpoint_backups_info(self) -> dict[str, bool]:
+        return {
+            "has_previous_backup": self.backup_checkpoint_path.is_file(),
+            "has_factory_backup": self.factory_checkpoint_path.is_file(),
+        }
+
+    def backup_current_checkpoint(self) -> None:
+        """Preserve factory checkpoint (first overwrite) and previous checkpoint (.bak.pt)."""
+        if not self.checkpoint_path.is_file():
+            return
+        self.checkpoint_path.parent.mkdir(parents=True, exist_ok=True)
+        if not self.factory_checkpoint_path.is_file():
+            shutil.copy2(self.checkpoint_path, self.factory_checkpoint_path)
+        shutil.copy2(self.checkpoint_path, self.backup_checkpoint_path)
+
+    def restore_checkpoint(self, target: str = "previous") -> list[str]:
+        """Restore recognizer weights from previous (.bak.pt) or factory (.factory.pt) backup."""
+        src = (
+            self.factory_checkpoint_path
+            if target == "factory"
+            else self.backup_checkpoint_path
+        )
+        if not src.is_file():
+            raise FileNotFoundError(f"未找到可恢复的备份权重文件: {src.name}")
+        tmp = self.checkpoint_path.with_suffix(".restore.tmp")
+        shutil.copy2(src, tmp)
+        tmp.replace(self.checkpoint_path)
+        restored_rec, data_cfg = GestureRecognizer.from_checkpoint(
+            self.checkpoint_path,
+            self.device,
+            pick_device_by_latency=self.cfg.device == "auto",
+        )
+        self.cfg.data = data_cfg
+        with self.infer_lock:
+            self.recognizer = restored_rec
+            self.device = restored_rec.device
+        self.sync_custom_gestures()
+        return list(self.recognizer.labels)
 
     def set_train_progress(self, **updates: Any) -> None:
         with self.train_lock:

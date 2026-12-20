@@ -30,6 +30,7 @@ class RecordSampleRequest(BaseModel):
 class TrainRequest(BaseModel):
     epochs: int = Field(default=18, ge=4, le=100)
     use_shape_branch: bool | None = None
+    include_idle_negatives: bool = False
 
 
 class CreateCustomGestureRequest(BaseModel):
@@ -62,6 +63,11 @@ class CustomSampleRequest(BaseModel):
 class FinetuneCustomRequest(BaseModel):
     epochs: int = Field(default=16, ge=4, le=80)
     use_shape_branch: bool | None = None
+    include_idle_negatives: bool = False
+
+
+class RestoreCheckpointRequest(BaseModel):
+    target: Literal["previous", "factory"] = "previous"
 
 
 class TriggerActionRequest(BaseModel):
@@ -97,3 +103,19 @@ class UploadCaseRequest(BaseModel):
     summary: str | None = Field(default=None, max_length=240)
     engine: str | None = Field(default=None, max_length=24)
     tags: list[str] | str | None = None
+
+
+class UpdateCaseRequest(BaseModel):
+    html: str | None = Field(default=None, min_length=16)
+    title: str | None = Field(default=None, max_length=64)
+    emoji: str | None = Field(default=None, max_length=8)
+    grade: str | None = Field(default=None, max_length=32)
+    subject: str | None = Field(default=None, max_length=40)
+    author: str | None = Field(default=None, max_length=32)
+    summary: str | None = Field(default=None, max_length=240)
+    engine: str | None = Field(default=None, max_length=24)
+    tags: list[str] | str | None = None
+
+
+class ImportCasesBundleRequest(BaseModel):
+    zip_base64: str = Field(..., min_length=8)

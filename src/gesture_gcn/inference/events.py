@@ -44,6 +44,14 @@ OPPOSITE_GESTURES: dict[str, str] = {
     "dynamic_pull": "dynamic_push",
 }
 
+# Unit direction vectors in unmirrored image coordinates (screen-right is -x, screen-up is -y).
+_SWIPE_DIR_VECTORS: dict[str, tuple[float, float]] = {
+    "dynamic_swipe_right": (-1.0, 0.0),
+    "dynamic_swipe_left": (1.0, 0.0),
+    "dynamic_swipe_up": (0.0, -1.0),
+    "dynamic_swipe_down": (0.0, 1.0),
+}
+
 # Best-effort mirror of the default `configs/pc_control.yaml` mappings.
 # Scenario profiles filter on action names, so the server needs the same vocabulary
 # even when the PC controller is not connected.
@@ -101,6 +109,19 @@ class ControlConfig(BaseModel):
     # Anti-conflict guards for single-hand static poses that share a shape with two-hand combos
     dual_conflict_static_dwell_sec: float | None = Field(default=None, ge=0.0, le=2.0)
     post_two_hand_cooldown_sec: float = Field(default=0.60, ge=0.0, le=3.0)
+    # --- Gentle false-trigger protection (opt-in on bare ControlConfig; on in DEFAULT_RESPONSIVE_CONFIG) ---
+    return_stroke_guard: bool = False
+    recovery_opposite_cooldown_sec: float | None = Field(default=None, ge=0.05, le=5.0)
+    recovery_static_holdoff_sec: float | None = Field(default=None, ge=0.0, le=3.0)
+    recovery_rest_frames: int | None = Field(default=None, ge=1, le=60)
+    recovery_dot_cutoff: float | None = Field(default=None, ge=-1.0, le=1.0)
+    recovery_rearm_speed_ratio: float | None = Field(default=None, ge=0.1, le=2.0)
+    recovery_max_sec: float | None = Field(default=None, ge=0.2, le=5.0)
+    entry_min_buffer_frames: int | None = Field(default=None, ge=1, le=30)
+    entry_static_holdoff_frames: int | None = Field(default=None, ge=0, le=60)
+    active_zone_margin_x: float | None = Field(default=None, ge=0.0, le=0.4)
+    active_zone_margin_top: float | None = Field(default=None, ge=0.0, le=0.4)
+    active_zone_margin_bottom: float | None = Field(default=None, ge=0.0, le=0.4)
 
     def hold_frames_for(self, is_dynamic: bool) -> int:
         if is_dynamic and self.dynamic_hold_frames is not None:
@@ -143,6 +164,18 @@ DEFAULT_RESPONSIVE_CONFIG = ControlConfig(
     fast_path_confidence=0.93,
     fast_path_motion=0.18,
     max_triggers_per_sec=6,
+    return_stroke_guard=True,
+    recovery_opposite_cooldown_sec=0.95,
+    recovery_static_holdoff_sec=0.45,
+    recovery_rest_frames=10,
+    recovery_dot_cutoff=0.25,
+    recovery_rearm_speed_ratio=0.75,
+    recovery_max_sec=1.60,
+    entry_min_buffer_frames=6,
+    entry_static_holdoff_frames=12,
+    active_zone_margin_x=0.08,
+    active_zone_margin_top=0.04,
+    active_zone_margin_bottom=0.16,
 )
 
 
@@ -156,6 +189,14 @@ class _HandTracker:
     stroke: str = ""
     rest_frames: int = 0
     still_frames: int = 0
+    entry_frames: int = 0
+    neutral_seen: bool = False
+    recovery_active: bool = False
+    recovery_rest_frames: int = 0
+    last_trigger_dir: tuple[float, float] | None = None
+    last_trigger_speed: float = 0.0
+    last_dynamic_trigger_ts: float = 0.0
+    last_guard_reason: str = ""
     latched_static_label: str = ""
     latest_label: str = ""
     latest_conf: float = 0.0
@@ -738,11 +779,38 @@ class GestureEventEngine:
             and (now - left.latest_ts) <= 0.65
         )
 
+    @staticmethod
+    def _reset_streak(tr: _HandTracker) -> None:
+        tr.streak_label = ""
+        tr.streak_count = 0
+        tr.streak_start_ts = 0.0
+
+    def _in_active_zone(self, xy: tuple[float, float]) -> bool:
+        x, y = xy
+        mx = self.config.active_zone_margin_x or 0.0
+        mt = self.config.active_zone_margin_top or 0.0
+        mb = self.config.active_zone_margin_bottom or 0.0
+        return (mx <= x <= 1.0 - mx) and (mt <= y <= 1.0 - mb)
+
+    def _has_active_zone(self) -> bool:
+        return bool(
+            self.config.active_zone_margin_x
+            or self.config.active_zone_margin_top
+            or self.config.active_zone_margin_bottom
+        )
+
+    def guard_reason(self, hand: str) -> str:
+        """Return latest non-trigger guard reason ('out_of_zone' | 'recovering' | 'warmup' | '')."""
+        tr = self._trackers.get(hand)
+        return tr.last_guard_reason if tr is not None else ""
+
     def process(
         self,
         hand: str,
         pred: PredictionResult,
         now: float | None = None,
+        *,
+        buffer_frames: int | None = None,
     ) -> dict[str, Any] | None:
         """Feed one hand's PredictionResult and return a gesture_triggered event dict if fired."""
         ts = time.time() if now is None else now
@@ -750,6 +818,8 @@ class GestureEventEngine:
         tr.latest_label = pred.label
         tr.latest_conf = pred.confidence
         tr.latest_ts = ts
+        tr.entry_frames += 1
+        tr.last_guard_reason = ""
 
         if not self.config.enabled:
             return None
@@ -759,23 +829,67 @@ class GestureEventEngine:
             if hand == "Left":
                 return None
             if not self._is_left_lock_active(ts):
-                tr.streak_label = ""
-                tr.streak_count = 0
+                self._reset_streak(tr)
                 return None
 
-        # Brief stationary pause (~0.25s) clears the return-stroke opposite lock so intentional reverse works fast
+        motion = getattr(pred, "motion", None) if self.config.intent_filter else None
+        has_kinematics = motion is not None and getattr(motion, "move_vec", None) is not None
+        rec_rest_need = (
+            self.config.recovery_rest_frames
+            if self.config.recovery_rest_frames is not None
+            else 10
+        )
+
+        # Brief stationary pause clears the return-stroke opposite lock; real-kinematics streams
+        # under return_stroke_guard require a longer genuine rest so a 0.2 s hesitation mid-retract
+        # does not unlock the opposite swipe.
         if pred.motion_energy < 0.05:
             tr.still_frames += 1
-            if tr.still_frames >= 6:
+            still_clear = rec_rest_need if (self.config.return_stroke_guard and has_kinematics) else 6
+            if tr.still_frames >= still_clear:
                 tr.last_trigger_label = ""
         else:
             tr.still_frames = 0
 
-        motion = getattr(pred, "motion", None) if self.config.intent_filter else None
+        if motion is not None:
+            tr.rest_frames = tr.rest_frames + 1 if motion.resting else 0
+
+        # Track whether the hand has visited a neutral state since entering frame.
+        if (
+            pred.label in IDLE_LABELS
+            or pred.confidence < self.config.confidence_threshold
+            or (motion is not None and motion.resting and pred.label == "static_open_palm")
+        ):
+            tr.neutral_seen = True
+
+        # Update dynamic recovery state even while gated by entry warmup or edge margins.
+        if self.config.return_stroke_guard and tr.recovery_active and has_kinematics and motion is not None:
+            rec_elapsed = ts - tr.last_dynamic_trigger_ts
+            rec_max_sec = self.config.recovery_max_sec if self.config.recovery_max_sec is not None else 1.60
+            if rec_elapsed >= rec_max_sec:
+                tr.recovery_active = False
+                tr.recovery_rest_frames = 0
+            elif motion.resting:
+                tr.recovery_rest_frames += 1
+                if tr.recovery_rest_frames >= rec_rest_need:
+                    tr.recovery_active = False
+                    tr.recovery_rest_frames = 0
+            else:
+                tr.recovery_rest_frames = 0
+
+        # Prevent first-frame front-padded windows from triggering immediately on hand entry.
+        if (
+            buffer_frames is not None
+            and self.config.entry_min_buffer_frames is not None
+            and buffer_frames < self.config.entry_min_buffer_frames
+        ):
+            tr.last_guard_reason = "warmup"
+            self._reset_streak(tr)
+            return None
+
         early = False
         if motion is not None:
             # One physical stroke must not repeatedly trigger as windows slide.
-            tr.rest_frames = tr.rest_frames + 1 if motion.resting else 0
             if tr.rest_frames >= 3 and tr.stroke.startswith("dynamic_swipe_"):
                 tr.stroke = ""
             if tr.stroke == "dynamic_grab_close" and motion.open_hand:
@@ -809,8 +923,7 @@ class GestureEventEngine:
                 or pred.label == tr.stroke
             )
             if blocked:
-                tr.streak_count = 0
-                tr.streak_label = ""
+                self._reset_streak(tr)
                 return None
 
         # Ignore idle/background poses and release any latched static gesture
@@ -819,6 +932,106 @@ class GestureEventEngine:
         is_dynamic_pred = pred.label.startswith("dynamic_") or (
             pred.is_dynamic and not pred.label.startswith("static_")
         )
+
+        # Active-zone edge guard: static poses must sit inside the core zone; dynamic swipes
+        # may finish past the margin as long as either their origin or current palm is inside.
+        palm_xy = getattr(motion, "palm_xy", None) if motion is not None else None
+        if palm_xy is not None and self._has_active_zone():
+            origin_xy = getattr(motion, "origin_xy", None) if motion is not None else None
+            if is_dynamic_pred:
+                zone_ok = self._in_active_zone(palm_xy) or (
+                    origin_xy is not None and self._in_active_zone(origin_xy)
+                )
+            else:
+                zone_ok = self._in_active_zone(palm_xy)
+            if not zone_ok:
+                tr.last_guard_reason = "out_of_zone"
+                self._reset_streak(tr)
+                return None
+
+        # Commit-based half-plane recovery guard: blocks straight reversals, diagonal downward
+        # drops, retracting pulls/grabs, and accidental static poses until the hand settles or
+        # performs a deliberately fast, wide open-hand reversal.
+        if self.config.return_stroke_guard and tr.recovery_active and has_kinematics and motion is not None:
+            rec_elapsed = ts - tr.last_dynamic_trigger_ts
+            static_holdoff = (
+                self.config.recovery_static_holdoff_sec
+                if self.config.recovery_static_holdoff_sec is not None
+                else 0.45
+            )
+            opp_window = (
+                self.config.recovery_opposite_cooldown_sec
+                if self.config.recovery_opposite_cooldown_sec is not None
+                else 0.95
+            )
+            dot_cutoff = (
+                self.config.recovery_dot_cutoff
+                if self.config.recovery_dot_cutoff is not None
+                else 0.25
+            )
+            speed_ratio = (
+                self.config.recovery_rearm_speed_ratio
+                if self.config.recovery_rearm_speed_ratio is not None
+                else 0.75
+            )
+            if not is_dynamic_pred:
+                if rec_elapsed < static_holdoff:
+                    tr.last_guard_reason = "recovering"
+                    self._reset_streak(tr)
+                    return None
+            else:
+                if (
+                    tr.last_trigger_label.startswith("dynamic_swipe_")
+                    and pred.label in ("dynamic_pull", "dynamic_push", "dynamic_grab_close")
+                    and rec_elapsed < static_holdoff
+                ):
+                    tr.last_guard_reason = "recovering"
+                    self._reset_streak(tr)
+                    return None
+                move_vec = motion.move_vec
+                assert move_vec is not None
+                cur_speed = math.hypot(move_vec[0], move_vec[1])
+                cur_dir = (
+                    (move_vec[0] / cur_speed, move_vec[1] / cur_speed)
+                    if cur_speed > 1e-4
+                    else _SWIPE_DIR_VECTORS.get(pred.label)
+                )
+                if (
+                    tr.last_trigger_dir is not None
+                    and cur_dir is not None
+                    and pred.label != tr.last_trigger_label
+                ):
+                    dot = (
+                        cur_dir[0] * tr.last_trigger_dir[0]
+                        + cur_dir[1] * tr.last_trigger_dir[1]
+                    )
+                    if dot < dot_cutoff and rec_elapsed < opp_window:
+                        intentional_fast_reverse = (
+                            pred.label.startswith("dynamic_swipe_")
+                            and motion.open_hand
+                            and rec_elapsed >= 0.35
+                            and motion.travel >= 0.50
+                            and cur_speed >= speed_ratio * max(tr.last_trigger_speed, 0.45)
+                        )
+                        if not intentional_fast_reverse:
+                            tr.last_guard_reason = "recovering"
+                            self._reset_streak(tr)
+                            return None
+
+        # Entry neutral holdoff: a hand appearing already shaped as fist/peace/OK must dwell
+        # steadily before firing, unless it has already passed through a neutral state.
+        if (
+            not is_dynamic_pred
+            and pred.label != "static_open_palm"
+            and pred.label not in IDLE_LABELS
+            and motion is not None
+            and self.config.entry_static_holdoff_frames is not None
+            and not tr.neutral_seen
+            and (tr.entry_frames < self.config.entry_static_holdoff_frames or not motion.resting)
+        ):
+            tr.last_guard_reason = "warmup"
+            self._reset_streak(tr)
+            return None
         # Exit cooldown after two-hand combos so asymmetric hand lowering never triggers single-hand static poses
         if not is_dynamic_pred and ts < self._two_hand_exit_holdoff_until:
             tr.streak_label = ""
@@ -918,6 +1131,18 @@ class GestureEventEngine:
 
         if motion is not None and (pred.label in OPPOSITE_GESTURES or pred.label == "dynamic_grab_close"):
             tr.stroke = pred.label
+        if is_dynamic_gesture:
+            tr.last_dynamic_trigger_ts = ts
+            if self.config.return_stroke_guard and has_kinematics and motion is not None:
+                move_vec = motion.move_vec
+                assert move_vec is not None
+                spd = math.hypot(move_vec[0], move_vec[1])
+                tr.recovery_active = True
+                tr.recovery_rest_frames = 0
+                tr.last_trigger_speed = spd
+                tr.last_trigger_dir = _SWIPE_DIR_VECTORS.get(pred.label) or (
+                    (move_vec[0] / spd, move_vec[1] / spd) if spd > 1e-4 else None
+                )
         tr.last_trigger_ts = ts
         tr.last_trigger_label = pred.label
         tr.still_frames = 0

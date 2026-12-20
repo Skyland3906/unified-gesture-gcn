@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import copy
 import logging
 from typing import Any
 
@@ -15,11 +16,13 @@ from gesture_gcn.inference.custom_registry import (
     SEMANTIC_ACTION_PRESETS,
 )
 from gesture_gcn.inference.recognizer import GestureRecognizer
+from gesture_gcn.inference.recorder import assess_clip_quality
 from gesture_gcn.web.schemas import (
     CreateCustomGestureRequest,
     CustomSampleRequest,
     FinetuneCustomRequest,
     RecordSampleRequest,
+    RestoreCheckpointRequest,
     TrainRequest,
     UpdateCustomGestureRequest,
 )
@@ -123,11 +126,17 @@ def register_custom_and_training_routes(app: FastAPI, state: AppState) -> None:
                 added_slices = 1
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+        quality = assess_clip_quality(
+            req.frames,
+            kind=entry.kind,
+            mirror_hands=bool(entry.mirror_hands),
+        )
         await asyncio.to_thread(state.sync_custom_gestures)
         return {
             "gesture_id": gesture_id,
             "added_slices": added_slices,
             "count": count,
+            "quality": quality,
             "gesture": state.serialize_custom_gesture(entry),
             "active_labels": state.recognizer.active_labels,
         }
@@ -174,14 +183,15 @@ def register_custom_and_training_routes(app: FastAPI, state: AppState) -> None:
             )
 
         counts = state.store.counts()
+        # Preserve ALL built-in classes already in the active checkpoint even if local clips == 0.
         builtin_labels = [
-            lbl
-            for lbl in state.recognizer.labels
-            if lbl in BUILTIN_GESTURE_IDS and counts.get(lbl, 0) > 0
+            lbl for lbl in state.recognizer.labels if lbl in BUILTIN_GESTURE_IDS
         ]
         for lbl in BUILTIN_GESTURE_IDS:
             if counts.get(lbl, 0) > 0 and lbl not in builtin_labels:
                 builtin_labels.append(lbl)
+        if req.include_idle_negatives and "static_idle" not in builtin_labels:
+            builtin_labels.append("static_idle")
         custom_labels = [
             e.id for e in state.registry.list_all() if e.enabled and counts.get(e.id, 0) > 0
         ]
@@ -201,7 +211,7 @@ def register_custom_and_training_routes(app: FastAPI, state: AppState) -> None:
         train_model_cfg = state.cfg.model.model_copy(update={"use_shape_branch": use_shape})
         try:
             with state.infer_lock:
-                base_model = state.recognizer.model
+                base_model = copy.deepcopy(state.recognizer.model)
                 base_labels = list(state.recognizer.labels)
             model, labels, train_acc = await asyncio.to_thread(
                 state.store.train_incremental,
@@ -215,12 +225,13 @@ def register_custom_and_training_routes(app: FastAPI, state: AppState) -> None:
                 epochs=req.epochs,
                 on_progress=lambda payload: state.set_train_progress(**payload),
                 mirror_label_names=state.registry.mirror_label_names(),
+                include_idle_negatives=req.include_idle_negatives,
             )
 
             state.set_train_progress(
                 stage="compiling",
                 progress=0.95,
-                message="正在编译加速引擎、保留内置手势并热加载...",
+                message="正在备份旧权重、编译加速引擎并热加载...",
             )
             preprocessor = SkeletonPreprocessor(
                 spec=state.spec,
@@ -235,6 +246,7 @@ def register_custom_and_training_routes(app: FastAPI, state: AppState) -> None:
                 device=state.device,
             )
             await asyncio.to_thread(new_recognizer.compile_for_inference, state.cfg.data.seq_len)
+            await asyncio.to_thread(state.backup_current_checkpoint)
             await asyncio.to_thread(
                 new_recognizer.save_checkpoint, state.checkpoint_path, state.cfg.data
             )
@@ -259,6 +271,7 @@ def register_custom_and_training_routes(app: FastAPI, state: AppState) -> None:
             )
             raise HTTPException(status_code=500, detail=f"{type(exc).__name__}: {exc}") from exc
 
+        val_acc = float(getattr(model, "_last_val_acc", train_acc))
         state.set_train_progress(
             running=False,
             stage="done",
@@ -266,10 +279,11 @@ def register_custom_and_training_routes(app: FastAPI, state: AppState) -> None:
             epoch=req.epochs,
             total_epochs=req.epochs,
             train_acc=round(train_acc, 4),
+            val_acc=round(val_acc, 4),
             use_shape_branch=use_shape,
             message=(
                 f"增量融合训练完成！（共 {len(labels)} 类，含 {len(builtin_labels)} 类内置 + "
-                f"{len(custom_labels)} 类自定义 · 准确率 {train_acc * 100:.1f}%）"
+                f"{len(custom_labels)} 类自定义 · 训练 {train_acc * 100:.1f}% · 验证 {val_acc * 100:.1f}%）"
             ),
             error=None,
         )
@@ -278,8 +292,10 @@ def register_custom_and_training_routes(app: FastAPI, state: AppState) -> None:
             "builtin_count": len(builtin_labels),
             "custom_count": len(custom_labels),
             "train_acc": round(train_acc, 4),
+            "val_acc": round(val_acc, 4),
             "params_m": round(model.count_parameters() / 1e6, 3),
             "use_shape_branch": use_shape,
+            "backups": state.checkpoint_backups_info(),
             "gestures": [state.serialize_custom_gesture(e) for e in state.registry.list_all()],
         }
 
@@ -297,10 +313,15 @@ def register_custom_and_training_routes(app: FastAPI, state: AppState) -> None:
                 added_slices = 1
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+        kind = "static" if req.label.startswith("static_") else (
+            "dynamic" if req.label.startswith("dynamic_") else None
+        )
+        quality = assess_clip_quality(req.frames, kind=kind)
         return {
             "label": req.label,
             "added_slices": added_slices,
             "count": count,
+            "quality": quality,
             "recorded_counts": state.store.counts(),
         }
 
@@ -316,7 +337,34 @@ def register_custom_and_training_routes(app: FastAPI, state: AppState) -> None:
 
     @app.get("/api/train/progress")
     async def train_progress() -> dict[str, Any]:
-        return state.get_train_progress()
+        return {**state.get_train_progress(), "backups": state.checkpoint_backups_info()}
+
+    @app.post("/api/train/restore")
+    async def restore_checkpoint(
+        req: RestoreCheckpointRequest | None = None,
+    ) -> dict[str, Any]:
+        with state.train_lock:
+            if state.train_progress.get("running"):
+                raise HTTPException(status_code=409, detail="训练进行中，无法恢复权重。")
+        target = "previous" if req is None else req.target
+        try:
+            restored_labels = await asyncio.to_thread(state.restore_checkpoint, target)
+        except FileNotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        state.set_train_progress(
+            running=False,
+            stage="restored",
+            progress=1.0,
+            message=f"已恢复{'出厂默认' if target == 'factory' else '上一版'}模型权重（共 {len(restored_labels)} 类）。",
+            error=None,
+        )
+        return {
+            "restored": True,
+            "target": target,
+            "labels": restored_labels,
+            "active_labels": state.recognizer.active_labels,
+            "backups": state.checkpoint_backups_info(),
+        }
 
     @app.post("/api/train")
     async def train_custom(req: TrainRequest) -> dict[str, Any]:
@@ -355,12 +403,13 @@ def register_custom_and_training_routes(app: FastAPI, state: AppState) -> None:
                 device=state.train_device,
                 epochs=req.epochs,
                 on_progress=lambda payload: state.set_train_progress(**payload),
+                include_idle_negatives=req.include_idle_negatives,
             )
 
             state.set_train_progress(
                 stage="compiling",
                 progress=0.95,
-                message="正在编译 TorchScript 加速引擎并保存权重...",
+                message="正在备份旧权重、编译 TorchScript 加速引擎并保存权重...",
             )
             preprocessor = SkeletonPreprocessor(
                 spec=state.spec,
@@ -375,6 +424,7 @@ def register_custom_and_training_routes(app: FastAPI, state: AppState) -> None:
                 device=state.device,
             )
             await asyncio.to_thread(new_recognizer.compile_for_inference, state.cfg.data.seq_len)
+            await asyncio.to_thread(state.backup_current_checkpoint)
             await asyncio.to_thread(
                 new_recognizer.save_checkpoint, state.checkpoint_path, state.cfg.data
             )
@@ -402,6 +452,7 @@ def register_custom_and_training_routes(app: FastAPI, state: AppState) -> None:
                 detail=f"{type(exc).__name__}: {exc}",
             ) from exc
 
+        val_acc = float(getattr(model, "_last_val_acc", train_acc))
         state.set_train_progress(
             running=False,
             stage="done",
@@ -409,13 +460,18 @@ def register_custom_and_training_routes(app: FastAPI, state: AppState) -> None:
             epoch=req.epochs,
             total_epochs=req.epochs,
             train_acc=round(train_acc, 4),
+            val_acc=round(val_acc, 4),
             use_shape_branch=use_shape,
-            message=f"训练完成并已热加载！（训练集准确率 {train_acc * 100:.1f}%）",
+            message=(
+                f"训练完成并已热加载！（训练 {train_acc * 100:.1f}% · 验证 {val_acc * 100:.1f}%）"
+            ),
             error=None,
         )
         return {
             "labels": labels,
             "train_acc": round(train_acc, 4),
+            "val_acc": round(val_acc, 4),
             "params_m": round(model.count_parameters() / 1e6, 3),
             "use_shape_branch": use_shape,
+            "backups": state.checkpoint_backups_info(),
         }

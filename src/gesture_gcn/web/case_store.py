@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import base64
+import io
 import json
 import re
 import time
+import zipfile
 from pathlib import Path
 from typing import Any
 
@@ -225,7 +228,11 @@ BUILTIN_CASES: list[dict[str, Any]] = [
 ]
 
 _EXTERNAL_ASSET_RE = re.compile(
-    r"""<(?:script|link|img)[^>]+\b(?:src|href)\s*=\s*["']https?://[^"']+["']""",
+    r"""<(?:script|link|img|audio|video|source|iframe)[^>]+\b(?:src|href)\s*=\s*["']https?://[^"']+["']""",
+    re.IGNORECASE,
+)
+_EXTERNAL_CSS_OR_JS_URL_RE = re.compile(
+    r"""(?:@import\s+(?:url\()?|\burl\(|\bfetch\(|\bnew\s+WebSocket\(|\bXMLHttpRequest\b[^;]*\.open\(\s*["'][A-Z]+["']\s*,)\s*["']?(?:https?|wss?)://[^"')\s]+""",
     re.IGNORECASE,
 )
 _TITLE_RE = re.compile(r"<title[^>]*>(.*?)</title>", re.IGNORECASE | re.DOTALL)
@@ -307,16 +314,21 @@ def validate_case_html(html: str) -> dict[str, Any]:
     if not gesture_ready:
         warnings.append("未检测到 GestureControlClient（gesture-sdk.js），将仅支持键鼠交互。")
 
-    external_matches = _EXTERNAL_ASSET_RE.findall(html)
+    external_matches = [
+        *_EXTERNAL_ASSET_RE.findall(html),
+        *_EXTERNAL_CSS_OR_JS_URL_RE.findall(html),
+    ]
     offline_ready = len(external_matches) == 0
     if not offline_ready:
         warnings.append(f"检测到 {len(external_matches)} 处外部网络资源引用，离线教室可能无法加载。")
 
     uses_three = ("three.min.js" in html) or ("THREE." in html)
     detected_engine = "threejs" if uses_three else "canvas2d"
+    pointer_ready = "PointerStreamClient" in html
 
     return {
         "gesture_ready": gesture_ready,
+        "pointer_ready": pointer_ready,
         "offline_ready": offline_ready,
         "detected_engine": detected_engine,
         "warnings": warnings,
@@ -345,6 +357,7 @@ def build_ai_prompt_template(topic: str, grade: str = "小学科学") -> str:
    - `toggle_info`（剪刀手）：开关科学标注与右侧知识卡片
    - `confirm`（OK 捏合）：案例内确认/记录实验观察点（不跳转其他实验）
    - `reset`（双手握拳→张掌）：一键复位初始状态
+   - 连续隔空捏合直拖与数据导出：实例化 `new PointerStreamClient()`（订阅 `/ws/pointer`）响应 `pinchstart` / `drag` / `pinchend`（优先读取速度前瞻坐标 `xa, ya`），并提供 UTF-8 BOM `text/csv;charset=utf-8` 实验记录导出按钮。
 3. **教学精致度要求**：
    - 深空玻璃拟态 UI（支持 `F` 键投影纯净模式），提供至少 1 个实时科学数据联动小窗（如曲线图、仪表盘或对比示意图）。
    - 提供 2 个以上「🎯 课堂互动闯关」手势任务（横幅堆叠在左上角预设栏下方，不遮挡画布），并内建 Web Audio API 轻量拟真音效（可静音）。
@@ -522,3 +535,113 @@ class TeachingCaseStore:
                     html_path.unlink()
                 return True
         return False
+
+    def update_case(self, case_id: str, updates: dict[str, Any]) -> dict[str, Any] | None:
+        """Update metadata and/or HTML content of an existing teacher-uploaded case in-place."""
+        for item in self._uploaded:
+            if item.get("id") != case_id:
+                continue
+            html_path = self.get_uploaded_html_path(case_id)
+            if "html" in updates and updates["html"] is not None:
+                new_html = str(updates["html"])
+                raw_bytes = new_html.encode("utf-8")
+                if len(raw_bytes) == 0:
+                    raise ValueError("更新的 HTML 内容不能为空。")
+                if len(raw_bytes) > MAX_CASE_HTML_BYTES:
+                    raise ValueError("文件体积超过 2 MB 限制。")
+                target_path = html_path or (self.cases_dir / f"{case_id}.html")
+                target_path.write_text(new_html, encoding="utf-8")
+                checks = validate_case_html(new_html)
+                manifest = extract_manifest_from_html(new_html)
+                item["offline_ready"] = checks["offline_ready"]
+                item["gesture_ready"] = checks["gesture_ready"]
+                item["warnings"] = checks["warnings"]
+                item["size_kb"] = round(len(raw_bytes) / 1024, 1)
+                if isinstance(manifest.get("gestures"), dict):
+                    item["gestures"] = manifest["gestures"]
+            for fld, max_len in (
+                ("title", 64),
+                ("emoji", 8),
+                ("grade", 32),
+                ("subject", 40),
+                ("author", 32),
+                ("summary", 240),
+            ):
+                if updates.get(fld):
+                    item[fld] = str(updates[fld]).strip()[:max_len]
+            if updates.get("engine") in ("canvas2d", "threejs"):
+                item["engine"] = updates["engine"]
+            if updates.get("tags") is not None:
+                raw_tags = updates["tags"]
+                if isinstance(raw_tags, str):
+                    item["tags"] = [
+                        t.strip() for t in re.split(r"[,，、\s]+", raw_tags) if t.strip()
+                    ][:8]
+                elif isinstance(raw_tags, list):
+                    item["tags"] = [str(t).strip() for t in raw_tags if str(t).strip()][:8]
+            self._save_index()
+            return dict(item)
+        return None
+
+    def export_bundle_zip(self) -> bytes:
+        """Package all teacher-uploaded cases and metadata index into a portable .zip archive."""
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, mode="w", compression=zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr(
+                "index.json",
+                json.dumps(self._uploaded, ensure_ascii=False, indent=2),
+            )
+            for item in self._uploaded:
+                cid = str(item.get("id", ""))
+                p = self.get_uploaded_html_path(cid)
+                if p is not None and p.is_file():
+                    zf.writestr(f"{cid}.html", p.read_text(encoding="utf-8"))
+        return buf.getvalue()
+
+    def import_bundle_zip(self, zip_bytes_or_b64: bytes | str) -> list[dict[str, Any]]:
+        """Import a portable .zip course bundle of `.html` teaching cases safely."""
+        raw = (
+            base64.b64decode(zip_bytes_or_b64)
+            if isinstance(zip_bytes_or_b64, str)
+            else zip_bytes_or_b64
+        )
+        if len(raw) > MAX_CASE_HTML_BYTES * 8:
+            raise ValueError("课程包体积过大（超过 16 MB 限制）。")
+        meta_by_id: dict[str, dict[str, Any]] = {}
+        imported: list[dict[str, Any]] = []
+        try:
+            with zipfile.ZipFile(io.BytesIO(raw), mode="r") as zf:
+                if "index.json" in zf.namelist():
+                    idx_data = json.loads(zf.read("index.json").decode("utf-8"))
+                    if isinstance(idx_data, list):
+                        for entry in idx_data:
+                            if isinstance(entry, dict) and entry.get("id"):
+                                meta_by_id[str(entry["id"])] = entry
+                for name in sorted(zf.namelist()):
+                    if not name.lower().endswith(".html") or "/" in name or "\\" in name:
+                        continue
+                    stem = Path(name).stem
+                    html_str = zf.read(name).decode("utf-8")
+                    ov = meta_by_id.get(stem, {})
+                    rec = self.save_uploaded_case(
+                        html=html_str,
+                        filename=name,
+                        overrides={
+                            k: ov.get(k)
+                            for k in (
+                                "title",
+                                "emoji",
+                                "grade",
+                                "subject",
+                                "author",
+                                "summary",
+                                "engine",
+                                "tags",
+                            )
+                            if ov.get(k) is not None
+                        },
+                    )
+                    imported.append(rec)
+        except (zipfile.BadZipFile, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise ValueError(f"无效的课程包 ZIP 文件: {exc}") from exc
+        return imported

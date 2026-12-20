@@ -54,20 +54,32 @@ class StageStats:
     p99: float = 0.0
     max: float = 0.0
     samples: deque[float] = field(default_factory=lambda: deque(maxlen=480))
+    _dirty: bool = False
 
     def add(self, value_ms: float) -> None:
         if not math.isfinite(value_ms) or value_ms < 0:  # NaN / negative guard
             return
-        self.samples.append(float(value_ms))
+        v = float(value_ms)
+        self.samples.append(v)
         self.count += 1
-        self.last = float(value_ms)
+        self.last = v
+        self._dirty = True
+
+    def _recompute_if_dirty(self) -> None:
+        if not self._dirty:
+            return
+        self._dirty = False
+        if not self.samples:
+            self.p50 = self.p95 = self.p99 = self.max = 0.0
+            return
         values = sorted(self.samples)
         self.p50 = _percentile(values, 0.50)
         self.p95 = _percentile(values, 0.95)
         self.p99 = _percentile(values, 0.99)
-        self.max = max(values)
+        self.max = values[-1]
 
     def snapshot(self) -> dict[str, float | int]:
+        self._recompute_if_dirty()
         return {
             "count": self.count,
             "last": round(self.last, 2),
@@ -111,3 +123,4 @@ class LatencyMonitor:
                 stats.samples.clear()
                 stats.count = 0
                 stats.last = stats.p50 = stats.p95 = stats.p99 = stats.max = 0.0
+                stats._dirty = False

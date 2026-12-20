@@ -29,6 +29,8 @@ OVERLAY_ZH_MAP: dict[str, str] = {
     "combo_two_hand_zoom_in": "双手拉开",
     "combo_two_hand_zoom_out": "双手合拢",
     "combo_two_hand_fist_palm": "握拳张掌",
+    "combo_two_hand_peace": "双剪刀",
+    "combo_two_hand_ok": "双手OK",
     "open": "张掌",
     "fist": "握拳",
     "swipe": "挥动",
@@ -51,6 +53,15 @@ ACTION_SHORT_ZH_MAP: dict[str, str] = {
     "volume_up": "音量+",
     "volume_down": "音量-",
     "volume_mute": "静音",
+    "toggle_view": "切视图",
+    "toggle_hand_direct": "跟手",
+}
+
+GUARD_REASON_ZH_MAP: dict[str, str] = {
+    "out_of_zone": "区域外",
+    "recovering": "回手中",
+    "warmup": "预热中",
+    "classroom_locked": "待唤醒",
 }
 
 HAND_STALE_SEC = 0.42
@@ -249,6 +260,7 @@ class OverlayStateHub:
                 if side in results_by_hand:
                     r = results_by_hand[side]
                     lbl = str(r.get("label", ""))
+                    guard_status = str(r.get("guard_status", ""))
                     func_zh = self.resolve_function_zh(
                         hand=side,
                         label=lbl,
@@ -256,11 +268,14 @@ class OverlayStateHub:
                         lock_gesture=lock_gesture,
                         two_hand_zoom=two_hand_zoom,
                     )
+                    if guard_status in GUARD_REASON_ZH_MAP and r.get("triggered_event") is None:
+                        func_zh = GUARD_REASON_ZH_MAP[guard_status]
                     self._hands[side] = {
                         "detected": True,
                         "label": lbl,
                         "zh": self._display_zh_unlocked(lbl),
                         "func_zh": func_zh,
+                        "guard_status": guard_status,
                         "confidence": round(float(r.get("confidence", 0.0)), 4),
                         "motion_energy": round(float(r.get("motion_energy", 0.0)), 4),
                         "is_dynamic": bool(r.get("is_dynamic", False)),
@@ -279,6 +294,8 @@ class OverlayStateHub:
                         "combo_two_hand_zoom_in": "放大",
                         "combo_two_hand_zoom_out": "缩小",
                         "combo_two_hand_fist_palm": "重置",
+                        "combo_two_hand_peace": "切视图",
+                        "combo_two_hand_ok": "跟手",
                     }.get(g, zh)
                 conf = round(float(two_hand_event.get("confidence", 0.95)), 4)
                 self._two_hand = {

@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import torch
+from torch import nn
 
 from gesture_gcn.config import DataConfig, ModelConfig
 from gesture_gcn.data.skeleton import HandSkeletonSpec, get_skeleton_spec
@@ -129,8 +130,21 @@ def extract_static_finger_profile(raw_seq: torch.Tensor) -> tuple[float, ...] | 
     return tuple(round(float(v), 4) for v in tip_norms.tolist()) + (round(pinch_dist, 4),)
 
 
+class _EmbeddingForwardWrapper(nn.Module):
+    """TorchScript-traceable wrapper around UnifiedGestureGCN.forward_with_embedding."""
+
+    def __init__(self, model: UnifiedGestureGCN) -> None:
+        super().__init__()
+        self.model = model
+
+    def forward(self, x: torch.Tensor, dr: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+        return self.model.forward_with_embedding(x, dr)
+
+
 class GestureRecognizer:
     """Fast inference wrapper around UnifiedGestureGCN with TorchScript & multi-hand batching."""
+
+    _TUNED_CPU_THREADS: int | None = None
 
     def __init__(
         self,
@@ -173,6 +187,7 @@ class GestureRecognizer:
         self._optimize_inference = optimize_inference
         self._use_kinematic_prior = use_kinematic_prior
         self._fast_runners: dict[int, torch.jit.ScriptModule] = {}
+        self._fast_emb_runners: dict[int, torch.jit.ScriptModule] = {}
         self._active_prototypes: list[CustomPrototype] = []
         self._custom_kinds: dict[str, str] = {}
 
@@ -204,9 +219,13 @@ class GestureRecognizer:
             (lbl for lbl in self.labels if lbl in SINGLE_POINT_LABEL_CANDIDATES), None
         )
 
-        # Small 0.6M-param GCNs suffer from OpenMP thread contention when PyTorch spawns many threads
-        if device.type == "cpu" and torch.get_num_threads() > 4:
-            torch.set_num_threads(4)
+        # Small ~0.33M-param GCNs suffer from OpenMP barrier overhead when spawning many threads;
+        # apply cached autotuned thread count if available, otherwise cap at 4 until compiled.
+        if device.type == "cpu":
+            if GestureRecognizer._TUNED_CPU_THREADS is not None:
+                torch.set_num_threads(GestureRecognizer._TUNED_CPU_THREADS)
+            elif torch.get_num_threads() > 4:
+                torch.set_num_threads(4)
 
     @property
     def active_labels(self) -> list[str]:
@@ -283,6 +302,12 @@ class GestureRecognizer:
             sample_finger_profiles=sample_profiles,
         )
 
+    def commit_trigger(self, hand: str, label: str, now: float | None = None) -> None:
+        """Arm the kinematic return-stroke guard only after an event is actually committed."""
+        if label in OPPOSITE_GESTURES:
+            ts = time.perf_counter() if now is None else now
+            self._swipe_guard[hand] = (label, ts, 0)
+
     def reset_smoothing(self, hand: str | None = None, keep_swipe_guard: bool = False) -> None:
         if hand is None:
             self._ema_by_hand.clear()
@@ -294,7 +319,7 @@ class GestureRecognizer:
                 self._swipe_guard.pop(hand, None)
 
     def compile_for_inference(self, seq_len: int) -> bool:
-        """Trace and optimize the model for a given temporal window length (supports dynamic batch size)."""
+        """Trace and optimize both classifier and embedding paths (plus one-time CPU thread autotune)."""
         if not self._optimize_inference or self.device.type == "mps":
             return False
         if seq_len in self._fast_runners:
@@ -311,7 +336,40 @@ class GestureRecognizer:
                 # Warmup both B=1 and B=2 to verify dynamic batch support
                 _ = optimized(dummy_x, dummy_dr)
                 _ = optimized(dummy_x.repeat(2, 1, 1, 1), dummy_dr.repeat(2, 1, 1))
+
+                # Also compile forward_with_embedding so custom prototypes stay on TorchScript!
+                emb_wrap = _EmbeddingForwardWrapper(self.model).to(self.device).eval()
+                traced_emb = torch.jit.trace(emb_wrap, (dummy_x, dummy_dr), check_trace=False)
+                opt_emb = torch.jit.optimize_for_inference(traced_emb)
+                _ = opt_emb(dummy_x, dummy_dr)
+                _ = opt_emb(dummy_x.repeat(2, 1, 1, 1), dummy_dr.repeat(2, 1, 1))
+
+                # One-time host CPU thread autotune across {1, 2, 4} to minimize P95 tail jitter
+                if self.device.type == "cpu" and GestureRecognizer._TUNED_CPU_THREADS is None:
+                    max_cand = min(4, max(1, torch.get_num_threads()))
+                    cands = sorted({1, min(2, max_cand), max_cand})
+                    best_nt = cands[0]
+                    best_score = float("inf")
+                    for nt in cands:
+                        torch.set_num_threads(nt)
+                        for _ in range(3):
+                            _ = optimized(dummy_x, dummy_dr)
+                        samples: list[float] = []
+                        for _ in range(9):
+                            t0 = time.perf_counter()
+                            _ = optimized(dummy_x, dummy_dr)
+                            samples.append((time.perf_counter() - t0) * 1000.0)
+                        samples.sort()
+                        # Weight median + P90 so thread barrier spikes are penalized
+                        score = 0.6 * samples[len(samples) // 2] + 0.4 * samples[-2]
+                        if score < best_score:
+                            best_score = score
+                            best_nt = nt
+                    torch.set_num_threads(best_nt)
+                    GestureRecognizer._TUNED_CPU_THREADS = best_nt
+
             self._fast_runners[seq_len] = optimized
+            self._fast_emb_runners[seq_len] = opt_emb
             return True
         except (RuntimeError, TypeError, ValueError):
             return False
@@ -325,6 +383,18 @@ class GestureRecognizer:
         if runner is not None:
             return runner(x, dr)
         return self.model(x, dr)
+
+    def _forward_with_embedding(
+        self, x: torch.Tensor, dr: torch.Tensor
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        seq_len = int(x.shape[2])
+        runner = self._fast_emb_runners.get(seq_len)
+        if runner is None and self._optimize_inference:
+            self.compile_for_inference(seq_len)
+            runner = self._fast_emb_runners.get(seq_len)
+        if runner is not None:
+            return runner(x, dr)
+        return self.model.forward_with_embedding(x, dr)
 
     def _update_ema(self, hand: str, probs: torch.Tensor) -> torch.Tensor:
         prev = self._ema_by_hand.get(hand)
@@ -343,7 +413,11 @@ class GestureRecognizer:
         return smoothed
 
     @staticmethod
-    def _swipe_travel(label: str, seq: torch.Tensor | None) -> float | None:
+    def _swipe_travel(
+        label: str,
+        seq: torch.Tensor | None,
+        palm_scale_med: float | None = None,
+    ) -> float | None:
         """Signed wrist displacement along the predicted axis, in palm lengths."""
         if seq is None or seq.shape[2] != 21 or not label.startswith("dynamic_swipe_"):
             return None
@@ -352,7 +426,11 @@ class GestureRecognizer:
         wrist = seq[axis, :, 0]
         # Match the prior's recent and full windows. An old EMA winner with no
         # supporting translation must not page a slide after the hand has stopped.
-        scale = torch.linalg.norm(seq[:2, :, 9] - seq[:2, :, 0], dim=0).median().item()
+        scale = (
+            float(palm_scale_med)
+            if palm_scale_med is not None
+            else torch.linalg.norm(seq[:2, :, 9] - seq[:2, :, 0], dim=0).median().item()
+        )
         if scale <= 1e-4:
             return 0.0
         delta = max(sign * (wrist[-1] - wrist[start]).item() for start in (0, -min(12, len(wrist))))
@@ -365,6 +443,7 @@ class GestureRecognizer:
         latency_ms: float,
         unknown: bool = False,
         raw_seq: torch.Tensor | None = None,
+        palm_scale_med: float | None = None,
     ) -> PredictionResult:
         labels = self.active_labels
         conf, idx = smoothed.max(dim=0)
@@ -384,10 +463,15 @@ class GestureRecognizer:
             motion_energy=round(motion_energy, 4),
             is_dynamic=motion_energy >= self.dynamic_threshold,
             latency_ms=round(latency_ms, 2),
-            swipe_travel_palms=self._swipe_travel(label, raw_seq),
+            swipe_travel_palms=self._swipe_travel(label, raw_seq, palm_scale_med=palm_scale_med),
         )
 
-    def _finger_geometry(self, raw_seq: torch.Tensor) -> dict[str, float]:
+    def _finger_geometry(
+        self,
+        raw_seq: torch.Tensor,
+        palm_scales: torch.Tensor | None = None,
+        world_seq: torch.Tensor | None = None,
+    ) -> dict[str, float]:
         """Palm-normalised fingertip geometry of the latest frames (issue-07 P0 helpers).
 
         Returns r_idx / r_mid / r_ring / r_pinky = fingertip-to-wrist distance divided by palm
@@ -406,7 +490,8 @@ class GestureRecognizer:
         """
         t_len = int(raw_seq.shape[1])
         xy = raw_seq[:2]
-        palm_scales = torch.linalg.norm(xy[:, :, 9] - xy[:, :, 0], dim=0).clamp(min=1e-4)
+        if palm_scales is None:
+            palm_scales = torch.linalg.norm(xy[:, :, 9] - xy[:, :, 0], dim=0).clamp(min=1e-4)
         tail = min(2, t_len)
         tail_xy = xy[:, -tail:, :]  # (2, tail, 21)
         tail_scales = palm_scales[-tail:]  # (tail,)
@@ -468,7 +553,65 @@ class GestureRecognizer:
         geo.update(
             self._thumb_geometry(raw_seq, tail, palm_scales, palm_scale_med)
         )
+        geo["palm_scale_med"] = palm_scale_med
+        if (
+            world_seq is not None
+            and world_seq.ndim == 3
+            and world_seq.shape[0] == 3
+            and world_seq.shape[2] == 21
+            and world_seq.shape[1] >= 1
+        ):
+            self._fuse_world_geometry(geo, world_seq)
         return geo
+
+    @staticmethod
+    def _fuse_world_geometry(geo: dict[str, float], world_seq: torch.Tensor) -> None:
+        """Fuse foreshortening-free 3D MediaPipe worldLandmarks into static finger geometry."""
+        w_tail = min(2, int(world_seq.shape[1]))
+        w_xyz = world_seq[:, -w_tail:, :]  # (3, tail, 21) in metric 3D meters
+        w_palm = torch.linalg.norm(w_xyz[:, :, 9] - w_xyz[:, :, 0], dim=0).clamp(min=1e-4)
+        w_palm_med = float(w_palm.median().item())
+        if w_palm_med < 1e-3:
+            return
+
+        w_tips_vec = w_xyz[:, :, _TIP_IDX] - w_xyz[:, :, 0:1]
+        w_r = (torch.linalg.norm(w_tips_vec, dim=0) / w_palm.unsqueeze(1)).mean(dim=0).tolist()
+
+        mcps = w_xyz[:, :, _MCP_IDX]
+        pips = w_xyz[:, :, _PIP_IDX]
+        dips = w_xyz[:, :, _DIP_IDX]
+        tips4 = w_xyz[:, :, _TIP_IDX]
+        paths = (
+            torch.linalg.norm(pips - mcps, dim=0)
+            + torch.linalg.norm(dips - pips, dim=0)
+            + torch.linalg.norm(tips4 - dips, dim=0)
+        ).mean(dim=0)
+        chords = torch.linalg.norm(tips4 - mcps, dim=0).mean(dim=0)
+        valid = paths >= 0.25 * w_palm_med
+        w_s = torch.where(valid, chords / paths.clamp(min=1e-6), torch.full_like(paths, -1.0)).tolist()
+
+        v_fingers = (tips4 - mcps).mean(dim=1)
+        v_palms = (mcps - w_xyz[:, :, 0:1]).mean(dim=1)
+        out_den = (torch.linalg.norm(v_fingers, dim=0) * torch.linalg.norm(v_palms, dim=0)).clamp(min=1e-6)
+        w_out = ((v_fingers * v_palms).sum(dim=0) / out_den).clamp(-1.0, 1.0).tolist()
+
+        # Recover 3D extension only when 3D confirms an outward-pointing straight finger that was
+        # foreshortened in 2D (e.g. pointing or V-sign tilted toward the lens).
+        for idx, name in enumerate(_FINGER_NAMES):
+            if w_s[idx] >= 0.84 and w_out[idx] >= 0.25 and w_r[idx] >= 1.35:
+                geo[f"r_{name}"] = max(geo[f"r_{name}"], float(w_r[idx]))
+                geo[f"s_{name}"] = max(geo[f"s_{name}"], float(w_s[idx]))
+                geo[f"out_{name}"] = max(geo[f"out_{name}"], float(w_out[idx]))
+
+        dir_idx3 = (w_xyz[:, :, 8] - w_xyz[:, :, 5]).mean(dim=1)
+        dir_mid3 = (w_xyz[:, :, 12] - w_xyz[:, :, 9]).mean(dim=1)
+        cos3 = torch.dot(dir_idx3, dir_mid3) / (
+            torch.linalg.norm(dir_idx3) * torch.linalg.norm(dir_mid3)
+        ).clamp(min=1e-6)
+        ang3 = float(torch.rad2deg(torch.acos(cos3.clamp(-1.0, 1.0))).item())
+        gap3 = float((torch.linalg.norm(w_xyz[:, :, 8] - w_xyz[:, :, 12], dim=0) / w_palm).mean().item())
+        geo["angle_deg"] = max(geo["angle_deg"], ang3)
+        geo["tip_gap"] = max(geo["tip_gap"], gap3)
 
     def _thumb_geometry(
         self, raw_seq: torch.Tensor, tail: int, palm_scales: torch.Tensor, palm_scale_med: float
@@ -711,6 +854,7 @@ class GestureRecognizer:
         hand: str | None = None,
         now: float | None = None,
         geo: dict[str, float] | None = None,
+        palm_scales: torch.Tensor | None = None,
     ) -> torch.Tensor:
         """Enforce axis/direction isolation, suppress return strokes, and block phantom grabs."""
         if not self._use_kinematic_prior or raw_seq.shape[2] != 21 or raw_seq.shape[1] < 4:
@@ -740,8 +884,9 @@ class GestureRecognizer:
         # 2D palm length (0 -> 9) AND rigid palm width (5 -> 17):
         # True depth push/pull scales BOTH length and width together, whereas clenching a fist
         # only foreshortens (0 -> 9) while keeping palm width (5 -> 17) nearly constant.
-        palm_vecs = raw_seq[:2, :, 9] - raw_seq[:2, :, 0]  # (2, T)
-        palm_scales = torch.linalg.norm(palm_vecs, dim=0).clamp(min=1e-4)  # (T,)
+        if palm_scales is None:
+            palm_vecs = raw_seq[:2, :, 9] - raw_seq[:2, :, 0]  # (2, T)
+            palm_scales = torch.linalg.norm(palm_vecs, dim=0).clamp(min=1e-4)  # (T,)
         end_k = min(2, t_len)
         rec_slice = palm_scales[-k : -k + end_k] if (-k + end_k) < 0 else palm_scales[-k:]
         s_start = float(palm_scales[:end_k].mean().item())
@@ -929,7 +1074,7 @@ class GestureRecognizer:
                 self._swipe_guard.pop(hand, None)
             elif motion_energy < 0.05:
                 still_cnt += 1
-                if still_cnt >= 5:
+                if still_cnt >= 10:
                     self._swipe_guard.pop(hand, None)
                 else:
                     self._swipe_guard[hand] = (prev_lbl, prev_ts, still_cnt)
@@ -1169,7 +1314,11 @@ class GestureRecognizer:
 
     @torch.inference_mode()
     def predict_batch(
-        self, seqs_by_hand: dict[str, torch.Tensor], *, frame_time: float | None = None
+        self,
+        seqs_by_hand: dict[str, torch.Tensor],
+        *,
+        frame_time: float | None = None,
+        world_seqs_by_hand: dict[str, torch.Tensor] | None = None,
     ) -> dict[str, PredictionResult]:
         """Run one batched forward pass for 1 or more hands (e.g. Left + Right -> Batch=2)."""
         if not seqs_by_hand:
@@ -1191,7 +1340,7 @@ class GestureRecognizer:
 
         emb_norms: torch.Tensor | None = None
         if self._active_prototypes:
-            logits, emb = self.model.forward_with_embedding(x, dr_batch)
+            logits, emb = self._forward_with_embedding(x, dr_batch)
             emb_norms = torch.nn.functional.normalize(emb.cpu(), p=2, dim=-1)
         else:
             logits = self._forward(x, dr_batch)
@@ -1205,11 +1354,19 @@ class GestureRecognizer:
         results: dict[str, PredictionResult] = {}
         for i, hand in enumerate(hand_names):
             raw_seq = seqs_by_hand[hand]
-            shared_geo = (
-                self._finger_geometry(raw_seq)
-                if (raw_seq.shape[2] == 21 and raw_seq.shape[1] >= 4)
+            world_seq = world_seqs_by_hand.get(hand) if world_seqs_by_hand else None
+            is_mp21 = raw_seq.shape[2] == 21 and raw_seq.shape[1] >= 4
+            palm_scales = (
+                torch.linalg.norm(raw_seq[:2, :, 9] - raw_seq[:2, :, 0], dim=0).clamp(min=1e-4)
+                if is_mp21
                 else None
             )
+            shared_geo = (
+                self._finger_geometry(raw_seq, palm_scales=palm_scales, world_seq=world_seq)
+                if is_mp21
+                else None
+            )
+            palm_scale_med = shared_geo["palm_scale_med"] if shared_geo is not None else None
             refined = self._apply_kinematic_prior(
                 raw_seq,
                 probs_batch[i],
@@ -1217,6 +1374,7 @@ class GestureRecognizer:
                 hand=hand,
                 now=now,
                 geo=shared_geo,
+                palm_scales=palm_scales,
             )
             if emb_norms is not None:
                 refined = self._fuse_custom_prototypes(
@@ -1241,10 +1399,13 @@ class GestureRecognizer:
                 )
             )
             res = self._format_result(
-                smoothed, energies[i], latency_ms, unknown=unknown, raw_seq=raw_seq
+                smoothed,
+                energies[i],
+                latency_ms,
+                unknown=unknown,
+                raw_seq=raw_seq,
+                palm_scale_med=palm_scale_med,
             )
-            if res.label in OPPOSITE_GESTURES and res.confidence >= 0.58:
-                self._swipe_guard[hand] = (res.label, now, 0)
             results[hand] = res
         return results
 

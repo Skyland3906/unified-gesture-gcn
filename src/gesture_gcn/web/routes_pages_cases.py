@@ -5,11 +5,16 @@ from __future__ import annotations
 from typing import Any
 
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 
 from gesture_gcn.inference.actions import build_action_event, get_actions_schema
 from gesture_gcn.web.case_store import build_ai_prompt_template
-from gesture_gcn.web.schemas import TriggerActionRequest, UploadCaseRequest
+from gesture_gcn.web.schemas import (
+    ImportCasesBundleRequest,
+    TriggerActionRequest,
+    UpdateCaseRequest,
+    UploadCaseRequest,
+)
 from gesture_gcn.web.security import STATIC_DIR, UPLOADED_CASE_CSP
 from gesture_gcn.web.state import AppState
 
@@ -62,6 +67,39 @@ def register_page_and_case_routes(app: FastAPI, state: AppState) -> None:
     @app.get("/hub")
     async def cases_hub() -> FileResponse:
         return FileResponse(STATIC_DIR / "cases_hub.html", headers={"Cache-Control": "no-store"})
+
+    @app.get("/cases/export.zip")
+    @app.get("/api/cases/export.zip")
+    async def export_cases_bundle() -> Response:
+        data = state.case_store.export_bundle_zip()
+        return Response(
+            content=data,
+            media_type="application/zip",
+            headers={"Content-Disposition": 'attachment; filename="science_cases_bundle.zip"'},
+        )
+
+    @app.post("/api/cases/import")
+    async def import_cases_bundle(req: ImportCasesBundleRequest) -> dict[str, Any]:
+        try:
+            imported = state.case_store.import_bundle_zip(req.zip_base64)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return {"imported": len(imported), "cases": imported}
+
+    @app.patch("/api/cases/{case_id}")
+    async def update_uploaded_case(case_id: str, req: UpdateCaseRequest) -> dict[str, Any]:
+        if case_id.startswith("builtin-"):
+            raise HTTPException(status_code=400, detail="官方标杆案例不可修改")
+        updates = {
+            k: v for k, v in req.model_dump().items() if v is not None and v != ""
+        }
+        try:
+            updated = state.case_store.update_case(case_id, updates)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        if updated is None:
+            raise HTTPException(status_code=404, detail="未找到可修改的上传案例")
+        return {"updated": True, "case": updated}
 
     @app.get("/cases/{case_id}")
     async def serve_uploaded_case(case_id: str) -> FileResponse:

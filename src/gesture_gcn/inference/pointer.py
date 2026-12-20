@@ -69,7 +69,24 @@ class OneEuroFilter:
         self._dx_prev = 0.0
         self._t_prev: float | None = None
 
-    def __call__(self, x: float, t: float | None = None) -> float:
+    def estimate_derivative(self, x: float, t: float | None = None) -> tuple[float, float]:
+        """Compute (dt, smoothed_derivative) without advancing position state yet."""
+        now = time.perf_counter() if t is None else float(t)
+        if self._x_prev is None or self._t_prev is None:
+            return 0.0, 0.0
+        dt = min(max(now - self._t_prev, 1.0 / 240.0), 0.25)
+        dx = (float(x) - self._x_prev) / dt
+        a_d = _alpha(self.d_cutoff, dt)
+        dx_hat = a_d * dx + (1.0 - a_d) * self._dx_prev
+        return dt, dx_hat
+
+    def __call__(
+        self,
+        x: float,
+        t: float | None = None,
+        *,
+        speed_override: float | None = None,
+    ) -> float:
         now = time.perf_counter() if t is None else float(t)
         if self._x_prev is None or self._t_prev is None:
             self._x_prev = float(x)
@@ -81,7 +98,8 @@ class OneEuroFilter:
         dx = (float(x) - self._x_prev) / dt
         a_d = _alpha(self.d_cutoff, dt)
         dx_hat = a_d * dx + (1.0 - a_d) * self._dx_prev
-        cutoff = self.min_cutoff + self.beta * abs(dx_hat)
+        eff_speed = abs(dx_hat) if speed_override is None else abs(float(speed_override))
+        cutoff = self.min_cutoff + self.beta * eff_speed
         a = _alpha(cutoff, dt)
         x_hat = a * float(x) + (1.0 - a) * self._x_prev
         self._x_prev = x_hat
@@ -217,6 +235,7 @@ class PointerTracker:
         self._last_t: float | None = None
         self._vx = 0.0
         self._vy = 0.0
+        self._prev_speed = 0.0
 
     def reset(self) -> None:
         self._fx.reset()
@@ -226,6 +245,7 @@ class PointerTracker:
         self._last_x = self._last_y = None
         self._last_t = None
         self._vx = self._vy = 0.0
+        self._prev_speed = 0.0
 
     @staticmethod
     def measure(landmarks: list[list[float]]) -> tuple[float, float, float] | None:
@@ -292,14 +312,20 @@ class PointerTracker:
                 t_filter = candidate
         px, py, ratio = measured
 
-        fx = self._fx(px, t_filter)
-        fy = self._fy(py, t_filter)
+        # Isotropic 2D velocity magnitude drives both X and Y cutoffs so 45-degree diagonal
+        # sweeps stay distortion-free while 1D motion behaves identically to classic 1€ filter.
+        _, dxh = self._fx.estimate_derivative(px, t_filter)
+        _, dyh = self._fy.estimate_derivative(py, t_filter)
+        speed_2d = math.hypot(dxh, dyh)
+        fx = self._fx(px, t_filter, speed_override=speed_2d)
+        fy = self._fy(py, t_filter, speed_override=speed_2d)
         fp = self._fp(ratio, t_filter)
         pinching, strength = self._pinch.update(fp)
 
         prev_x = self._last_x
         prev_y = self._last_y
         step_dist = 0.0
+        prev_speed = self._prev_speed
         if self._last_t is not None and t_filter > self._last_t:
             dt = min(max(t_filter - self._last_t, 1e-3), 0.25)
             base_x = prev_x if prev_x is not None else fx
@@ -310,19 +336,27 @@ class PointerTracker:
             # Exponential smoothing keeps velocity readable instead of spiking per frame
             self._vx = 0.6 * nx + 0.4 * self._vx
             self._vy = 0.6 * ny + 0.4 * self._vy
+        cur_speed = math.hypot(self._vx, self._vy)
+        self._prev_speed = cur_speed
         self._last_x, self._last_y, self._last_t = fx, fy, t_filter
 
         clamped_x = min(max(fx, 0.0), 1.0)
         clamped_y = min(max(fy, 0.0), 1.0)
         xa, ya = clamped_x, clamped_y
         if self.predict_horizon_ms > 0.0 and step_dist >= self.predict_deadzone:
-            speed = math.hypot(self._vx, self._vy)
+            speed = cur_speed
             scale = (
                 self.predict_max_speed / speed
                 if speed > self.predict_max_speed
                 else 1.0
             )
-            lead = self.predict_gain * (self.predict_horizon_ms / 1000.0)
+            # Deceleration damping: attenuate anticipation lead when the hand slows down
+            # so abrupt stops reduce overshoot without adding lag during steady sweeps.
+            damping = 1.0
+            if prev_speed > 0.05 and speed < prev_speed:
+                decel_frac = (prev_speed - speed) / prev_speed
+                damping = max(0.30, 1.0 - 1.6 * decel_frac)
+            lead = self.predict_gain * (self.predict_horizon_ms / 1000.0) * damping
             xa = min(max(fx + self._vx * scale * lead, 0.0), 1.0)
             ya = min(max(fy + self._vy * scale * lead, 0.0), 1.0)
 

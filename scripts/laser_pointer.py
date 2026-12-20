@@ -23,10 +23,14 @@ import argparse
 import asyncio
 import ctypes
 import json
+import os
+import shutil
+import subprocess
 import sys
 import threading
 import time
 import tkinter as tk
+from pathlib import Path
 from typing import Any
 
 try:  # websockets is a hard dependency of pc_controller.py, kept optional here
@@ -37,6 +41,64 @@ except Exception as exc:  # pragma: no cover - import guard
     ) from exc
 
 TRANSPARENT_KEY = "#0b0c0d"
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+MAC_LASER_SRC = PROJECT_ROOT / "src" / "gesture_gcn" / "overlay" / "mac_laser.swift"
+MAC_LASER_BIN = PROJECT_ROOT / "src" / "gesture_gcn" / "overlay" / ".bin" / "mac_laser_pointer"
+
+
+def ensure_mac_laser_binary() -> Path | None:
+    """Compile the native click-through macOS AppKit laser pointer binary if supported."""
+    if sys.platform != "darwin" or not MAC_LASER_SRC.exists():
+        return None
+    swiftc = shutil.which("swiftc")
+    if not swiftc:
+        return None
+    MAC_LASER_BIN.parent.mkdir(parents=True, exist_ok=True)
+    if MAC_LASER_BIN.exists() and MAC_LASER_BIN.stat().st_mtime >= MAC_LASER_SRC.stat().st_mtime:
+        return MAC_LASER_BIN
+    cache_dir = Path("/tmp/gesture-gcn-swift-cache")
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    tmp_out = MAC_LASER_BIN.with_suffix(".tmp")
+    res = subprocess.run(
+        [swiftc, "-O", "-module-cache-path", str(cache_dir), str(MAC_LASER_SRC), "-o", str(tmp_out)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if res.returncode != 0 or not tmp_out.exists():
+        sys.stderr.write(f"[laser] swiftc build failed, falling back to Tk:\n{res.stderr}\n")
+        return None
+    tmp_out.replace(MAC_LASER_BIN)
+    MAC_LASER_BIN.chmod(0o755)
+    return MAC_LASER_BIN
+
+
+def resolve_screen_geometry(root: tk.Tk, screen_index: int) -> tuple[int, int, int, int]:
+    """Return (x_offset, y_offset, width, height) for the selected monitor index."""
+    if sys.platform == "win32" and screen_index > 0:
+        try:
+            from ctypes import wintypes
+
+            monitors: list[tuple[int, int, int, int]] = []
+            MonitorEnumProc = ctypes.WINFUNCTYPE(
+                ctypes.c_int,
+                wintypes.HMONITOR,
+                wintypes.HDC,
+                ctypes.POINTER(wintypes.RECT),
+                wintypes.LPARAM,
+            )
+
+            def _cb(_hm: Any, _hdc: Any, lprc: Any, _lp: Any) -> int:
+                rc = lprc.contents
+                monitors.append((rc.left, rc.top, rc.right - rc.left, rc.bottom - rc.top))
+                return 1
+
+            ctypes.windll.user32.EnumDisplayMonitors(0, 0, MonitorEnumProc(_cb), 0)
+            if monitors:
+                return monitors[min(screen_index, len(monitors) - 1)]
+        except (AttributeError, OSError):
+            pass
+    return 0, 0, root.winfo_screenwidth(), root.winfo_screenheight()
 
 
 class PointerFeed:
@@ -161,8 +223,8 @@ class LaserOverlay:
                 root.attributes("-transparentcolor", background)
             except tk.TclError as exc:
                 raise SystemExit("当前 Tk 不支持透明背景，请使用网页指针。") from exc
-        self.w, self.h = root.winfo_screenwidth(), root.winfo_screenheight()
-        root.geometry(f"{self.w}x{self.h}+0+0")
+        ox, oy, self.w, self.h = resolve_screen_geometry(root, getattr(args, "screen", 0))
+        root.geometry(f"{self.w}x{self.h}+{ox}+{oy}")
 
         self.canvas = tk.Canvas(
             root, width=self.w, height=self.h, bg=background, highlightthickness=0
@@ -290,6 +352,23 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--no-mirror", action="store_true", help="Do not flip X (camera already mirrored)."
     )
+    parser.add_argument(
+        "--screen",
+        type=int,
+        default=0,
+        help="Target display index (0 = primary, 1+ = external projector/monitor).",
+    )
+    parser.add_argument(
+        "--backend",
+        choices=("auto", "native", "tk"),
+        default="auto",
+        help="Overlay backend (macOS defaults to native AppKit click-through via swiftc).",
+    )
+    parser.add_argument(
+        "--compile-only",
+        action="store_true",
+        help="Compile native macOS click-through laser binary and exit.",
+    )
     return parser.parse_args()
 
 
@@ -312,10 +391,42 @@ def _acquire_single_instance() -> bool:
 
 
 def main() -> None:
+    args = parse_args()
+    if args.compile_only:
+        bin_path = ensure_mac_laser_binary()
+        if sys.platform == "darwin" and bin_path is None:
+            raise SystemExit(1)
+        print(f"Laser overlay ready: {bin_path or 'tk-fallback'}")
+        return
     if not _acquire_single_instance():
         print("激光笔已在运行，本次启动退出。")
         return
-    args = parse_args()
+    if sys.platform == "darwin" and args.backend in ("auto", "native"):
+        bin_path = ensure_mac_laser_binary()
+        if bin_path is not None:
+            exec_argv = [
+                str(bin_path),
+                "--ws-url",
+                args.ws_url,
+                "--hand",
+                args.hand,
+                "--color",
+                args.color,
+                "--size",
+                str(args.size),
+                "--trail",
+                str(args.trail),
+                "--follow",
+                str(args.follow),
+                "--timeout",
+                str(args.timeout),
+                "--screen",
+                str(max(0, args.screen)),
+            ]
+            if args.no_mirror:
+                exec_argv.append("--no-mirror")
+            os.execv(str(bin_path), exec_argv)
+
     feed = PointerFeed(hand=args.hand)
     stop = threading.Event()
     worker = threading.Thread(

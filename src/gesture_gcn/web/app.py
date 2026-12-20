@@ -5,7 +5,8 @@ from __future__ import annotations
 import mimetypes
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from gesture_gcn.config import ExperimentConfig
@@ -18,14 +19,17 @@ from gesture_gcn.web.schemas import (
     FinetuneCustomRequest,
     HandPoints,
     HandSide,
+    ImportCasesBundleRequest,
     LatencyMs,
     LatencySampleRequest,
     ProfileActivateRequest,
     ProfileContextRequest,
     RecordSampleRequest,
     ReplayFrame,
+    RestoreCheckpointRequest,
     TrainRequest,
     TriggerActionRequest,
+    UpdateCaseRequest,
     UpdateCustomGestureRequest,
     UploadCaseRequest,
 )
@@ -34,6 +38,7 @@ from gesture_gcn.web.security import (
     STATIC_DIR,
     UPLOADED_CASE_CSP,
     _ws_origin_allowed,
+    verify_http_request_access,
 )
 from gesture_gcn.web.state import AppState
 
@@ -54,14 +59,17 @@ __all__ = [
     "FinetuneCustomRequest",
     "HandPoints",
     "HandSide",
+    "ImportCasesBundleRequest",
     "LatencyMs",
     "LatencySampleRequest",
     "ProfileActivateRequest",
     "ProfileContextRequest",
     "RecordSampleRequest",
     "ReplayFrame",
+    "RestoreCheckpointRequest",
     "TrainRequest",
     "TriggerActionRequest",
+    "UpdateCaseRequest",
     "UpdateCustomGestureRequest",
     "UploadCaseRequest",
     "_AppState",
@@ -95,6 +103,15 @@ def create_app(
         custom_registry_path=custom_registry_path,
     )
     app = FastAPI(title="Unified Gesture GCN Live Studio", version="0.1.0")
+
+    @app.middleware("http")
+    async def _access_guard_middleware(request: Request, call_next):  # type: ignore[no-untyped-def]
+        try:
+            verify_http_request_access(request)
+        except HTTPException as exc:
+            return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
+        return await call_next(request)
+
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
     register_page_and_case_routes(app, state)

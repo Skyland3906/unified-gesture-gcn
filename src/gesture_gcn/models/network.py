@@ -62,6 +62,16 @@ class UnifiedGestureGCN(nn.Module):
             if cfg.use_shape_branch
             else None
         )
+        self.temporal_attn: nn.Module | None = None
+        self.recency_slope: nn.Parameter | None = None
+        if cfg.use_temporal_attn_pool:
+            attn_hidden = max(16, prev_ch // 4)
+            self.temporal_attn = nn.Sequential(
+                nn.Linear(prev_ch, attn_hidden),
+                nn.GELU(),
+                nn.Linear(attn_hidden, 1),
+            )
+            self.recency_slope = nn.Parameter(torch.tensor(0.35))
         self.dropout = nn.Dropout(p=cfg.dropout)
         self.classifier = nn.Linear(prev_ch, cfg.num_classes)
 
@@ -70,8 +80,17 @@ class UnifiedGestureGCN(nn.Module):
         h = self.input_bn(x)
         for block in self.blocks:
             h = block(h, dynamic_range)
-        # Global Average Pooling over (T, N)
-        pooled = h.mean(dim=(2, 3))
+        if self.temporal_attn is not None and self.recency_slope is not None:
+            # Joint-mean -> recency-biased temporal attention pooling (reduces onset dilution)
+            h_t = h.mean(dim=3)  # (B, C, T)
+            t_len = h_t.shape[2]
+            t_bias = torch.linspace(-1.0, 1.0, t_len, device=h.device, dtype=h.dtype)
+            scores = self.temporal_attn(h_t.transpose(1, 2)).squeeze(-1) + self.recency_slope * t_bias
+            weights = torch.softmax(scores, dim=-1).unsqueeze(1)
+            pooled = (h_t * weights).sum(dim=2)
+        else:
+            # Global Average Pooling over (T, N)
+            pooled = h.mean(dim=(2, 3))
         if self.shape_branch is not None:
             pooled = self.shape_branch(x, pooled)
         return pooled

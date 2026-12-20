@@ -64,6 +64,7 @@ def register_realtime_routes(app: FastAPI, state: AppState) -> None:
             },
             "profile": state.profiles.snapshot(),
             "latency": state.latency.snapshot(),
+            "backups": state.checkpoint_backups_info(),
         }
 
     @app.get("/api/gestures")
@@ -241,6 +242,7 @@ def register_realtime_routes(app: FastAPI, state: AppState) -> None:
         if not _ws_origin_allowed(websocket):
             await websocket.close(code=1008, reason="cross-origin WebSocket rejected")
             return
+        is_opaque_origin = websocket.headers.get("origin") == "null"
         await state.overlay_broadcaster.connect(websocket)
         try:
             await websocket.send_json(state.overlay_hub.snapshot())
@@ -249,6 +251,8 @@ def register_realtime_routes(app: FastAPI, state: AppState) -> None:
                 act = msg.get("action")
                 if act == "ping":
                     await websocket.send_json({"event": "pong"})
+                elif act in ("toggle_control", "toggle_display") and is_opaque_origin:
+                    await websocket.send_json({"error": "opaque origin mutation forbidden"})
                 elif act == "toggle_control":
                     cur = state.event_engine.config.model_copy()
                     state.user_enabled = not cur.enabled
@@ -323,12 +327,17 @@ def register_realtime_routes(app: FastAPI, state: AppState) -> None:
             state.action_broadcaster.disconnect(websocket)
 
     def _run_predict_batch(
-        seqs_by_key: dict[str, torch.Tensor], frame_time: float | None = None
+        seqs_by_key: dict[str, torch.Tensor],
+        frame_time: float | None = None,
+        world_seqs_by_key: dict[str, torch.Tensor] | None = None,
     ) -> dict[str, Any]:
+        kwargs: dict[str, Any] = {}
+        if frame_time is not None:
+            kwargs["frame_time"] = frame_time
+        if world_seqs_by_key:
+            kwargs["world_seqs_by_hand"] = world_seqs_by_key
         with state.infer_lock:
-            if frame_time is not None:
-                return state.recognizer.predict_batch(seqs_by_key, frame_time=frame_time)
-            return state.recognizer.predict_batch(seqs_by_key)
+            return state.recognizer.predict_batch(seqs_by_key, **kwargs)
 
     def _build_replay_config(
         preset: str,
@@ -388,8 +397,20 @@ def register_realtime_routes(app: FastAPI, state: AppState) -> None:
                 {"control": engine.config.model_dump(), "preset": preset_name}
             )
         conn_id = id(websocket)
+        if not replay:
+            state.active_predict_conns.add(conn_id)
+        ptr_source = f"studio-{conn_id:x}"
+        ptr_prefix = ptr_source + ":"
+        ptr_tracked: set[str] = set()
         hands = ("Left", "Right")
         bufs: dict[str, SlidingWindowBuffer] = {
+            hand: SlidingWindowBuffer(
+                seq_len=state.cfg.data.seq_len,
+                num_joints=state.spec.num_joints,
+            )
+            for hand in hands
+        }
+        world_bufs: dict[str, SlidingWindowBuffer] = {
             hand: SlidingWindowBuffer(
                 seq_len=state.cfg.data.seq_len,
                 num_joints=state.spec.num_joints,
@@ -400,26 +421,52 @@ def register_realtime_routes(app: FastAPI, state: AppState) -> None:
         def hand_key(hand: str) -> str:
             return f"{conn_id}:{hand}"
 
+        async def fanout_inline_pointer(frames: list[dict[str, Any]]) -> None:
+            if not frames or not state.pointer_subs:
+                return
+            payload = {
+                "type": "pointer_batch",
+                "source": ptr_source,
+                "frames": frames,
+                "ts": round(time.time(), 3),
+            }
+            for sub in state.pointer_subs.copy():
+                try:
+                    await asyncio.wait_for(
+                        sub.send_json(payload), timeout=POINTER_FANOUT_SEND_TIMEOUT_S
+                    )
+                except (TimeoutError, asyncio.TimeoutError):
+                    state.pointer_subs.discard(sub)
+                    with contextlib.suppress(Exception):
+                        await asyncio.wait_for(sub.close(code=1013), timeout=1.0)
+                except (WebSocketDisconnect, OSError, RuntimeError):
+                    state.pointer_subs.discard(sub)
+
         was_two_hand_zoom = False
 
-        def reset_hand(hand: str | None) -> None:
+        def reset_hand(hand: str | None, *, closing: bool = False) -> None:
             nonlocal was_two_hand_zoom
             targets = hands if hand is None else (hand,)
             was_two_hand_zoom = False
+            can_reset_shared_engine = replay or not (
+                closing and len(state.active_predict_conns) > 0
+            )
             with state.infer_lock:
                 for name in targets:
                     if name in bufs:
                         bufs[name].clear()
+                        world_bufs[name].clear()
                         state.recognizer.reset_smoothing(hand_key(name))
-                    if hand is not None:
+                    if hand is not None and can_reset_shared_engine:
                         engine.reset(name)
-                if hand is None:
+                if hand is None and can_reset_shared_engine:
                     engine.reset(None)
 
         def serialize_pred(
             hand: str,
             pred: Any,
             triggered_event: dict[str, Any] | None = None,
+            guard_status: str = "",
         ) -> dict[str, Any]:
             out: dict[str, Any] = {
                 "hand": hand,
@@ -431,6 +478,8 @@ def register_realtime_routes(app: FastAPI, state: AppState) -> None:
                 "latency_ms": pred.latency_ms,
                 "buffer_fill": len(bufs[hand]) / bufs[hand].seq_len,
             }
+            if guard_status:
+                out["guard_status"] = guard_status
             if triggered_event is not None:
                 out["triggered_event"] = triggered_event
             return out
@@ -475,16 +524,30 @@ def register_realtime_routes(app: FastAPI, state: AppState) -> None:
                     msg = {"hands": frame.hands}
                 action = msg.get("action")
                 if action == "reset":
-                    reset_hand(msg.get("hand"))
-                    snap = state.overlay_hub.reset(msg.get("hand"))
+                    h_side = msg.get("hand")
+                    reset_hand(h_side)
+                    removed_ptr = [h_side] if h_side in hands else sorted(ptr_tracked)
+                    if removed_ptr:
+                        ptr_lost = []
+                        for s_name in removed_ptr:
+                            ptr_tracked.discard(s_name)
+                            state.pointer_hub.release(ptr_prefix + s_name)
+                            ptr_lost.append({"type": "pointer_lost", "hand": s_name})
+                        await fanout_inline_pointer(ptr_lost)
+                    snap = state.overlay_hub.reset(h_side)
                     await state.overlay_broadcaster.broadcast(snap)
-                    await websocket.send_json({"status": "reset", "hand": msg.get("hand")})
+                    await websocket.send_json({"status": "reset", "hand": h_side})
                     continue
 
                 if action == "hands_idle":
-                    snap = state.overlay_hub.reset(msg.get("hand"))
+                    h_side = msg.get("hand")
+                    if h_side in ptr_tracked:
+                        ptr_tracked.discard(h_side)
+                        state.pointer_hub.release(ptr_prefix + h_side)
+                        await fanout_inline_pointer([{"type": "pointer_lost", "hand": h_side}])
+                    snap = state.overlay_hub.reset(h_side)
                     await state.overlay_broadcaster.broadcast(snap)
-                    await websocket.send_json({"status": "hands_idle", "hand": msg.get("hand")})
+                    await websocket.send_json({"status": "hands_idle", "hand": h_side})
                     continue
 
                 if state.device.type == "mps" and state.train_progress.get("running"):
@@ -502,8 +565,11 @@ def register_realtime_routes(app: FastAPI, state: AppState) -> None:
                     capture_ts = None
 
                 hands_payload = msg.get("hands")
+                world_payload = msg.get("world_hands")
+                inline_pointer = bool(msg.get("pointer")) and not replay
                 if isinstance(hands_payload, dict) and hands_payload:
                     seqs_by_key: dict[str, torch.Tensor] = {}
+                    world_seqs_by_key: dict[str, torch.Tensor] = {}
                     key_to_hand: dict[str, str] = {}
                     landmarks_by_hand: dict[str, list[list[float]]] = {}
                     try:
@@ -518,6 +584,10 @@ def register_realtime_routes(app: FastAPI, state: AppState) -> None:
                             bufs[hand].push(lms)
                             k = hand_key(hand)
                             seqs_by_key[k] = bufs[hand].get_sequence()
+                            if isinstance(world_payload, dict) and world_payload.get(raw_hand):
+                                with contextlib.suppress(ValueError):
+                                    world_bufs[hand].push(world_payload[raw_hand])
+                                    world_seqs_by_key[k] = world_bufs[hand].get_sequence()
                             key_to_hand[k] = hand
                             landmarks_by_hand[hand] = lms
                     except ValueError as exc:
@@ -528,7 +598,12 @@ def register_realtime_routes(app: FastAPI, state: AppState) -> None:
                         continue
 
                     t_infer = time.perf_counter()
-                    preds = await asyncio.to_thread(_run_predict_batch, seqs_by_key, frame_time)
+                    preds = await asyncio.to_thread(
+                        _run_predict_batch,
+                        seqs_by_key,
+                        frame_time,
+                        world_seqs_by_key or None,
+                    )
                     if not replay:
                         state.latency.record("infer", (time.perf_counter() - t_infer) * 1000.0)
                     results: dict[str, Any] = {}
@@ -561,18 +636,26 @@ def register_realtime_routes(app: FastAPI, state: AppState) -> None:
 
                     for k, pred in preds.items():
                         hand = key_to_hand[k]
+                        buf_len = len(bufs[hand]) if pred.motion is not None else None
                         evt = (
                             None
                             if suppress_single
-                            else engine.process(hand, pred, now=frame_time)
+                            else engine.process(hand, pred, now=frame_time, buffer_frames=buf_len)
                         )
                         if evt is not None:
                             fired_events.append(evt)
                         if not replay:
-                            results[hand] = serialize_pred(hand, pred, triggered_event=evt)
+                            results[hand] = serialize_pred(
+                                hand,
+                                pred,
+                                triggered_event=evt,
+                                guard_status="" if suppress_single else engine.guard_reason(hand),
+                            )
                         if evt is not None and evt.get("is_dynamic"):
                             bufs[hand].truncate(keep_last=3)
+                            world_bufs[hand].truncate(keep_last=3)
                             with state.infer_lock:
+                                state.recognizer.commit_trigger(k, evt["gesture"], now=frame_time)
                                 state.recognizer.reset_smoothing(k, keep_swipe_guard=True)
 
                     if replay:
@@ -596,6 +679,38 @@ def register_realtime_routes(app: FastAPI, state: AppState) -> None:
                         state.latency.record(
                             "broadcast", (time.perf_counter() - t_broadcast) * 1000.0
                         )
+
+                    if inline_pointer:
+                        now_ptr = time.time()
+                        ptr_frames: list[dict[str, Any]] = []
+                        for h_side, h_lms in landmarks_by_hand.items():
+                            pkey = ptr_prefix + h_side
+                            if (
+                                not state.profiles.active.semantic
+                                or not state.event_engine.config.enabled
+                            ):
+                                if h_side in ptr_tracked:
+                                    ptr_tracked.discard(h_side)
+                                    state.pointer_hub.release(pkey)
+                                    ptr_frames.append({"type": "pointer_lost", "hand": h_side})
+                                continue
+                            pframe = state.pointer_hub.update(
+                                pkey,
+                                h_side,
+                                h_lms,
+                                ts=now_ptr,
+                                gesture=str((results.get(h_side) or {}).get("label") or ""),
+                                capture_ts=(
+                                    float(capture_ts)
+                                    if isinstance(capture_ts, (int, float))
+                                    and math.isfinite(capture_ts)
+                                    else None
+                                ),
+                            )
+                            if pframe is not None:
+                                ptr_tracked.add(h_side)
+                                ptr_frames.append(pframe)
+                        await fanout_inline_pointer(ptr_frames)
 
                     overlay_snap = state.overlay_hub.update_frame(
                         results_by_hand=results,
@@ -649,10 +764,12 @@ def register_realtime_routes(app: FastAPI, state: AppState) -> None:
                     await websocket.send_json({"error": str(exc), "hand": hand})
                     continue
 
-                evt = state.event_engine.process(hand, preds[k])
+                pred_single = preds[k]
+                buf_len = len(bufs[hand]) if pred_single.motion is not None else None
+                evt = state.event_engine.process(hand, pred_single, buffer_frames=buf_len)
                 if evt is not None:
                     await state.emit_gesture(evt, capture_ts)
-                payload = serialize_pred(hand, preds[k], triggered_event=evt)
+                payload = serialize_pred(hand, pred_single, triggered_event=evt)
                 overlay_snap = state.overlay_hub.update_frame(
                     results_by_hand={hand: payload},
                     control_enabled=state.event_engine.config.enabled,
@@ -663,19 +780,32 @@ def register_realtime_routes(app: FastAPI, state: AppState) -> None:
                 if evt is not None and evt.get("is_dynamic"):
                     bufs[hand].truncate(keep_last=3)
                     with state.infer_lock:
+                        state.recognizer.commit_trigger(k, evt["gesture"])
                         state.recognizer.reset_smoothing(k, keep_swipe_guard=True)
                 await websocket.send_json(payload)
         except WebSocketDisconnect:
             return
         finally:
-            reset_hand(None)
             if not replay:
-                snap = state.overlay_hub.reset(None)
-                try:
-                    loop = asyncio.get_running_loop()
-                    loop.create_task(state.overlay_broadcaster.broadcast(snap))
-                except RuntimeError:
-                    logger.debug("Event loop closed before overlay reset broadcast")
+                state.active_predict_conns.discard(conn_id)
+            reset_hand(None, closing=True)
+            if not replay:
+                if ptr_tracked:
+                    lost_frames = [
+                        {"type": "pointer_lost", "hand": s_name}
+                        for s_name in sorted(ptr_tracked)
+                    ]
+                    ptr_tracked.clear()
+                    state.pointer_hub.reset(ptr_prefix)
+                    with contextlib.suppress(RuntimeError):
+                        asyncio.get_running_loop().create_task(fanout_inline_pointer(lost_frames))
+                if not state.active_predict_conns:
+                    snap = state.overlay_hub.reset(None)
+                    try:
+                        loop = asyncio.get_running_loop()
+                        loop.create_task(state.overlay_broadcaster.broadcast(snap))
+                    except RuntimeError:
+                        logger.debug("Event loop closed before overlay reset broadcast")
 
     @app.websocket("/ws/pointer")
     async def ws_pointer(websocket: WebSocket) -> None:
@@ -683,6 +813,7 @@ def register_realtime_routes(app: FastAPI, state: AppState) -> None:
             await websocket.close(code=1008, reason="cross-origin WebSocket rejected")
             return
         await websocket.accept()
+        is_opaque_origin = websocket.headers.get("origin") == "null"
         source = uuid4().hex
         prefix = source + ":"
         tracked: set[str] = set()
@@ -732,6 +863,8 @@ def register_realtime_routes(app: FastAPI, state: AppState) -> None:
                     await websocket.send_json({"status": "reset", "hand": hand})
                     continue
 
+                if is_opaque_origin:
+                    continue
                 hands_payload = msg.get("hands")
                 if not isinstance(hands_payload, dict) or not hands_payload:
                     continue

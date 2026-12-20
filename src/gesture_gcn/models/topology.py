@@ -117,6 +117,11 @@ class GroupedTopologyAggregation(nn.Module):
         self.static_mask = nn.Parameter(torch.ones(num_groups, num_joints, num_joints))
 
         self.act = nn.GELU()
+        self._eval_static_cache: dict[tuple[int, torch.device, torch.dtype], torch.Tensor] = {}
+
+    def train(self, mode: bool = True) -> GroupedTopologyAggregation:
+        self._eval_static_cache.clear()
+        return super().train(mode)
 
     def forward(
         self,
@@ -146,13 +151,25 @@ class GroupedTopologyAggregation(nn.Module):
         if fused is None:
             fused = torch.zeros_like(ref)
 
-        # Broadcast grouped static topology (K, N, N) -> (1, D or 1, N, N) without batch-size specialization
-        masked_static = self.static_adj * self.static_mask  # (K, N, N)
-        if self.mode == "channel" and dim % self.num_groups == 0:
-            repeats = dim // self.num_groups
-            static_expanded = masked_static.repeat_interleave(repeats, dim=0).unsqueeze(0)
-        else:
-            # Broadcasts cleanly across any (B, T, N, N)
-            static_expanded = masked_static.mean(dim=0, keepdim=True).unsqueeze(0)
+        # Broadcast grouped static topology (K, N, N) -> (1, D or 1, N, N) without batch-size specialization.
+        # Cache in eager eval mode to avoid 8x per-frame multiply + repeat_interleave allocations.
+        use_cache = (
+            not self.training
+            and not torch.jit.is_tracing()
+            and not torch.jit.is_scripting()
+        )
+        cache_key = (dim, ref.device, ref.dtype)
+        static_expanded = self._eval_static_cache.get(cache_key) if use_cache else None
+        if static_expanded is None:
+            masked_static = self.static_adj * self.static_mask  # (K, N, N)
+            if self.mode == "channel" and dim % self.num_groups == 0:
+                repeats = dim // self.num_groups
+                static_expanded = masked_static.repeat_interleave(repeats, dim=0).unsqueeze(0)
+            else:
+                # Broadcasts cleanly across any (B, T, N, N)
+                static_expanded = masked_static.mean(dim=0, keepdim=True).unsqueeze(0)
+            if use_cache:
+                static_expanded = static_expanded.detach()
+                self._eval_static_cache[cache_key] = static_expanded
 
         return self.act(fused + static_expanded)

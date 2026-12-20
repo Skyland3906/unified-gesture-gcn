@@ -650,6 +650,9 @@
     </div>
     <div class="top-actions">
       <a class="nav-btn" href="/">🎥 手势识别台</a>
+      <button class="nav-btn" id="btnExportBundle" title="将已上传的教师案例打包导出为 .zip 课程包">📦 导出课程包</button>
+      <button class="nav-btn" id="btnImportBundle" title="导入教师共享的 .zip 课程包">📥 导入课程包</button>
+      <input type="file" id="bundleZipInput" accept=".zip,application/zip" style="display:none;" />
       <button class="nav-btn" id="btnTogglePrompt">✨ AI 生成提示词</button>
       <button class="nav-btn primary" id="btnOpenUpload">＋ 上传教学案例</button>
     </div>
@@ -1109,6 +1112,44 @@
           showToast(`❌ 网络错误：${err.message}`);
         }
       };
+
+      const btnExportBundle = document.getElementById("btnExportBundle");
+      const btnImportBundle = document.getElementById("btnImportBundle");
+      const bundleZipInput = document.getElementById("bundleZipInput");
+      if (btnExportBundle) {
+        btnExportBundle.onclick = () => {
+          window.location.href = "/api/cases/export.zip";
+          showToast("📦 正在打包下载已上传的教师案例课程包...");
+        };
+      }
+      if (btnImportBundle && bundleZipInput) {
+        btnImportBundle.onclick = () => bundleZipInput.click();
+        bundleZipInput.onchange = async () => {
+          const file = bundleZipInput.files && bundleZipInput.files[0];
+          bundleZipInput.value = "";
+          if (!file) return;
+          try {
+            const buf = await file.arrayBuffer();
+            const bytes = new Uint8Array(buf);
+            let binary = "";
+            for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+            const res = await fetch("/api/cases/import", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ zip_base64: btoa(binary) }),
+            });
+            const data = await res.json();
+            if (!res.ok) {
+              showToast(`❌ 导入失败：${data.detail || res.status}`);
+              return;
+            }
+            showToast(`🎉 成功导入 ${data.imported} 个教学案例`);
+            loadCases();
+          } catch (err) {
+            showToast(`❌ 导入异常：${err.message}`);
+          }
+        };
+      }
 
       loadCases();
     })();

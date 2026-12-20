@@ -8,6 +8,7 @@ WORKDIR /app
 
 COPY pyproject.toml README.md ./
 COPY configs ./configs
+COPY checkpoints ./checkpoints
 COPY src ./src
 COPY scripts ./scripts
 

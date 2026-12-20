@@ -652,11 +652,13 @@ def replay_clip(
         buf.push(frame)
         frame_time = 100 + index / fps
         pred = recognizer.predict_batch({"Right": buf.get_sequence()}, frame_time=frame_time)["Right"]
-        event = engine.process("Right", pred, now=frame_time)
+        buf_len = len(buf) if pred.motion is not None else None
+        event = engine.process("Right", pred, now=frame_time, buffer_frames=buf_len)
         if event:
             events.append((index, event["gesture"]))
             if event["is_dynamic"]:
                 buf.truncate(keep_last=3)
+                recognizer.commit_trigger("Right", event["gesture"], now=frame_time)
                 recognizer.reset_smoothing("Right", keep_swipe_guard=True)
     return events
 

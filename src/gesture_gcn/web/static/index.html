@@ -139,6 +139,7 @@
               <div class="cg-toolbar">
                 <button id="btnCgNew" style="flex:1;">＋ 录入新手势</button>
                 <button id="btnCgFinetune" class="success" style="flex:1;" title="保留 11 类内置手势，将所有自定义手势增量微调入主模型以获得最高精度">🎯 高精度融合训练</button>
+                <button id="btnRestoreCkpt" type="button" class="secondary" style="display:none;" title="一键回滚到上一次训练/微调前的模型权重">↩️ 恢复上一版</button>
               </div>
 
               <!-- Inline Guided Enrollment & Binding Form -->
@@ -671,10 +672,13 @@
     let controlConfig = {
       enabled: true,
       confidence_threshold: 0.72,
-      hold_frames: 3,
+      hold_frames: 4,
       cooldown_sec: 0.55,
       require_left_lock: false,
       lock_gesture: "static_open_palm",
+      active_zone_margin_x: 0.08,
+      active_zone_margin_top: 0.04,
+      active_zone_margin_bottom: 0.16,
       subscribers: 0
     };
     let lastTriggeredText = "等待触发";
@@ -732,9 +736,6 @@
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             enabled: controlConfig.enabled,
-            confidence_threshold: controlConfig.confidence_threshold,
-            hold_frames: controlConfig.hold_frames,
-            cooldown_sec: controlConfig.cooldown_sec,
             require_left_lock: controlConfig.require_left_lock,
             lock_gesture: controlConfig.lock_gesture
           })
@@ -758,7 +759,7 @@
       [5,9],[9,10],[10,11],[11,12],[9,13],[13,14],[14,15],[15,16],
       [13,17],[17,18],[18,19],[19,20],[0,17]
     ];
-    const FRAME_INTERVAL_MS = 38;     // ~26 FPS: 24 帧窗口约 0.92s，响应更敏捷并与录制时长对齐
+    const FRAME_INTERVAL_MS = 33;     // ~30 FPS: fallback 定时器对齐 30fps 摄像头节奏
     const FAST_YIELD_MS = 6;          // 轻量帧只需短暂让出主线程即可保持高帧率
     const HEAVY_YIELD_MS = 18;        // 单帧耗时偏高时加大让出时间，防页面卡死
     const MAX_PROC_WIDTH_FAST = 320;  // 轻量高速档：MediaPipe 手掌检测内部缩放到 192px
@@ -1303,6 +1304,12 @@
           requireLeftLockEl.checked = Boolean(controlConfig.require_left_lock);
           renderControlStatus();
         }
+        if (data.backups) {
+          const btnRestore = document.getElementById("btnRestoreCkpt");
+          if (btnRestore) {
+            btnRestore.style.display = data.backups.has_previous_backup ? "inline-flex" : "none";
+          }
+        }
         renderChips();
       } catch (err) {
         modelMeta.textContent = "后端连接失败，请先运行启动脚本（launchers/windows/start_web.bat 或 launchers/macos/start_web.sh）启动服务";
@@ -1575,7 +1582,7 @@
     }
     classroomMode.onchange = () => classroomToggle(classroom, clearInference);
 
-    function sendHandsBatch(handsBatch) {
+    function sendHandsBatch(handsBatch, worldBatch) {
       handsBatch = classroomBatch(classroom, handsBatch, performance.now(), {
         classroomMode: classroomMode.checked,
         controlEnabled: controlConfig.enabled,
@@ -1588,14 +1595,27 @@
         wsInflight = 0;      // 超时自解锁，防止偶发丢包导致卡死
         wsPending = false;
       }
+      let sentInlinePointer = false;
       if (ws && ws.readyState === WebSocket.OPEN && wsInflight < WS_MAX_INFLIGHT) {
         wsInflight += 1;
         wsPending = true;
         wsPendingSince = now;
+        const payload = { hands: handsBatch, t: processingFrameTs };
+        if (worldBatch && Object.keys(worldBatch).length > 0) {
+          const filteredWorld = {};
+          for (const k of Object.keys(handsBatch)) {
+            if (worldBatch[k]) filteredWorld[k] = worldBatch[k];
+          }
+          if (Object.keys(filteredWorld).length > 0) payload.world_hands = filteredWorld;
+        }
+        if (pointerEnabled) {
+          payload.pointer = true;
+          sentInlinePointer = true;
+        }
         // 使用取帧时刻，包含 MediaPipe 和前端排队耗时。
-        ws.send(JSON.stringify({ hands: handsBatch, t: processingFrameTs }));
+        ws.send(JSON.stringify(payload));
       }
-      if (pointerEnabled && pointerWs && pointerWs.readyState === WebSocket.OPEN && pointerWs.bufferedAmount < 16384) {
+      if (!sentInlinePointer && pointerEnabled && pointerWs && pointerWs.readyState === WebSocket.OPEN && pointerWs.bufferedAmount < 16384) {
         try {
           pointerWs.send(JSON.stringify({ hands: handsBatch, t: processingFrameTs }));
         } catch (_) {}
@@ -2134,6 +2154,9 @@
       const ratio = palmAspectRatio(lm, frameW, frameH);
       // 手已经足够大：整帧检测本身就准，ROI 反而可能引入边缘截断与额外抖动
       if (ratio > ROI_MAX_PALM_RATIO) return null;
+      // 1.5m 标准讲台档（0.095 ~ 0.15）隔帧精修，节省 50% 二级推理耗时；< 0.095 远距小手每帧精修
+      roiMedCadenceTick = ((typeof roiMedCadenceTick === "number" ? roiMedCadenceTick : 0) + 1) & 1;
+      if (ratio >= 0.095 && roiMedCadenceTick === 1) return null;
 
       const bb = handBoundingBox(lm);
       if (!bb) return null;
@@ -2424,7 +2447,9 @@
     const ROI_SLIDE_TILE = 192;        // 滑窗边长（像素，基于原始视频帧）
     const ROI_SLIDE_STRIDE = 96;       // 滑窗步长（= tile/2，50% 重叠）
     const ROI_SLIDE_ROWS_PER_FRAME = 1; // 每帧扫描的行数（摊销推理开销）
+    const ROI_SLIDE_BUDGET_MS = 14;     // 单帧滑窗最大耗时预算，避免 1280px 宽行 13 窗阻塞主线程
     let roiSlideRow = 0;               // 当前扫描到第几行
+    let roiSlideCol = 0;               // 当前行内分片列游标
 
     /**
      * 滑动窗口扫描：在原始视频帧上按 192px 小窗逐行扫描，
@@ -2447,21 +2472,30 @@
       // 窗口总数（覆盖整幅画面）
       const cols = Math.max(1, Math.ceil((frameW - tile) / stride) + 1);
       const rows = Math.max(1, Math.ceil((frameH - tile) / stride) + 1);
+      const scanStart = performance.now();
 
       for (let r = 0; r < ROI_SLIDE_ROWS_PER_FRAME; r++) {
         const row = roiSlideRow % rows;
         const y = Math.min(Math.max(0, row * stride), Math.max(0, frameH - tile));
-        for (let c = 0; c < cols; c++) {
+        for (let c = roiSlideCol; c < cols; c++) {
           const x = Math.min(Math.max(0, c * stride), Math.max(0, frameW - tile));
           // 裁剪并放大到 tile 尺寸（保持手在窗内的相对比例最大化）
           const found = detectInRoi(x, y, tile, tile, nextMpegTs());
-          if (!found) continue;
-          const remapped = remapLandmarksToFullFrame(found.lms, found.rect);
-          if (remapped.length < 10) continue;
-          roiCandHitCount += 1;
-          roiSlideRow = (row + 1) % rows;
-          return { lms: remapped, handed: found.handed };
+          if (found) {
+            const remapped = remapLandmarksToFullFrame(found.lms, found.rect);
+            if (remapped.length >= 10) {
+              roiCandHitCount += 1;
+              roiSlideCol = 0;
+              roiSlideRow = (row + 1) % rows;
+              return { lms: remapped, handed: found.handed };
+            }
+          }
+          if ((performance.now() - scanStart) >= ROI_SLIDE_BUDGET_MS && (c + 1) < cols) {
+            roiSlideCol = c + 1;
+            return null;
+          }
         }
+        roiSlideCol = 0;
         roiSlideRow = (row + 1) % rows;
       }
       return null;
@@ -2557,10 +2591,30 @@
       if (!running) return;
       const now = trackingTime();
       const lms = results.multiHandLandmarks || [];
+      const worldLms = results.multiWorldLandmarks || [];
       const handed = results.multiHandedness || [];
       // 本帧中哪些候选来自 ROI 精修/追踪搜索（这些候选可放宽尺寸阈值）
       const roiFlags = results.roiFlags || [];
       ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      // Subtle active-zone guide matching server edge margins (gentle false-trigger guard).
+      if (controlConfig.enabled && !classroomMode.checked && !isRecordBusy) {
+        const mx = Number(controlConfig.active_zone_margin_x || 0);
+        const mt = Number(controlConfig.active_zone_margin_top || 0);
+        const mb = Number(controlConfig.active_zone_margin_bottom || 0);
+        if (mx > 0 || mt > 0 || mb > 0) {
+          const zx = mx * canvas.width;
+          const zy = mt * canvas.height;
+          const zw = (1 - mx * 2) * canvas.width;
+          const zh = (1 - mt - mb) * canvas.height;
+          ctx.save();
+          ctx.strokeStyle = "rgba(56, 189, 248, 0.24)";
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([8, 6]);
+          ctx.strokeRect(zx, zy, zw, zh);
+          ctx.restore();
+        }
+      }
 
       // 1. Pre-filter candidates (suppress face/background false positives)
       if (cachedFaceBoxes.length > 0 && (now - cachedFaceTs) > FACE_CACHE_TTL_MS) {
@@ -2602,8 +2656,17 @@
           continue;
         }
         // roiFlag 随候选一路传到 resolveHandAssignments，
-        // 用于让"已被 ROI 独立验证过"的远距离手跳过 3 帧连续确认门槛。
-        candidates.push({ lm, rawSide, score, cx: center.cx, cy: center.cy, inFace, roiFlag: relaxed });
+        // 已被 ROI 独立验证过的远距离手仍需 2 帧连续确认，过滤单帧噪点。
+        candidates.push({
+          lm,
+          wlm: worldLms[i] || null,
+          rawSide,
+          score,
+          cx: center.cx,
+          cy: center.cy,
+          inFace,
+          roiFlag: relaxed
+        });
       }
 
       // 2. Resolve stable Left/Right IDs with spatial continuity & flip hysteresis
@@ -2612,6 +2675,7 @@
       const seen = { Left: false, Right: false };
       const seenLms = { Left: null, Right: null };
       const handsBatch = {};
+      const worldBatch = {};
       let recordTarget = null;
 
       for (const item of assigned) {
@@ -2622,7 +2686,9 @@
         const prevTrack = handTrack[side];
         handAppearStreak[side] = item.wasTracked
           ? HAND_CONFIRM_FRAMES
-          : (item.roiFlag ? HAND_CONFIRM_FRAMES : (handAppearStreak[side] + 1));
+          : (item.roiFlag
+              ? Math.min(HAND_CONFIRM_FRAMES, Math.max(handAppearStreak[side] + 1, HAND_CONFIRM_FRAMES - 1))
+              : (handAppearStreak[side] + 1));
         handTrack[side] = {
           cx: item.cx,
           cy: item.cy,
@@ -2650,6 +2716,9 @@
         const coords = item.lm.map(p => [p.x, p.y, p.z]);
         if (!recordTarget) recordTarget = { side, coords };
         handsBatch[side] = coords;
+        if (Array.isArray(item.wlm) && item.wlm.length === 21) {
+          worldBatch[side] = item.wlm.map(p => [p.x, p.y, p.z]);
+        }
       }
 
       if (seen.Left && seen.Right && !document.hidden) {
@@ -2658,22 +2727,24 @@
 
       // 将本帧检测到的单手或双手打包为一次请求，后端合并 Batch=2 推理
       if (replayFrame) replayFrame.hands = handsBatch;
-      else sendHandsBatch(handsBatch);
+      else sendHandsBatch(handsBatch, worldBatch);
 
-      // 某只手离开画面超过 25 帧，清空它自己的滑动窗口，避免再次出现时接上旧数据
+      // 某只手离开画面：3 帧（~100ms）即快速释放连续捏合指针，10 帧（~330ms）清空滑动窗口
       for (const side of ["Left", "Right"]) {
         if (!seen[side]) {
           if (!assigned.some(a => a.side === side)) {
             handAppearStreak[side] = 0;
           }
           handMissFrames[side] += 1;
-          if (handMissFrames[side] === 8 && pointerWs && pointerWs.readyState === WebSocket.OPEN) {
-            pointerWs.send(JSON.stringify({ hands: { [side]: [] } }));
+          if (handMissFrames[side] === 3) {
+            if (pointerWs && pointerWs.readyState === WebSocket.OPEN) {
+              pointerWs.send(JSON.stringify({ hands: { [side]: [] } }));
+            }
+            if (ws && ws.readyState === WebSocket.OPEN) {
+              ws.send(JSON.stringify({ action: "hands_idle", hand: side }));
+            }
           }
-          if (handMissFrames[side] === 8 && ws && ws.readyState === WebSocket.OPEN) {
-            ws.send(JSON.stringify({ action: "hands_idle", hand: side }));
-          }
-          if (handMissFrames[side] === 25) resetHand(side);
+          if (handMissFrames[side] === 10) resetHand(side);
         }
       }
 
@@ -3001,9 +3072,13 @@
           framePump.frames += 1;
           try {
             if (!isProcessing && running && sessionId === activeSessionId) {
-              await loopFrame(sessionId);
+              // 流水线预取：loopFrame 首行同步取走 bitmap 后，Worker 立即并行解码下一帧
+              const p = loopFrame(sessionId);
+              if (framePump.worker === worker) worker.postMessage({ cmd: "next" });
+              await p;
+            } else if (framePump.worker === worker) {
+              worker.postMessage({ cmd: "next" });
             }
-            if (framePump.worker === worker) worker.postMessage({ cmd: "next" });
           } catch (err) {
             fallback(String(err));
           }
@@ -3238,6 +3313,7 @@
       }
       const rawHanded = res.handednesses || res.handedness || [];
       const frameLms = res.landmarks || [];
+      const frameWorldLms = res.worldLandmarks || [];
 
       // ROI 标志：本帧哪些候选来自 ROI 精修 / 追踪搜索（可放宽尺寸阈值）
       let roiFlags = [];
@@ -3448,6 +3524,7 @@
       }
       onHandResults({
         multiHandLandmarks: frameLms,
+        multiWorldLandmarks: frameWorldLms,
         multiHandedness: rawHanded.map(h => {
           const top = Array.isArray(h) ? (h[0] || {}) : (h || {});
           return {
@@ -4620,6 +4697,9 @@
             videoStage.classList.add("rec-done");
             showRecordHud(`✓ 第 ${idx + 1}/${cues.length} 条完成`, `【${gestureName}】累计 ${data.count} 条 · 已即时激活`, "done");
             logMsg(`【${gestureName}】已保存第 ${data.count} 条动态样本（${recordedFrames.length} 帧）。`);
+            if (data.quality && Array.isArray(data.quality.warnings) && data.quality.warnings.length) {
+              logMsg(`⚠ 样本质量提醒：${data.quality.warnings.join(" ")}`);
+            }
             await fetchCustomGestures();
             await sleep(650);
           }
@@ -4804,12 +4884,13 @@
         } else {
           await fetchCustomGestures();
           await fetchStatus();
+          const valPct = typeof data.val_acc === "number" ? ` · 验证 ${(data.val_acc * 100).toFixed(1)}%` : "";
           setTrainProgressUI(
             100,
-            `增量融合训练完成（内置 ${data.builtin_count} 类 + 自定义 ${data.custom_count} 类 · 准确率 ${(data.train_acc * 100).toFixed(1)}% · ${elapsedSec}s）`,
+            `增量融合训练完成（内置 ${data.builtin_count} 类 + 自定义 ${data.custom_count} 类 · 训练 ${(data.train_acc * 100).toFixed(1)}%${valPct} · ${elapsedSec}s）`,
             "done"
           );
-          logMsg(`增量融合训练完成！已保留全部 ${data.builtin_count} 类内置手势并融合 ${data.custom_count} 类自定义手势。`);
+          logMsg(`增量融合训练完成！已保留全部 ${data.builtin_count} 类内置手势并融合 ${data.custom_count} 类自定义手势${valPct}。`);
         }
       } catch (err) {
         const elapsedSec = ((performance.now() - tStart) / 1000).toFixed(1);
@@ -4821,6 +4902,35 @@
         btnTrain.disabled = false;
       }
     };
+
+    const btnRestoreCkpt = document.getElementById("btnRestoreCkpt");
+    let roiMedCadenceTick = 0;
+    if (btnRestoreCkpt) {
+      btnRestoreCkpt.onclick = async () => {
+        if (!window.confirm("确定回滚到上一次训练/微调之前的模型权重吗？")) return;
+        btnRestoreCkpt.disabled = true;
+        try {
+          const res = await fetch("/api/train/restore", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ target: "previous" }),
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            logMsg("恢复权重失败: " + (data.detail || `HTTP ${res.status}`));
+          } else {
+            await fetchCustomGestures();
+            await fetchStatus();
+            setTrainProgressUI(100, `已恢复上一版模型权重（共 ${(data.labels || []).length} 类）`, "done");
+            logMsg(`已恢复上一版模型权重（共 ${(data.labels || []).length} 类）。`);
+          }
+        } catch (err) {
+          logMsg("恢复权重异常: " + err.message);
+        } finally {
+          btnRestoreCkpt.disabled = false;
+        }
+      };
+    }
 
     if (replayMode) {
       window.replayTracker = {

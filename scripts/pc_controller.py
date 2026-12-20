@@ -221,6 +221,7 @@ class ActionExecutor(Protocol):
     """Common interface for platform-specific OS action executors."""
 
     def execute(self, rule: dict[str, Any]) -> str: ...
+    def note_foreground_process(self, process: str | None, title: str | None = None) -> None: ...
 
 
 class Win32ActionExecutor:
@@ -238,16 +239,28 @@ class Win32ActionExecutor:
         self.dry_run = dry_run
         self.presentation_app = (presentation_app or "auto").strip().lower()
         self._ppt_showing = False
+        self._cached_app: str = "powerpoint"
+        self._cached_app_ts: float = 0.0
         self._user32 = (
             ctypes.WinDLL("user32", use_last_error=True) if sys.platform == "win32" else None
         )
 
+    def note_foreground_process(self, process: str | None, title: str | None = None) -> None:
+        blob = f"{process or ''} {title or ''}".lower()
+        if not blob.strip():
+            return
+        self._cached_app = "wps" if ("wps" in blob or "wpp" in blob or "金山" in blob) else "powerpoint"
+        self._cached_app_ts = time.monotonic()
+
     def _detect_presentation_app(self) -> str:
-        """Detect foreground presentation app (PowerPoint / WPS) on Windows."""
+        """Detect foreground presentation app (PowerPoint / WPS) on Windows with 1.5s TTL cache."""
         if self.presentation_app != "auto":
             return self.presentation_app
         if self.dry_run or self._user32 is None or sys.platform != "win32":
             return "powerpoint"
+        now = time.monotonic()
+        if self._cached_app_ts > 0.0 and (now - self._cached_app_ts) <= 1.5:
+            return self._cached_app
         try:
             hwnd = self._user32.GetForegroundWindow()
             if not hwnd:
@@ -255,11 +268,12 @@ class Win32ActionExecutor:
             buf = ctypes.create_unicode_buffer(256)
             self._user32.GetWindowTextW(hwnd, buf, 256)
             title = buf.value.lower()
-            if "wps" in title or "wpp" in title or "金山" in title:
-                return "wps"
+            app = "wps" if ("wps" in title or "wpp" in title or "金山" in title) else "powerpoint"
+            self._cached_app = app
+            self._cached_app_ts = now
+            return app
         except (AttributeError, OSError, ValueError):
             return "powerpoint"
-        return "powerpoint"
 
     def _send_inputs(self, inputs: list[Any]) -> None:
         if self.dry_run or self._user32 is None or sys.platform != "win32":
@@ -417,6 +431,8 @@ class MacActionExecutor:
         self.dry_run = dry_run
         self.presentation_app = (presentation_app or "auto").strip().lower()
         self._ppt_showing = False
+        self._cached_app: str = "powerpoint"
+        self._cached_app_ts: float = 0.0
         self._app_services: Any = None
         self.accessibility_trusted: bool | None = None
 
@@ -471,12 +487,27 @@ class MacActionExecutor:
         for kc in keycodes:
             self._post_key(kc, flags)
 
+    def note_foreground_process(self, process: str | None, title: str | None = None) -> None:
+        name = f"{process or ''} {title or ''}".lower()
+        if not name.strip():
+            return
+        if "keynote" in name:
+            self._cached_app = "keynote"
+        elif "wps" in name:
+            self._cached_app = "wps"
+        else:
+            self._cached_app = "powerpoint"
+        self._cached_app_ts = time.monotonic()
+
     def _detect_presentation_app(self) -> str:
-        """Detect foreground presentation app (PowerPoint / Keynote / WPS) on macOS."""
+        """Detect foreground presentation app (PowerPoint / Keynote / WPS) on macOS with 1.5s TTL cache."""
         if self.presentation_app != "auto":
             return self.presentation_app
         if self.dry_run or sys.platform != "darwin":
             return "powerpoint"
+        now = time.monotonic()
+        if self._cached_app_ts > 0.0 and (now - self._cached_app_ts) <= 1.5:
+            return self._cached_app
         try:
             res = subprocess.run(
                 [
@@ -490,13 +521,12 @@ class MacActionExecutor:
                 timeout=0.6,
             )
             name = (res.stdout or "").strip().lower()
-            if "keynote" in name:
-                return "keynote"
-            if "wps" in name:
-                return "wps"
+            app = "keynote" if "keynote" in name else ("wps" if "wps" in name else "powerpoint")
+            self._cached_app = app
+            self._cached_app_ts = now
+            return app
         except (OSError, subprocess.SubprocessError, ValueError):
             return "powerpoint"
-        return "powerpoint"
 
     def _run_osascript(self, script: str) -> None:
         if self.dry_run or sys.platform != "darwin":
@@ -830,6 +860,7 @@ async def run_controller(
             if auto_profile:
                 proc, title = await asyncio.to_thread(foreground_context)
                 if proc:
+                    executor.note_foreground_process(proc, title)
                     resp = await asyncio.to_thread(
                         post_json,
                         f"{http_base}/api/profiles/context",
@@ -924,7 +955,7 @@ async def run_controller(
                             continue
 
                         t0 = time.perf_counter()
-                        action_desc = executor.execute(rule)
+                        action_desc = await asyncio.to_thread(executor.execute, rule)
                         actuation_ms = (time.perf_counter() - t0) * 1000.0
                         if (not dry_run and sys.platform in ("win32", "darwin")
                                 and getattr(executor, "accessibility_trusted", None) is not False):

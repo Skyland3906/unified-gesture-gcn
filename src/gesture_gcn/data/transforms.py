@@ -37,11 +37,15 @@ class SkeletonPreprocessor:
         use_bone_fusion: bool = True,
         scale_floor: float = 0.05,
         use_velocity: bool = False,
+        robust_span: bool = False,
+        reference_fps: float = 30.0,
     ) -> None:
         self.spec = spec
         self.use_bone_fusion = use_bone_fusion
         self.use_velocity = use_velocity
         self.scale_floor = scale_floor
+        self.robust_span = robust_span
+        self.reference_dt = 1.0 / max(reference_fps, 1.0)
         self._parent_idx = torch.tensor(spec.parents, dtype=torch.long)
 
     @property
@@ -51,8 +55,20 @@ class SkeletonPreprocessor:
             ch += 3
         return ch
 
-    def __call__(self, raw_seq: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+    def __call__(
+        self,
+        raw_seq: torch.Tensor,
+        *,
+        frame_dts: torch.Tensor | float | None = None,
+        smooth_velocity: bool = False,
+    ) -> tuple[torch.Tensor, torch.Tensor]:
         """Process a single raw sequence of shape (3, T, N).
+
+        Args:
+            raw_seq: Raw 3D joint coordinates (3, T, N).
+            frame_dts: Optional inter-frame intervals in seconds (float or (T-1,) tensor)
+                used to normalize velocity against variable camera FPS (e.g. 15..60 Hz).
+            smooth_velocity: Optional 3-tap temporal smoothing on velocity differences.
 
         Returns:
             features: (C_in, T, N)
@@ -74,8 +90,15 @@ class SkeletonPreprocessor:
         )
         centered = raw_seq - root_center
 
-        # Use overall spatial span across the window with a floor to avoid static jitter blow-up
-        spatial_span = (centered.amax(dim=(1, 2)) - centered.amin(dim=(1, 2))).max()
+        if self.robust_span and raw_seq.shape[1] >= 6:
+            # Quantile span resists single-frame far-field landmark outliers
+            flat = centered.reshape(3, -1)
+            q_hi = torch.quantile(flat, 0.97, dim=1)
+            q_lo = torch.quantile(flat, 0.03, dim=1)
+            spatial_span = (q_hi - q_lo).max()
+        else:
+            # Use overall spatial span across the window with a floor to avoid static jitter blow-up
+            spatial_span = (centered.amax(dim=(1, 2)) - centered.amin(dim=(1, 2))).max()
         scale = torch.clamp(spatial_span, min=self.scale_floor)
         norm_joints = centered / scale
 
@@ -89,7 +112,23 @@ class SkeletonPreprocessor:
         if self.use_velocity:
             # 4. Signed temporal velocity (preserves left vs right, up vs down, push vs pull)
             vel = torch.zeros_like(norm_joints)
-            vel[:, 1:] = (norm_joints[:, 1:] - norm_joints[:, :-1]) * 4.0
+            diffs = norm_joints[:, 1:] - norm_joints[:, :-1]
+            if frame_dts is not None:
+                if isinstance(frame_dts, (int, float)):
+                    dt_t = torch.full(
+                        (1, diffs.shape[1], 1),
+                        float(frame_dts),
+                        dtype=diffs.dtype,
+                        device=diffs.device,
+                    )
+                else:
+                    dt_t = frame_dts.to(device=diffs.device, dtype=diffs.dtype).reshape(1, -1, 1)
+                dt_scale = self.reference_dt / dt_t.clamp(min=1.0 / 120.0, max=0.25)
+                diffs = diffs * dt_scale
+            vel[:, 1:] = diffs * 4.0
+            if smooth_velocity and vel.shape[1] >= 3:
+                mid = 0.25 * vel[:, :-2] + 0.50 * vel[:, 1:-1] + 0.25 * vel[:, 2:]
+                vel = torch.cat([vel[:, :1], mid, vel[:, -1:]], dim=1)
             parts.append(vel)
 
         features = parts[0] if len(parts) == 1 else torch.cat(parts, dim=0)
