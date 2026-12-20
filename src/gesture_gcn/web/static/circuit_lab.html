@@ -1,0 +1,1660 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>简单电路与串并联 · 小学科学手势互动实验室</title>
+  <style>
+    :root {
+      --bg: #050912;
+      --bg-panel: rgba(12, 21, 40, 0.86);
+      --border: rgba(148, 163, 184, 0.16);
+      --border-strong: rgba(148, 163, 184, 0.30);
+      --text: #eef2f8;
+      --muted: #94a3b8;
+      --faint: #64748b;
+      --accent: #38bdf8;
+      --ok: #34d399;
+      --warm: #fbbf24;
+      --danger: #f87171;
+      --violet: #a78bfa;
+      --radius-lg: 16px;
+      --shadow-card: 0 22px 46px -24px rgba(2, 6, 23, 0.95), 0 2px 10px rgba(2, 6, 23, 0.35);
+      --font: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: var(--bg); color: var(--text);
+      font-family: var(--font);
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+    }
+
+    .app {
+      display: grid; grid-template-rows: 60px 1fr 88px;
+      width: 100vw; height: 100vh; transition: grid-template-rows 0.25s ease;
+    }
+    body.projection-mode .app { grid-template-rows: 0px 1fr 0px; }
+    body.projection-mode .topbar, body.projection-mode .dock {
+      opacity: 0; pointer-events: none; overflow: hidden; border: none; padding: 0;
+    }
+
+    /* ---------- topbar ---------- */
+    .topbar {
+      position: relative; display: flex; align-items: center; justify-content: space-between;
+      padding: 0 18px; gap: 12px; z-index: 25;
+      background: linear-gradient(180deg, rgba(17, 29, 54, 0.94), rgba(8, 14, 28, 0.95));
+      border-bottom: 1px solid var(--border);
+    }
+    .topbar::after {
+      content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; pointer-events: none;
+      background: linear-gradient(90deg, transparent 0%, rgba(251, 191, 36, 0.55) 24%, rgba(56, 189, 248, 0.45) 60%, transparent 100%);
+      opacity: 0.85;
+    }
+    .brand { display: flex; align-items: center; gap: 11px; font-weight: 700; font-size: 15.5px; letter-spacing: 0.02em; white-space: nowrap; }
+    .brand-logo {
+      width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; flex: none;
+      background: linear-gradient(135deg, rgba(251, 191, 36, 0.24), rgba(56, 189, 248, 0.22));
+      border: 1px solid rgba(251, 191, 36, 0.36);
+      font-size: 16px;
+    }
+    .brand-badge {
+      font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 999px; letter-spacing: 0.04em;
+      background: linear-gradient(180deg, rgba(251, 191, 36, 0.24), rgba(251, 191, 36, 0.10));
+      color: #fcd34d; border: 1px solid rgba(251, 191, 36, 0.38);
+    }
+    .status-group { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; }
+    .tool-btn {
+      display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px;
+      border: 1px solid var(--border); border-radius: 10px; cursor: pointer; white-space: nowrap;
+      background: linear-gradient(180deg, rgba(30, 41, 59, 0.78), rgba(15, 23, 42, 0.78));
+      color: #dbe4f0; font-family: inherit; font-size: 12.5px; font-weight: 600;
+      transition: transform 0.16s ease, border-color 0.16s ease, background 0.16s ease, color 0.16s ease;
+    }
+    .tool-btn:hover { border-color: rgba(56, 189, 248, 0.45); color: #ffffff; transform: translateY(-1px); }
+    .tool-btn.active {
+      color: #6ee7b7; border-color: rgba(52, 211, 153, 0.5);
+      background: linear-gradient(180deg, rgba(16, 185, 129, 0.26), rgba(16, 185, 129, 0.10));
+    }
+    .conn-pill {
+      display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 13px; border-radius: 999px;
+      font-size: 11.5px; color: var(--muted); white-space: nowrap;
+      border: 1px solid var(--border); background: rgba(15, 23, 42, 0.72);
+    }
+    .conn-dot { width: 7px; height: 7px; border-radius: 50%; background: #64748b; flex: none; }
+    .conn-pill.connected { border-color: rgba(52, 211, 153, 0.4); color: #a7f3d0; }
+    .conn-pill.connected .conn-dot { background: var(--ok); box-shadow: 0 0 8px rgba(52, 211, 153, 0.9); }
+    .conn-pill.paused { border-color: rgba(251, 191, 36, 0.4); color: #fde68a; }
+    .conn-pill.paused .conn-dot { background: var(--warm); }
+    .studio-link {
+      font-size: 12px; color: var(--muted); text-decoration: none; padding: 6px 10px;
+      border-radius: 9px; border: 1px solid transparent; white-space: nowrap; transition: all 0.18s ease;
+    }
+    .studio-link:hover { color: var(--accent); border-color: rgba(56, 189, 248, 0.35); background: rgba(56, 189, 248, 0.08); }
+
+    /* ---------- stage & stacked left HUD ---------- */
+    .stage { position: relative; overflow: hidden; background: var(--bg); }
+    #circuitCanvas { position: absolute; inset: 0; display: block; cursor: pointer; }
+
+    .hud-left {
+      position: absolute; top: 14px; left: 18px; z-index: 8;
+      display: flex; flex-direction: column; align-items: flex-start; gap: 9px;
+      max-width: calc(100% - 348px); pointer-events: none;
+    }
+    .hud-chips, .preset-strip {
+      display: flex; gap: 8px; flex-wrap: wrap; pointer-events: auto;
+    }
+    .hud-chip {
+      --dot: var(--accent);
+      display: inline-flex; align-items: center; gap: 8px; height: 32px; padding: 0 13px 0 11px;
+      border-radius: 10px; background: rgba(9, 16, 31, 0.78); border: 1px solid var(--border);
+      font-size: 11.5px; color: var(--muted); white-space: nowrap;
+      backdrop-filter: blur(10px);
+    }
+    .hud-chip::before {
+      content: ""; width: 6px; height: 6px; border-radius: 50%; flex: none;
+      background: var(--dot); box-shadow: 0 0 8px var(--dot);
+    }
+    .hud-chip strong { font-size: 14px; color: var(--text); font-weight: 700; font-variant-numeric: tabular-nums; }
+    .hud-chip.warm { --dot: var(--warm); }
+    .hud-chip.warm strong { color: var(--warm); }
+    .hud-chip.ok { --dot: var(--ok); }
+    .hud-chip.ok strong { color: var(--ok); }
+    .hud-chip.danger { --dot: var(--danger); border-color: rgba(248, 113, 113, 0.5); background: rgba(58, 12, 16, 0.78); }
+    .hud-chip.danger strong { color: var(--danger); }
+
+    .preset-pill {
+      height: 30px; padding: 0 12px; border-radius: 999px; cursor: pointer;
+      border: 1px solid var(--border); background: rgba(15, 23, 42, 0.78);
+      color: #cbd5e1; font-family: inherit; font-size: 12px; font-weight: 600;
+      transition: all 0.16s ease;
+    }
+    .preset-pill:hover { border-color: rgba(56, 189, 248, 0.5); color: #fff; }
+    .preset-pill.active {
+      background: linear-gradient(135deg, rgba(56, 189, 248, 0.28), rgba(251, 191, 36, 0.18));
+      border-color: rgba(56, 189, 248, 0.65); color: #fff;
+    }
+
+    .challenge-bar {
+      pointer-events: auto;
+      display: none; align-items: center; gap: 10px; padding: 9px 15px; border-radius: 12px;
+      background: linear-gradient(180deg, rgba(40, 30, 10, 0.92), rgba(20, 16, 10, 0.92));
+      border: 1px solid rgba(251, 191, 36, 0.42);
+      font-size: 12.5px; color: #f1f5f9; line-height: 1.5;
+      backdrop-filter: blur(10px);
+    }
+    .challenge-bar.show { display: flex; }
+    .challenge-bar.done {
+      border-color: rgba(52, 211, 153, 0.55);
+      background: linear-gradient(180deg, rgba(8, 42, 32, 0.92), rgba(6, 22, 18, 0.92));
+    }
+    .challenge-label { color: var(--warm); font-weight: 700; white-space: nowrap; }
+    .challenge-bar.done .challenge-label { color: var(--ok); }
+
+    /* ---------- side panel ---------- */
+    .side-panel {
+      position: absolute; top: 14px; right: 16px; bottom: 14px; width: 308px;
+      display: flex; flex-direction: column; gap: 12px; z-index: 9;
+    }
+    .param-card, .record-card {
+      position: relative; overflow: hidden;
+      background: linear-gradient(180deg, rgba(19, 32, 58, 0.90), rgba(10, 18, 34, 0.90));
+      border: 1px solid var(--border); border-radius: var(--radius-lg);
+      padding: 13px 14px; backdrop-filter: blur(14px);
+      box-shadow: var(--shadow-card);
+    }
+    .record-card { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 100px; }
+    .card-title {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      font-size: 12.5px; font-weight: 700; color: #dbe4f0; letter-spacing: 0.04em; margin-bottom: 10px;
+    }
+    #zoomLabel, .count-pill {
+      font-size: 11px; font-weight: 700; color: #7dd3fc; font-variant-numeric: tabular-nums;
+      padding: 2px 8px; border-radius: 999px; background: rgba(56, 189, 248, 0.12); border: 1px solid rgba(56, 189, 248, 0.26);
+    }
+    .mini-btn {
+      border: 1px solid var(--border); background: rgba(30, 41, 59, 0.72); color: var(--muted);
+      font-family: inherit; font-size: 10.5px; padding: 3px 9px; border-radius: 7px; cursor: pointer; transition: all 0.16s ease;
+    }
+    .mini-btn:hover { color: #fff; border-color: rgba(56, 189, 248, 0.5); }
+
+    .param-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .param-box {
+      position: relative; border-radius: 10px; padding: 7px 10px 8px 12px;
+      background: rgba(15, 23, 42, 0.72); border: 1px solid rgba(148, 163, 184, 0.14);
+    }
+    .param-label { font-size: 10.5px; color: var(--muted); margin-bottom: 2px; }
+    .param-val { font-size: 15.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .param-val.warm { color: var(--warm); }
+    .param-val.ok { color: var(--ok); }
+    .param-val.danger { color: var(--danger); }
+    .param-val.accent { color: var(--accent); }
+
+    .ctrl-row { display: flex; gap: 7px; margin-top: 10px; }
+    .ctrl-btn {
+      flex: 1; border: 1px solid var(--border); border-radius: 9px; cursor: pointer;
+      background: rgba(30, 41, 59, 0.78); color: #e2e8f0; font-family: inherit;
+      font-size: 11.5px; font-weight: 600; padding: 7px 6px; transition: all 0.15s ease;
+    }
+    .ctrl-btn:hover { border-color: rgba(56, 189, 248, 0.5); background: rgba(38, 52, 76, 0.9); }
+    .law-note {
+      margin-top: 9px; font-size: 11.5px; color: #cbd5e1; line-height: 1.55;
+      padding: 7px 9px; border-radius: 9px; background: rgba(15, 23, 42, 0.62);
+      border-left: 3px solid var(--warm);
+    }
+
+    .record-list { flex: 1 1 auto; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 3px; }
+    .record-empty { font-size: 11.5px; color: var(--faint); line-height: 1.7; padding: 6px 2px; }
+    .record-item {
+      position: relative; border-radius: 10px; padding: 8px 10px 8px 13px;
+      background: rgba(15, 23, 42, 0.82); border: 1px solid rgba(148, 163, 184, 0.16); font-size: 11px;
+    }
+    .record-item::before {
+      content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px; border-radius: 0 3px 3px 0;
+      background: var(--accent);
+    }
+    .record-item.warn::before { background: var(--warm); }
+    .record-item.danger::before { background: var(--danger); }
+    .record-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 3px; }
+    .record-idx { color: var(--muted); font-size: 10px; font-weight: 700; }
+    .record-badge { font-size: 10px; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: rgba(56, 189, 248, 0.16); color: #7dd3fc; }
+    .record-line { color: #cbd5e1; line-height: 1.55; font-variant-numeric: tabular-nums; }
+
+    /* ---------- toast ---------- */
+    .toast {
+      position: absolute; left: 50%; bottom: 22px; transform: translate(-50%, 14px);
+      display: flex; align-items: center; gap: 10px; padding: 8px 16px 8px 9px; border-radius: 13px;
+      background: rgba(9, 16, 31, 0.94); border: 1px solid rgba(56, 189, 248, 0.34);
+      opacity: 0; pointer-events: none; transition: opacity 0.2s ease, transform 0.2s ease; z-index: 22; max-width: 74%;
+    }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+    .toast-source {
+      font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 7px; white-space: nowrap;
+      background: rgba(56, 189, 248, 0.2); border: 1px solid rgba(56, 189, 248, 0.32); color: #bae6fd;
+    }
+    .toast-msg { font-size: 12.5px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    .exit-proj-btn {
+      position: absolute; top: 16px; right: 18px; display: none; z-index: 30;
+      border: 1px solid rgba(248, 113, 113, 0.5); background: rgba(58, 12, 16, 0.85); color: #fca5a5;
+      font-family: inherit; font-size: 12px; font-weight: 600; padding: 7px 14px; border-radius: 10px; cursor: pointer;
+    }
+    body.projection-mode .exit-proj-btn { display: block; }
+    body.projection-mode .side-panel { top: 58px; }
+
+    /* ---------- dock ---------- */
+    .dock {
+      position: relative; display: flex; align-items: center; justify-content: flex-start; gap: 8px;
+      padding: 0 14px; background: linear-gradient(0deg, rgba(17, 29, 54, 0.94), rgba(8, 14, 28, 0.95));
+      border-top: 1px solid var(--border); overflow-x: auto; z-index: 25;
+    }
+    .dock > .gesture-key:first-child { margin-left: auto; }
+    .dock > .gesture-key:last-child { margin-right: auto; }
+    .dock::-webkit-scrollbar { height: 0; }
+    .gesture-key {
+      display: flex; align-items: center; gap: 8px; padding: 6px 11px 6px 7px; border-radius: 12px;
+      border: 1px solid var(--border); background: rgba(20, 30, 52, 0.72);
+      color: var(--text); font-family: inherit; cursor: pointer; white-space: nowrap; flex: none;
+      transition: transform 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+    }
+    .gesture-key:hover { border-color: rgba(56, 189, 248, 0.5); transform: translateY(-2px); }
+    .gesture-key.pulse {
+      border-color: var(--warm); background: rgba(251, 191, 36, 0.22);
+      box-shadow: 0 0 18px rgba(251, 191, 36, 0.32);
+    }
+    .g-icon {
+      width: 32px; height: 32px; border-radius: 9px; display: grid; place-items: center; flex: none;
+      font-size: 15px; background: rgba(56, 189, 248, 0.11); border: 1px solid rgba(56, 189, 248, 0.2);
+    }
+    .g-meta { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; }
+    .g-title { font-size: 12px; font-weight: 700; }
+    .g-hint { font-size: 10px; color: var(--muted); }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-logo" aria-hidden="true">⚡</span>
+        <span>简单电路与串并联 · 电学互动实验室</span>
+        <span class="brand-badge">八手势版</span>
+      </div>
+      <div class="status-group">
+        <button class="tool-btn" id="btnChallenge" title="开启 5 关课堂手势闯关">🎯 课堂闯关</button>
+        <button class="tool-btn active" id="btnSound" title="开关拟真教学音效">🔊 音效</button>
+        <button class="tool-btn" id="btnProjection" title="大屏投影纯净模式 (快捷键 F)">📺 投影</button>
+        <div class="conn-pill" id="connPill">
+          <span class="conn-dot"></span>
+          <span id="connText">等待手势引擎（键鼠可用）</span>
+        </div>
+        <a class="studio-link" href="/cases">← 返回案例广场</a>
+        <a class="studio-link" href="/" target="_blank" rel="noopener">🎥 识别台</a>
+      </div>
+    </header>
+
+    <main class="stage" id="stage">
+      <canvas id="circuitCanvas"></canvas>
+
+      <div class="hud-left">
+        <div class="hud-chips">
+          <div class="hud-chip warm"><span>电源</span><strong id="hudVoltage">3.0 V (2节)</strong></div>
+          <div class="hud-chip" id="chipCurrent"><span>干路电流</span><strong id="hudCurrent">0.24 A</strong></div>
+          <div class="hud-chip ok" id="chipStatus"><span>状态</span><strong id="hudStatus">串联通路</strong></div>
+        </div>
+        <div class="preset-strip" id="presetStrip"></div>
+        <div class="challenge-bar" id="challengeBar">
+          <span class="challenge-label">🎯 课堂闯关</span>
+          <span id="challengeText"></span>
+        </div>
+      </div>
+
+      <aside class="side-panel" id="sidePanel">
+        <section class="param-card">
+          <div class="card-title"><span>⚡ 欧姆定律实时解算</span><span id="zoomLabel">1.0×</span></div>
+          <div class="param-grid" id="paramGrid"></div>
+          <div class="ctrl-row">
+            <button class="ctrl-btn" id="btnSwitchMain">🔌 闭合/断开总开关</button>
+            <button class="ctrl-btn" id="btnFineNext">🔧 切换支路/元件</button>
+          </div>
+          <div class="ctrl-row">
+            <button class="ctrl-btn" id="btnCellDown">🔋 −1 节电池</button>
+            <button class="ctrl-btn" id="btnCellUp">🔋 +1 节电池</button>
+          </div>
+          <div class="law-note" id="lawNote"></div>
+        </section>
+
+        <section class="record-card">
+          <div class="card-title">
+            <span>📒 实验记录 <span class="count-pill" id="recordCount">0</span></span>
+            <span style="display:inline-flex;gap:6px">
+              <button class="mini-btn" id="btnExportRecords" hidden>导出 CSV</button>
+              <button class="mini-btn" id="btnClearRecords">清空</button>
+            </span>
+          </div>
+          <div class="record-list" id="recordList">
+            <div class="record-empty">捏合 OK 手势记录当前电路的电压、电流与灯泡功率，直观对比串联与并联差异。</div>
+          </div>
+        </section>
+      </aside>
+
+      <div class="toast" id="actionToast">
+        <span class="toast-source" id="toastSource">系统</span>
+        <span class="toast-msg" id="toastMessage"></span>
+      </div>
+
+      <button class="exit-proj-btn" id="exitProjBtn">✕ 退出投影</button>
+    </main>
+
+    <footer class="dock" id="gestureDock"></footer>
+  </div>
+
+  <script src="/static/gesture-sdk.js"></script>
+  <script>
+    window.SCIENCE_CASE_MANIFEST = {
+      schemaVersion: "1.1",
+      id: "builtin-simple-circuit",
+      title: "简单电路与串并联实验室",
+      emoji: "⚡",
+      grade: "小学四年级 / 初中物理",
+      subject: "物质科学 · 电路与欧姆定律",
+      engine: "canvas2d",
+      author: "官方标杆案例",
+      version: "1.1.0",
+      offlineReady: true,
+      tags: ["简单电路", "串联", "并联", "导体与绝缘体", "短路保护", "欧姆定律"],
+      summary: "基于基尔霍夫与欧姆定律实时解算串联双灯、并联独立支路、5 种导体/绝缘体测试及短路保险丝熔断保护，联动指针式电流/电压表与微观自由电子定向漂移。",
+      gestures: {
+        navigate: "左右划切换 4 大教学电路（串联 / 并联 / 导体测试 / 短路保护）",
+        adjust: "上下划增减干电池节数（1.5V / 3.0V / 4.5V / 6.0V）",
+        fine_tune: "前推/后拉调节滑动变阻器、并联支路开关或待测材料",
+        zoom: "双手拉开/合拢缩放实验台观察灯丝与电子漂移",
+        toggle_play: "握拳/张掌断开或闭合主闸刀开关 S",
+        toggle_info: "剪刀手显示/隐藏电表、电路符号图与知识面板",
+        confirm: "OK 捏合记录当前电压/电流/灯泡功率数据（支持 CSV 导出）",
+        reset: "双手握拳→张掌一键复位默认电路并更换熔断保险丝"
+      }
+    };
+
+    (function () {
+      "use strict";
+
+      const R_BULB = 6.0;       // 单只小灯泡电阻 6 Ω（额定 3.0V / 0.5A / 1.5W）
+      const R_INT = 0.5;        // 每组电源等效内阻 0.5 Ω
+      const P_RATED = 1.5;      // 额定功率 1.5 W
+      const FUSE_LIMIT_A = 2.4; // 玻璃保险丝熔断电流阈值 2.4 A
+
+      const PRESETS = [
+        { id: "series", label: "🔗 串联双灯", name: "串联电路" },
+        { id: "parallel", label: "🔀 并联双灯", name: "并联电路" },
+        { id: "material", label: "🧪 导体与绝缘体", name: "材料导电测试" },
+        { id: "short", label: "⚠️ 短路与保险丝", name: "短路危害与熔断保护" }
+      ];
+
+      const MATERIALS = [
+        { id: "copper", name: "紫铜片", r: 0.05, kind: "良导体" },
+        { id: "graphite", name: "铅笔芯(石墨)", r: 4.0, kind: "非金属导体" },
+        { id: "saltwater", name: "浓盐水", r: 10.0, kind: "电解质溶液" },
+        { id: "plastic", name: "塑料直尺", r: Infinity, kind: "绝缘体" },
+        { id: "wood", name: "干燥木条", r: Infinity, kind: "绝缘体" }
+      ];
+
+      const PARALLEL_BRANCH_MODES = [
+        { s1: true, s2: true, label: "S₁闭合 + S₂闭合（双支路全通）" },
+        { s1: true, s2: false, label: "仅 S₁闭合（L₂支路断开，L₁独立亮）" },
+        { s1: false, s2: true, label: "仅 S₂闭合（L₁支路断开，L₂独立亮）" }
+      ];
+
+      const RHEOSTAT_STEPS = [0, 3, 6, 12];
+      const ZOOM_STOPS = [0.85, 1.0, 1.25, 1.55];
+
+      const state = {
+        width: 1280,
+        height: 680,
+        dpr: 1,
+        presetIdx: 0,
+        cells: 2,              // 1..4 节 (1.5V ~ 6.0V)
+        mainClosed: true,      // 主闸刀开关 S
+        rheostatIdx: 0,        // 串联变阻器档位 0/3/6/12 Ω
+        rheostatContinuous: 0, // 捏合无级调节阻值
+        useContinuousRheo: false,
+        branchModeIdx: 0,      // 并联支路开关状态
+        materialIdx: 0,        // 待测材料索引
+        shortSwitchClosed: false,
+        fuseBlown: false,
+        fuseHeat: 0,
+        zoom: 1.0,
+        targetZoom: 1.0,
+        showInfo: true,
+        projectionMode: false,
+        phaseMain: 0,
+        phaseB1: 0,
+        phaseB2: 0,
+        needleA: 0,
+        needleV: 0,
+        particles: [],
+        records: [],
+        recSeq: 0,
+        challengeMode: false,
+        challengeIdx: 0,
+        challengeDone: [false, false, false, false, false]
+      };
+
+      const stageEl = document.getElementById("stage");
+      const canvas = document.getElementById("circuitCanvas");
+      const ctx = canvas.getContext("2d");
+      const hudVoltageEl = document.getElementById("hudVoltage");
+      const hudCurrentEl = document.getElementById("hudCurrent");
+      const hudStatusEl = document.getElementById("hudStatus");
+      const chipCurrentEl = document.getElementById("chipCurrent");
+      const chipStatusEl = document.getElementById("chipStatus");
+      const presetStripEl = document.getElementById("presetStrip");
+      const paramGridEl = document.getElementById("paramGrid");
+      const lawNoteEl = document.getElementById("lawNote");
+      const zoomLabelEl = document.getElementById("zoomLabel");
+      const recordListEl = document.getElementById("recordList");
+      const recordCountEl = document.getElementById("recordCount");
+      const sidePanelEl = document.getElementById("sidePanel");
+      const dockEl = document.getElementById("gestureDock");
+      const connPillEl = document.getElementById("connPill");
+      const connTextEl = document.getElementById("connText");
+      const toastEl = document.getElementById("actionToast");
+      const toastSourceEl = document.getElementById("toastSource");
+      const toastMsgEl = document.getElementById("toastMessage");
+      const challengeBarEl = document.getElementById("challengeBar");
+      const challengeTextEl = document.getElementById("challengeText");
+
+      const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+      const lerp = (a, b, t) => a + (b - a) * t;
+
+      // ---------- 轻量程序化音效 ----------
+      const SoundFX = {
+        enabled: true,
+        ctx: null,
+        ensure() {
+          if (!this.enabled) return null;
+          if (!this.ctx) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            if (AC) this.ctx = new AC();
+          }
+          if (this.ctx && this.ctx.state === "suspended") this.ctx.resume().catch(() => {});
+          return this.ctx;
+        },
+        tone(freq, dur, type = "sine", vol = 0.045, slideTo = null, delay = 0) {
+          const ac = this.ensure();
+          if (!ac) return;
+          const now = ac.currentTime + delay;
+          const osc = ac.createOscillator();
+          const g = ac.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, now);
+          if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + dur);
+          g.gain.setValueAtTime(0.0001, now);
+          g.gain.exponentialRampToValueAtTime(vol, now + 0.01);
+          g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+          osc.connect(g);
+          g.connect(ac.destination);
+          osc.start(now);
+          osc.stop(now + dur + 0.02);
+        },
+        playSwitch() { this.tone(420, 0.06, "triangle", 0.045, 580); },
+        playAdjust(up = true) { this.tone(up ? 460 : 380, 0.07, "sine", 0.045, up ? 620 : 300); },
+        playFusePop() {
+          this.tone(190, 0.18, "sawtooth", 0.07, 72);
+          this.tone(520, 0.08, "square", 0.04, 140, 0.02);
+        },
+        playRecord() {
+          this.tone(587, 0.08, "sine", 0.05, 784);
+          this.tone(880, 0.12, "sine", 0.045, 1046, 0.07);
+        },
+        playSuccess() {
+          [523, 659, 784, 1046].forEach((f, i) => this.tone(f, 0.14, "triangle", 0.05, null, i * 0.08));
+        }
+      };
+
+      let toastTimer = null;
+      function showToast(source, msg) {
+        toastSourceEl.textContent = source || "实验台";
+        toastMsgEl.textContent = msg;
+        toastEl.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.remove("show"), 2600);
+      }
+
+      // ---------- 粒子反馈（硬上限 90 颗，零 shadowBlur） ----------
+      function spawnBurst(x, y, opts = {}) {
+        const count = opts.count || 16;
+        const colors = opts.colors || ["#fbbf24", "#fde68a", "#38bdf8"];
+        const speed = opts.speed || 210;
+        const gravity = opts.gravity ?? 360;
+        const size = opts.size || 4.5;
+        for (let i = 0; i < count; i++) {
+          if (state.particles.length >= 90) state.particles.shift();
+          const ang = Math.random() * Math.PI * 2;
+          const sp = speed * (0.45 + Math.random() * 0.7);
+          state.particles.push({
+            x, y,
+            vx: Math.cos(ang) * sp,
+            vy: Math.sin(ang) * sp - 40,
+            g: gravity,
+            t: 0,
+            life: 0.65 + Math.random() * 0.45,
+            size: size * (0.7 + Math.random() * 0.5),
+            color: colors[i % colors.length]
+          });
+        }
+      }
+
+      function updateParticles(dt) {
+        for (let i = state.particles.length - 1; i >= 0; i--) {
+          const p = state.particles[i];
+          p.t += dt;
+          if (p.t >= p.life) {
+            state.particles.splice(i, 1);
+            continue;
+          }
+          p.vy += p.g * dt;
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+        }
+      }
+
+      function drawParticles() {
+        ctx.save();
+        ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+        for (const p of state.particles) {
+          const alpha = Math.pow(Math.max(0, 1 - p.t / p.life), 1.5);
+          ctx.globalAlpha = alpha;
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+
+      // ---------- 权威直流电路物理求解器 ----------
+      function solveCircuit() {
+        const preset = PRESETS[state.presetIdx].id;
+        const E = state.cells * 1.5;
+        const closed = state.mainClosed;
+        let iTotal = 0, i1 = 0, i2 = 0, iShort = 0;
+        let uTerm = E, p1 = 0, p2 = 0;
+        let statusText = "主开关已断开";
+        let statusKind = "dim";
+        let detailText = "主闸刀 S 断开";
+        let lawText = "";
+
+        if (preset === "series") {
+          const rVar = state.useContinuousRheo
+            ? state.rheostatContinuous
+            : RHEOSTAT_STEPS[state.rheostatIdx];
+          detailText = `变阻器 ${rVar.toFixed(1)} Ω`;
+          if (closed) {
+            const rExt = R_BULB * 2 + rVar;
+            iTotal = E / (rExt + R_INT);
+            i1 = iTotal;
+            i2 = iTotal;
+            uTerm = E - iTotal * R_INT;
+            p1 = i1 * i1 * R_BULB;
+            p2 = i2 * i2 * R_BULB;
+            statusText = "串联通路（处处电流相等）";
+            statusKind = "ok";
+          }
+          lawText = `串联分压：I = U/(R₁+R₂+R滑) = ${iTotal.toFixed(2)} A，两灯电流相同、共同分担电压。`;
+        } else if (preset === "parallel") {
+          const bm = PARALLEL_BRANCH_MODES[state.branchModeIdx];
+          detailText = bm.label;
+          if (closed && (bm.s1 || bm.s2)) {
+            const activeBranches = (bm.s1 ? 1 : 0) + (bm.s2 ? 1 : 0);
+            const rEq = R_BULB / activeBranches;
+            iTotal = E / (rEq + R_INT);
+            uTerm = E - iTotal * R_INT;
+            i1 = bm.s1 ? uTerm / R_BULB : 0;
+            i2 = bm.s2 ? uTerm / R_BULB : 0;
+            p1 = i1 * i1 * R_BULB;
+            p2 = i2 * i2 * R_BULB;
+            statusText = activeBranches === 2 ? "并联双通（支路独立）" : "单支路独立点亮";
+            statusKind = "ok";
+          } else if (closed) {
+            statusText = "两支路均断开";
+          }
+          lawText = `并联分流：干路 I = I₁ + I₂ = ${iTotal.toFixed(2)} A，各支路两端均承受端电压 ${uTerm.toFixed(2)} V，互不影响。`;
+        } else if (preset === "material") {
+          const mat = MATERIALS[state.materialIdx];
+          detailText = `${mat.name}（${mat.kind}）`;
+          if (closed && Number.isFinite(mat.r)) {
+            const rExt = R_BULB + mat.r;
+            iTotal = E / (rExt + R_INT);
+            i1 = iTotal;
+            uTerm = E - iTotal * R_INT;
+            p1 = i1 * i1 * R_BULB;
+            statusText = `${mat.name}导通发光`;
+            statusKind = mat.r <= 1 ? "ok" : "warm";
+          } else if (closed) {
+            statusText = `${mat.name}绝缘断路`;
+            statusKind = "dim";
+          }
+          lawText = Number.isFinite(mat.r)
+            ? `${mat.name}电阻约 ${mat.r} Ω，自由电荷可定向移动形成 ${iTotal.toFixed(2)} A 电流。`
+            : `${mat.name}几乎没有自由移动电荷（R → ∞），回路电流为 0 A。`;
+        } else if (preset === "short") {
+          const rFuse = 0.35;
+          detailText = state.fuseBlown
+            ? "保险丝已熔断（按复位更换）"
+            : (state.shortSwitchClosed ? "旁路导线已闭合！" : "旁路断开（正常供电）");
+          if (state.fuseBlown) {
+            statusText = "保险丝熔断保护（断路）";
+            statusKind = "danger";
+          } else if (closed) {
+            if (state.shortSwitchClosed) {
+              // 旁路电阻极低 (0.15 Ω)，灯泡 L1 被短路，总电流暴增
+              const rBypass = 0.15;
+              const rParallel = (R_BULB * rBypass) / (R_BULB + rBypass);
+              iTotal = E / (rFuse + rParallel + R_INT);
+              uTerm = E - iTotal * R_INT;
+              const uNode = iTotal * rParallel;
+              i1 = uNode / R_BULB;
+              iShort = uNode / rBypass;
+              p1 = i1 * i1 * R_BULB;
+              statusText = `⚠️ 发生短路！过流 ${iTotal.toFixed(2)} A`;
+              statusKind = "danger";
+            } else {
+              iTotal = E / (rFuse + R_BULB + R_INT);
+              i1 = iTotal;
+              uTerm = E - iTotal * R_INT;
+              p1 = i1 * i1 * R_BULB;
+              statusText = "正常照明（保险丝完好）";
+              statusKind = "ok";
+            }
+          }
+          lawText = state.fuseBlown
+            ? "电流超过 2.4 A 阈值后保险丝迅速发热熔断，切断电源防止电池过热起火！"
+            : "短路时电流几乎全部走零阻旁路，灯泡熄灭且干路电流暴增，极易烧毁电源。";
+        }
+
+        return { preset, E, uTerm, iTotal, i1, i2, iShort, p1, p2, statusText, statusKind, detailText, lawText };
+      }
+
+      // ---------- 5 关课堂闯关 ----------
+      const CHALLENGES = [
+        {
+          text: "第 1 关：在「串联双灯」闭合总开关并调至 2 节电池 (3.0V)，观察两灯偏暗发光",
+          check: (s) => s.preset === "series" && state.mainClosed && state.cells === 2 && s.iTotal > 0.2
+        },
+        {
+          text: "第 2 关：向右划切到「并联双灯」，在 3.0V 下对比高亮度并做 OK 手势记录数据",
+          check: (s) => s.preset === "parallel" && s.p1 > 0.9 && state.records.some((r) => r.presetId === "parallel")
+        },
+        {
+          text: "第 3 关：在并联模式用前推/后拉断开一条支路，验证另一盏灯仍独立发光",
+          check: (s) => s.preset === "parallel" && state.mainClosed && ((s.p1 > 0.8 && s.p2 === 0) || (s.p2 > 0.8 && s.p1 === 0))
+        },
+        {
+          text: "第 4 关：切到「导体与绝缘体」，找出非金属导体「铅笔芯(石墨)」点亮灯泡并 OK 记录",
+          check: () => state.records.some((r) => r.presetId === "material" && r.detail.includes("石墨"))
+        },
+        {
+          text: "第 5 关：切到「短路与保险丝」（至少 2 节电池），前推闭合旁路观察保险丝过流熔断保护！",
+          check: (s) => s.preset === "short" && state.fuseBlown
+        }
+      ];
+
+      function checkChallenges() {
+        if (!state.challengeMode) return;
+        const idx = state.challengeIdx;
+        if (idx >= CHALLENGES.length || state.challengeDone[idx]) return;
+        const sol = solveCircuit();
+        if (CHALLENGES[idx].check(sol)) {
+          state.challengeDone[idx] = true;
+          SoundFX.playSuccess();
+          const next = idx + 1;
+          if (next >= CHALLENGES.length) {
+            state.challengeIdx = CHALLENGES.length;
+            challengeBarEl.classList.add("done");
+            challengeTextEl.textContent = "🎉 恭喜五关全通！你已掌握串并联规律、导体绝缘体与短路熔断保护。";
+            spawnBurst(state.width * 0.42, state.height * 0.44, {
+              count: 60,
+              colors: ["#fbbf24", "#38bdf8", "#34d399", "#a78bfa", "#f87171"],
+              speed: 390,
+              size: 5.5
+            });
+          } else {
+            state.challengeIdx = next;
+            challengeTextEl.textContent = CHALLENGES[next].text;
+            spawnBurst(state.width * 0.42, state.height * 0.36, { count: 14, speed: 190 });
+            showToast("课堂闯关", `✅ 第 ${idx + 1} 关通过！进入第 ${next + 1} 关`);
+          }
+        }
+      }
+
+      // ---------- UI 同步 ----------
+      function buildPresetsUI() {
+        presetStripEl.innerHTML = "";
+        PRESETS.forEach((p, idx) => {
+          const btn = document.createElement("button");
+          btn.className = "preset-pill" + (idx === state.presetIdx ? " active" : "");
+          btn.textContent = p.label;
+          btn.onclick = () => selectPreset(idx, "界面按钮");
+          presetStripEl.appendChild(btn);
+        });
+      }
+
+      function brightnessTag(powerW) {
+        if (powerW <= 0.005) return "熄灭 (0 W)";
+        const ratio = powerW / P_RATED;
+        if (ratio < 0.38) return `微亮 (${powerW.toFixed(2)} W)`;
+        if (ratio < 0.85) return `正常 (${powerW.toFixed(2)} W)`;
+        if (ratio <= 1.45) return `明亮 (${powerW.toFixed(2)} W)`;
+        return `超亮过载 (${powerW.toFixed(2)} W)`;
+      }
+
+      function syncUI() {
+        const s = solveCircuit();
+        hudVoltageEl.textContent = `${s.E.toFixed(1)} V (${state.cells}节)`;
+        hudCurrentEl.textContent = `${s.iTotal.toFixed(2)} A`;
+        hudStatusEl.textContent = s.statusText;
+        chipCurrentEl.className = "hud-chip" + (s.iTotal > FUSE_LIMIT_A ? " danger" : s.iTotal > 0 ? " warm" : "");
+        chipStatusEl.className = "hud-chip" + (s.statusKind === "ok" ? " ok" : s.statusKind === "danger" ? " danger" : s.statusKind === "warm" ? " warm" : "");
+        zoomLabelEl.textContent = `${state.targetZoom.toFixed(2)}×`;
+        sidePanelEl.style.display = state.showInfo ? "flex" : "none";
+
+        const secondBulbLabel = s.preset === "series" || s.preset === "parallel"
+          ? brightnessTag(s.p2)
+          : (s.preset === "material" ? MATERIALS[state.materialIdx].kind : (state.fuseBlown ? "已熔断" : "完好"));
+        const secondBoxTitle = s.preset === "series" || s.preset === "parallel"
+          ? "灯泡 L₂ 功率"
+          : (s.preset === "material" ? "材料属性" : "保险丝状态");
+
+        paramGridEl.innerHTML = `
+          <div class="param-box">
+            <div class="param-label">电源电动势 / 端电压</div>
+            <div class="param-val warm">${s.E.toFixed(1)}V / ${s.uTerm.toFixed(2)}V</div>
+          </div>
+          <div class="param-box">
+            <div class="param-label">干路总电流 I</div>
+            <div class="param-val ${s.iTotal > FUSE_LIMIT_A ? "danger" : "accent"}">${s.iTotal.toFixed(2)} A</div>
+          </div>
+          <div class="param-box">
+            <div class="param-label">灯泡 L₁ 功率</div>
+            <div class="param-val ${s.p1 > 0 ? "ok" : ""}">${brightnessTag(s.p1)}</div>
+          </div>
+          <div class="param-box">
+            <div class="param-label">${secondBoxTitle}</div>
+            <div class="param-val ${state.fuseBlown ? "danger" : s.p2 > 0 ? "ok" : ""}">${secondBulbLabel}</div>
+          </div>
+        `;
+        lawNoteEl.textContent = `${s.detailText} —— ${s.lawText}`;
+
+        Array.from(presetStripEl.children).forEach((el, idx) => {
+          el.classList.toggle("active", idx === state.presetIdx);
+        });
+        checkChallenges();
+      }
+
+      // ---------- 实验记录与 UTF-8 BOM CSV 导出 ----------
+      function renderRecords() {
+        recordCountEl.textContent = String(state.records.length);
+        const exportBtn = document.getElementById("btnExportRecords");
+        if (exportBtn) exportBtn.hidden = state.records.length === 0;
+        if (!state.records.length) {
+          recordListEl.innerHTML = `<div class="record-empty">捏合 OK 手势记录当前电路的电压、电流与灯泡功率，直观对比串联与并联差异。</div>`;
+          return;
+        }
+        recordListEl.innerHTML = state.records
+          .slice()
+          .reverse()
+          .map((r) => `
+            <div class="record-item ${r.tone}">
+              <div class="record-head">
+                <span class="record-idx">#${r.no} · ${r.presetName} · ${r.E.toFixed(1)}V</span>
+                <span class="record-badge">${r.iTotal.toFixed(2)} A</span>
+              </div>
+              <div class="record-line">L₁ ${r.p1.toFixed(2)}W${r.hasL2 ? ` · L₂ ${r.p2.toFixed(2)}W` : ""} · ${r.detail}</div>
+            </div>
+          `)
+          .join("");
+      }
+
+      function recordExperiment(source) {
+        const s = solveCircuit();
+        state.recSeq += 1;
+        const rec = {
+          no: state.recSeq,
+          presetId: s.preset,
+          presetName: PRESETS[state.presetIdx].name,
+          E: s.E,
+          uTerm: s.uTerm,
+          iTotal: s.iTotal,
+          p1: s.p1,
+          p2: s.p2,
+          hasL2: s.preset === "series" || s.preset === "parallel",
+          detail: s.detailText,
+          status: s.statusText,
+          tone: s.statusKind === "danger" ? "danger" : (s.statusKind === "warm" ? "warn" : "")
+        };
+        state.records.push(rec);
+        if (state.records.length > 24) state.records.shift();
+        renderRecords();
+        SoundFX.playRecord();
+        spawnBurst(state.width * 0.42, state.height * 0.42, {
+          count: 15,
+          colors: ["#fbbf24", "#fde68a", "#34d399"],
+          speed: 190
+        });
+        showToast(source || "OK 捏合", `📌 已记录 #${rec.no}：${rec.presetName} ${rec.E.toFixed(1)}V · I=${rec.iTotal.toFixed(2)}A`);
+        checkChallenges();
+      }
+
+      function csvCell(val) {
+        const s = String(val ?? "");
+        return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+      }
+
+      function exportRecords() {
+        if (!state.records.length) return;
+        const head = "序号,电路模式,电源电动势(V),端电压(V),干路电流(A),L1功率(W),L2功率(W),支路与元件状态,实验现象\n";
+        const body = state.records
+          .map((r) =>
+            [
+              r.no,
+              r.presetName,
+              r.E.toFixed(1),
+              r.uTerm.toFixed(2),
+              r.iTotal.toFixed(2),
+              r.p1.toFixed(2),
+              r.hasL2 ? r.p2.toFixed(2) : "—",
+              r.detail,
+              r.status
+            ]
+              .map(csvCell)
+              .join(",")
+          )
+          .join("\n");
+        const blob = new Blob(["\uFEFF" + head + body], { type: "text/csv;charset=utf-8" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `简单电路实验记录_${new Date().toISOString().slice(0, 10)}.csv`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+
+      // ---------- 8 类语义手势动作函数 ----------
+      function selectPreset(nextIdx, source) {
+        const n = PRESETS.length;
+        state.presetIdx = ((nextIdx % n) + n) % n;
+        state.useContinuousRheo = false;
+        if (PRESETS[state.presetIdx].id === "short") {
+          state.shortSwitchClosed = false;
+          state.fuseBlown = false;
+          state.fuseHeat = 0;
+        }
+        SoundFX.playSwitch();
+        syncUI();
+        showToast(source, `切换电路 → ${PRESETS[state.presetIdx].label}`);
+      }
+
+      function stepCells(delta, source) {
+        const next = clamp(state.cells + (delta >= 0 ? 1 : -1), 1, 4);
+        if (next === state.cells) {
+          showToast(source, delta >= 0 ? "已达上限 4 节干电池 (6.0 V)" : "已达下限 1 节干电池 (1.5 V)");
+          return;
+        }
+        state.cells = next;
+        SoundFX.playAdjust(delta >= 0);
+        syncUI();
+        const note = next === 2 ? "（灯泡额定工作电压）" : (next === 4 ? "（高电压注意过载）" : "");
+        showToast(source, `电源电压 → ${(next * 1.5).toFixed(1)} V（${next} 节干电池）${note}`);
+      }
+
+      function stepFineTune(delta, source) {
+        const dir = delta >= 0 ? 1 : -1;
+        const preset = PRESETS[state.presetIdx].id;
+        SoundFX.playAdjust(dir > 0);
+        if (preset === "series") {
+          state.useContinuousRheo = false;
+          state.rheostatIdx = (state.rheostatIdx + dir + RHEOSTAT_STEPS.length) % RHEOSTAT_STEPS.length;
+          syncUI();
+          showToast(source, `滑动变阻器 → ${RHEOSTAT_STEPS[state.rheostatIdx]} Ω`);
+        } else if (preset === "parallel") {
+          state.branchModeIdx = (state.branchModeIdx + dir + PARALLEL_BRANCH_MODES.length) % PARALLEL_BRANCH_MODES.length;
+          syncUI();
+          showToast(source, `并联支路 → ${PARALLEL_BRANCH_MODES[state.branchModeIdx].label}`);
+        } else if (preset === "material") {
+          state.materialIdx = (state.materialIdx + dir + MATERIALS.length) % MATERIALS.length;
+          const m = MATERIALS[state.materialIdx];
+          syncUI();
+          showToast(source, `更换待测物 → ${m.name}（${m.kind}）`);
+        } else if (preset === "short") {
+          if (state.fuseBlown) {
+            showToast(source, "保险丝已熔断，请做「双手握拳→张掌」复位更换保险丝");
+            return;
+          }
+          state.shortSwitchClosed = !state.shortSwitchClosed;
+          syncUI();
+          showToast(source, state.shortSwitchClosed ? "⚠️ 已闭合旁路导线，观察大电流冲击保险丝！" : "已断开旁路导线，恢复正常电路");
+        }
+      }
+
+      function stepZoom(delta, source) {
+        let idx = ZOOM_STOPS.reduce(
+          (best, v, i) => (Math.abs(v - state.targetZoom) < Math.abs(ZOOM_STOPS[best] - state.targetZoom) ? i : best),
+          0
+        );
+        idx = clamp(idx + (delta >= 0 ? 1 : -1), 0, ZOOM_STOPS.length - 1);
+        state.targetZoom = ZOOM_STOPS[idx];
+        SoundFX.playAdjust(delta >= 0);
+        syncUI();
+        showToast(source, `观察视野 → ${state.targetZoom.toFixed(2)}×`);
+      }
+
+      function toggleMainSwitch(mode, source) {
+        if (mode === "pause") state.mainClosed = false;
+        else if (mode === "play") state.mainClosed = true;
+        else state.mainClosed = !state.mainClosed;
+        SoundFX.playSwitch();
+        syncUI();
+        showToast(source, state.mainClosed ? "⚡ 主闸刀开关 S 已闭合" : "🔌 主闸刀开关 S 已断开");
+      }
+
+      function toggleInfo(source) {
+        state.showInfo = !state.showInfo;
+        SoundFX.playSwitch();
+        syncUI();
+        showToast(source, state.showInfo ? "已显示电表、电路符号图与知识卡" : "已隐藏电表与右侧面板");
+      }
+
+      function resetLab(source) {
+        state.cells = 2;
+        state.mainClosed = true;
+        state.rheostatIdx = 0;
+        state.rheostatContinuous = 0;
+        state.useContinuousRheo = false;
+        state.branchModeIdx = 0;
+        state.materialIdx = 0;
+        state.shortSwitchClosed = false;
+        state.fuseBlown = false;
+        state.fuseHeat = 0;
+        state.targetZoom = 1.0;
+        SoundFX.playSwitch();
+        syncUI();
+        showToast(source || "复位", "🔄 已复位到 3.0V 通路状态（已更换完好保险丝，实验记录保留）");
+      }
+
+      // ---------- Canvas 绘制：电池组、闸刀开关、白炽灯泡、自由电子、指针电表与电路符号图 ----------
+      function drawBatteryPack(x, y, cells) {
+        const cellW = 34, cellH = 22, gap = 6;
+        const totalW = cells * cellW + (cells - 1) * gap;
+        const x0 = x - totalW / 2;
+        ctx.save();
+        // 电池盒底座
+        ctx.fillStyle = "rgba(15, 23, 42, 0.92)";
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.35)";
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(x0 - 12, y - 20, totalW + 24, 40, 9);
+        ctx.fill();
+        ctx.stroke();
+
+        for (let i = 0; i < cells; i++) {
+          const cx = x0 + i * (cellW + gap);
+          const grad = ctx.createLinearGradient(cx, y - cellH / 2, cx, y + cellH / 2);
+          grad.addColorStop(0, "#fbbf24");
+          grad.addColorStop(0.45, "#d97706");
+          grad.addColorStop(1, "#1e293b");
+          ctx.fillStyle = grad;
+          ctx.beginPath();
+          ctx.roundRect(cx, y - cellH / 2, cellW - 4, cellH, 4);
+          ctx.fill();
+          // 正极铜帽（右侧为 +）
+          ctx.fillStyle = "#fde68a";
+          ctx.fillRect(cx + cellW - 4, y - 5, 4, 10);
+          ctx.fillStyle = "#0f172a";
+          ctx.font = "bold 10px sans-serif";
+          ctx.fillText("+", cx + cellW - 14, y + 3.5);
+        }
+        ctx.fillStyle = "#fde68a";
+        ctx.font = "600 11.5px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(`电池组 ${(cells * 1.5).toFixed(1)} V`, x, y - 26);
+        ctx.restore();
+      }
+
+      function drawKnifeSwitch(x, y, closed, label) {
+        ctx.save();
+        ctx.fillStyle = "#94a3b8";
+        ctx.beginPath();
+        ctx.arc(x - 22, y, 4.5, 0, Math.PI * 2);
+        ctx.arc(x + 22, y, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.strokeStyle = closed ? "#34d399" : "#f87171";
+        ctx.lineWidth = 3.5;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(x - 22, y);
+        if (closed) ctx.lineTo(x + 22, y);
+        else ctx.lineTo(x + 14, y - 22);
+        ctx.stroke();
+
+        ctx.fillStyle = closed ? "#a7f3d0" : "#fca5a5";
+        ctx.font = "600 11px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(`${label} (${closed ? "闭合" : "断开"})`, x, y + 20);
+        ctx.restore();
+      }
+
+      function drawBulb(x, y, powerW, label) {
+        const ratio = clamp(powerW / P_RATED, 0, 1.8);
+        ctx.save();
+        // 柔和径向光晕（纯径向渐变，不用开销大的 shadowBlur）
+        if (ratio > 0.01) {
+          const rGlow = 28 + ratio * 38;
+          const glow = ctx.createRadialGradient(x, y - 6, 4, x, y - 6, rGlow);
+          glow.addColorStop(0, `rgba(254, 240, 138, ${Math.min(0.85, 0.25 + ratio * 0.45)})`);
+          glow.addColorStop(0.5, `rgba(251, 191, 36, ${Math.min(0.45, ratio * 0.28)})`);
+          glow.addColorStop(1, "rgba(251, 191, 36, 0)");
+          ctx.fillStyle = glow;
+          ctx.beginPath();
+          ctx.arc(x, y - 6, rGlow, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        // 玻璃泡壳
+        ctx.fillStyle = ratio > 0.02
+          ? `rgba(254, 243, 199, ${0.14 + Math.min(0.55, ratio * 0.34)})`
+          : "rgba(30, 41, 59, 0.65)";
+        ctx.strokeStyle = ratio > 0.02 ? "rgba(253, 224, 71, 0.85)" : "rgba(148, 163, 184, 0.45)";
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(x, y - 8, 20, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        // 钨丝
+        ctx.strokeStyle = ratio > 0.02 ? "#fef08a" : "#64748b";
+        ctx.lineWidth = ratio > 0.02 ? 2.2 : 1.4;
+        ctx.beginPath();
+        ctx.moveTo(x - 7, y + 6);
+        ctx.lineTo(x - 5, y - 10);
+        ctx.lineTo(x - 2, y - 6);
+        ctx.lineTo(x + 2, y - 11);
+        ctx.lineTo(x + 5, y - 6);
+        ctx.lineTo(x + 7, y + 6);
+        ctx.stroke();
+
+        // 金属螺口底座
+        ctx.fillStyle = "#64748b";
+        ctx.fillRect(x - 9, y + 10, 18, 11);
+        ctx.fillStyle = "#e2e8f0";
+        ctx.font = "600 11.5px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(`${label} · ${powerW.toFixed(2)}W`, x, y + 36);
+        ctx.restore();
+      }
+
+      function drawWirePolyline(pts, active, currentA, phase) {
+        ctx.save();
+        ctx.strokeStyle = active ? "rgba(56, 189, 248, 0.85)" : "rgba(71, 85, 105, 0.65)";
+        ctx.lineWidth = 3.2;
+        ctx.lineJoin = "round";
+        ctx.beginPath();
+        pts.forEach(([px, py], i) => {
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        });
+        ctx.stroke();
+
+        // 自由电子定向移动粒子（间距固定 28px，相位由 I * dt 驱动）
+        if (active && currentA > 0.01) {
+          const spacing = 28;
+          let acc = 0;
+          ctx.fillStyle = currentA > FUSE_LIMIT_A ? "#fca5a5" : "#fde68a";
+          for (let i = 0; i < pts.length - 1; i++) {
+            const [x1, y1] = pts[i];
+            const [x2, y2] = pts[i + 1];
+            const segLen = Math.hypot(x2 - x1, y2 - y1);
+            if (segLen < 1) continue;
+            const ux = (x2 - x1) / segLen;
+            const uy = (y2 - y1) / segLen;
+            let d = ((phase % spacing) + spacing) % spacing - (acc % spacing);
+            if (d < 0) d += spacing;
+            for (; d <= segLen; d += spacing) {
+              ctx.beginPath();
+              ctx.arc(x1 + ux * d, y1 + uy * d, 2.7, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            acc += segLen;
+          }
+        }
+        ctx.restore();
+      }
+
+      function drawAnalogMeter(x, y, label, unit, value, maxVal, color) {
+        ctx.save();
+        ctx.fillStyle = "rgba(11, 19, 36, 0.90)";
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.25)";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.roundRect(x, y, 128, 92, 11);
+        ctx.fill();
+        ctx.stroke();
+
+        const cx = x + 64, cy = y + 58, r = 38;
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.35)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, Math.PI * 1.12, Math.PI * 1.88);
+        ctx.stroke();
+
+        const frac = clamp(value / maxVal, 0, 1.05);
+        const ang = Math.PI * (1.12 + 0.76 * frac);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(cx + Math.cos(ang) * (r - 4), cy + Math.sin(ang) * (r - 4));
+        ctx.stroke();
+
+        ctx.fillStyle = "#e2e8f0";
+        ctx.font = "bold 12px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(`${label}  ${value.toFixed(2)} ${unit}`, cx, y + 80);
+        ctx.restore();
+      }
+
+      function drawSchematicInset(x, y, s) {
+        ctx.save();
+        ctx.fillStyle = "rgba(11, 19, 36, 0.90)";
+        ctx.strokeStyle = "rgba(148, 163, 184, 0.25)";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.roundRect(x, y, 146, 92, 11);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = "600 10.5px sans-serif";
+        ctx.fillText("课标电路符号图", x + 10, y + 16);
+
+        ctx.strokeStyle = s.iTotal > 0 ? "#7dd3fc" : "#64748b";
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(x + 22, y + 26, 102, 50);
+        // 电池符号
+        ctx.fillStyle = "#0b1324";
+        ctx.fillRect(x + 66, y + 21, 14, 10);
+        ctx.beginPath();
+        ctx.moveTo(x + 70, y + 20); ctx.lineTo(x + 70, y + 32);
+        ctx.moveTo(x + 76, y + 23); ctx.lineTo(x + 76, y + 29);
+        ctx.stroke();
+
+        // 灯泡符号 (⊗)
+        const drawSymBulb = (bx, by) => {
+          ctx.fillStyle = "#0b1324";
+          ctx.beginPath(); ctx.arc(bx, by, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(bx - 4.5, by - 4.5); ctx.lineTo(bx + 4.5, by + 4.5);
+          ctx.moveTo(bx + 4.5, by - 4.5); ctx.lineTo(bx - 4.5, by + 4.5);
+          ctx.stroke();
+        };
+        if (s.preset === "parallel") {
+          ctx.beginPath();
+          ctx.moveTo(x + 22, y + 51); ctx.lineTo(x + 124, y + 51);
+          ctx.stroke();
+          drawSymBulb(x + 73, y + 51);
+          drawSymBulb(x + 73, y + 76);
+        } else if (s.preset === "series") {
+          drawSymBulb(x + 54, y + 76);
+          drawSymBulb(x + 92, y + 76);
+        } else {
+          drawSymBulb(x + 73, y + 76);
+        }
+        ctx.restore();
+      }
+
+      function drawScene() {
+        const w = state.width, h = state.height;
+        const s = solveCircuit();
+        ctx.save();
+        ctx.setTransform(state.dpr, 0, 0, state.dpr, 0, 0);
+        ctx.clearRect(0, 0, w, h);
+
+        // 深空实验台背景网格
+        const bgGrad = ctx.createRadialGradient(w * 0.42, h * 0.48, 40, w * 0.42, h * 0.48, w * 0.7);
+        bgGrad.addColorStop(0, "#0c1930");
+        bgGrad.addColorStop(1, "#050912");
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, w, h);
+
+        const rightReserve = state.showInfo ? 324 : 24;
+        const cx = (w - rightReserve) * 0.50;
+        const cy = h * (state.challengeMode ? 0.52 : 0.48);
+
+        ctx.save();
+        ctx.translate(cx, cy);
+        ctx.scale(state.zoom, state.zoom);
+
+        const left = -210, right = 210, top = -115, bot = 95;
+
+        if (s.preset === "series") {
+          const active = state.mainClosed && s.iTotal > 0;
+          drawWirePolyline(
+            [[left, top], [right, top], [right, bot], [left, bot], [left, top]],
+            active,
+            s.iTotal,
+            state.phaseMain
+          );
+          drawBatteryPack(-55, top, state.cells);
+          drawKnifeSwitch(105, top, state.mainClosed, "总开关 S");
+          drawBulb(-85, bot, s.p1, "灯泡 L₁");
+          drawBulb(65, bot, s.p2, "灯泡 L₂");
+
+          // 右侧滑动变阻器
+          const rVal = state.useContinuousRheo ? state.rheostatContinuous : RHEOSTAT_STEPS[state.rheostatIdx];
+          ctx.fillStyle = "#1e293b";
+          ctx.strokeStyle = "#38bdf8";
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.roundRect(right - 16, -34, 32, 68, 6);
+          ctx.fill();
+          ctx.stroke();
+          const sliderY = -26 + (rVal / 12) * 52;
+          ctx.fillStyle = "#fbbf24";
+          ctx.fillRect(right - 20, sliderY - 4, 40, 8);
+          ctx.fillStyle = "#bae6fd";
+          ctx.font = "600 11px sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText(`变阻器 ${rVal.toFixed(1)}Ω`, right, 52);
+        } else if (s.preset === "parallel") {
+          const bm = PARALLEL_BRANCH_MODES[state.branchModeIdx];
+          const midY = 5, botY = 112;
+          const mainActive = state.mainClosed && s.iTotal > 0;
+          drawWirePolyline([[left, midY], [left, top], [right, top], [right, midY]], mainActive, s.iTotal, state.phaseMain);
+          drawWirePolyline([[left, midY], [right, midY]], state.mainClosed && bm.s1, s.i1, state.phaseB1);
+          drawWirePolyline([[left, midY], [left, botY], [right, botY], [right, midY]], state.mainClosed && bm.s2, s.i2, state.phaseB2);
+
+          drawBatteryPack(-55, top, state.cells);
+          drawKnifeSwitch(105, top, state.mainClosed, "干路开关 S");
+          drawKnifeSwitch(-95, midY, bm.s1, "支路 S₁");
+          drawBulb(65, midY, s.p1, "支路 L₁");
+          drawKnifeSwitch(-95, botY, bm.s2, "支路 S₂");
+          drawBulb(65, botY, s.p2, "支路 L₂");
+        } else if (s.preset === "material") {
+          const mat = MATERIALS[state.materialIdx];
+          const active = state.mainClosed && s.iTotal > 0;
+          drawWirePolyline([[left, top], [right, top], [right, bot], [left, bot], [left, top]], active, s.iTotal, state.phaseMain);
+          drawBatteryPack(-55, top, state.cells);
+          drawKnifeSwitch(105, top, state.mainClosed, "总开关 S");
+          drawBulb(-95, bot, s.p1, "检测灯 L₁");
+
+          // 待测材料鳄鱼夹槽
+          ctx.fillStyle = "rgba(15, 23, 42, 0.95)";
+          ctx.strokeStyle = Number.isFinite(mat.r) ? "#34d399" : "#94a3b8";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.roundRect(12, bot - 16, 126, 32, 8);
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = "#f8fafc";
+          ctx.font = "bold 12px sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText(`📎 ${mat.name}`, 75, bot + 4);
+          ctx.fillStyle = Number.isFinite(mat.r) ? "#6ee7b7" : "#fca5a5";
+          ctx.font = "600 11px sans-serif";
+          ctx.fillText(mat.kind, 75, bot + 32);
+        } else if (s.preset === "short") {
+          const activeMain = state.mainClosed && !state.fuseBlown && s.iTotal > 0;
+          drawWirePolyline([[left, top], [right, top], [right, bot], [left, bot], [left, top]], activeMain, s.iTotal, state.phaseMain);
+          if (state.shortSwitchClosed) {
+            drawWirePolyline([[-70, bot], [-70, bot - 62], [90, bot - 62], [90, bot]], activeMain, s.iShort, state.phaseB2);
+          }
+          drawBatteryPack(-80, top, state.cells);
+          drawKnifeSwitch(45, top, state.mainClosed, "总开关 S");
+
+          // 玻璃管保险丝
+          ctx.fillStyle = "rgba(15, 23, 42, 0.92)";
+          ctx.strokeStyle = state.fuseBlown ? "#f87171" : "#38bdf8";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.roundRect(132, top - 12, 56, 24, 6);
+          ctx.fill();
+          ctx.stroke();
+          if (!state.fuseBlown) {
+            ctx.strokeStyle = state.fuseHeat > 0.3 ? "#fbbf24" : "#e2e8f0";
+            ctx.lineWidth = 2 + state.fuseHeat * 2;
+            ctx.beginPath();
+            ctx.moveTo(136, top);
+            ctx.lineTo(184, top);
+            ctx.stroke();
+          } else {
+            ctx.fillStyle = "#f87171";
+            ctx.font = "bold 11px sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillText("✕ 熔断", 160, top + 4);
+          }
+          ctx.fillStyle = "#cbd5e1";
+          ctx.font = "600 10.5px sans-serif";
+          ctx.textAlign = "center";
+          ctx.fillText("保险丝 (2.4A)", 160, top + 25);
+
+          drawBulb(10, bot, s.p1, "灯泡 L₁");
+          drawKnifeSwitch(10, bot - 62, state.shortSwitchClosed, "短路旁路");
+        }
+
+        ctx.restore();
+
+        // 左下角实时科学仪表小窗（电流表 + 电压表 + 课标电路符号图，位于 x: 18..435, y: h-112..h-16，绝不重叠）
+        if (state.showInfo && h >= 420) {
+          const insetY = h - 108;
+          drawAnalogMeter(18, insetY, "电流表", "A", state.needleA, 3.5, "#38bdf8");
+          drawAnalogMeter(154, insetY, "电压表", "V", state.needleV, 6.0, "#fbbf24");
+          drawSchematicInset(290, insetY, s);
+        }
+
+        drawParticles();
+        ctx.restore();
+      }
+
+      // ---------- 手势坞 ----------
+      const DOCK_ITEMS = [
+        { action: "navigate", icon: "👋", title: "左右划", hint: "切串并联/测试模式", run: () => selectPreset(state.presetIdx + 1, "手势坞") },
+        { action: "adjust", icon: "☝️", title: "上下划", hint: "增减干电池电压", run: () => stepCells(state.cells >= 4 ? -3 : 1, "手势坞") },
+        { action: "fine_tune", icon: "👉", title: "前推/后拉", hint: "调变阻器/支路/材料", run: () => stepFineTune(1, "手势坞") },
+        { action: "zoom", icon: "👐", title: "双手缩放", hint: "放大看灯丝与电子", run: () => stepZoom(state.targetZoom >= 1.5 ? -1 : 1, "手势坞") },
+        { action: "toggle_play", icon: "✊", title: "握拳/张掌", hint: "断开/闭合总开关 S", run: () => toggleMainSwitch("toggle", "手势坞") },
+        { action: "toggle_info", icon: "✌️", title: "剪刀手", hint: "显隐电表与电路图", run: () => toggleInfo("手势坞") },
+        { action: "confirm", icon: "👌", title: "OK 捏合", hint: "记录实验数据", run: () => recordExperiment("手势坞") },
+        { action: "reset", icon: "🔄", title: "双手复位", hint: "复位并换新保险丝", run: () => resetLab("手势坞") }
+      ];
+
+      function buildDock() {
+        dockEl.innerHTML = "";
+        DOCK_ITEMS.forEach((it) => {
+          const btn = document.createElement("button");
+          btn.className = "gesture-key";
+          btn.dataset.action = it.action;
+          btn.innerHTML = `<span class="g-icon">${it.icon}</span><span class="g-meta"><span class="g-title">${it.title}</span><span class="g-hint">${it.hint}</span></span>`;
+          btn.onclick = () => {
+            pulseDock(it.action);
+            it.run();
+          };
+          dockEl.appendChild(btn);
+        });
+      }
+
+      function pulseDock(action) {
+        const el = dockEl.querySelector(`[data-action="${action}"]`);
+        if (!el) return;
+        el.classList.add("pulse");
+        setTimeout(() => el.classList.remove("pulse"), 320);
+      }
+
+      // ---------- 手势 SDK + 离线键盘兜底 ----------
+      function createFallbackCtrl() {
+        const bus = new Map();
+        const fire = (name, payload) => {
+          const set = bus.get(name);
+          if (set) set.forEach((fn) => fn(payload));
+        };
+        const keyMap = {
+          ArrowRight: ["navigate", { dir: 1 }],
+          ArrowLeft: ["navigate", { dir: -1 }],
+          ArrowUp: ["adjust", { delta: 1 }],
+          ArrowDown: ["adjust", { delta: -1 }],
+          "]": ["fine_tune", { delta: 1 }],
+          "[": ["fine_tune", { delta: -1 }],
+          "=": ["zoom", { delta: 1 }],
+          "+": ["zoom", { delta: 1 }],
+          "-": ["zoom", { delta: -1 }],
+          " ": ["toggle_play", { state: "toggle" }],
+          i: ["toggle_info", {}],
+          I: ["toggle_info", {}],
+          Enter: ["confirm", {}],
+          r: ["reset", {}],
+          R: ["reset", {}]
+        };
+        return {
+          on(name, fn) {
+            if (!bus.has(name)) bus.set(name, new Set());
+            bus.get(name).add(fn);
+            return () => {};
+          },
+          connect() {
+            window.addEventListener("keydown", (ev) => {
+              if (ev.target && /INPUT|TEXTAREA|SELECT/.test(ev.target.tagName)) return;
+              if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+              const hit = keyMap[ev.key];
+              if (!hit) return;
+              ev.preventDefault();
+              fire(hit[0], Object.assign({ source_gesture_zh: "键盘模拟" }, hit[1]));
+            });
+          }
+        };
+      }
+
+      const ctrl = window.GestureControlClient
+        ? new window.GestureControlClient({ enableKeyboardFallback: true, minIntervalMs: 140 })
+        : createFallbackCtrl();
+
+      ctrl.on("status", (st) => {
+        connPillEl.classList.toggle("connected", Boolean(st.connected && st.controlEnabled));
+        connPillEl.classList.toggle("paused", Boolean(st.connected && !st.controlEnabled));
+        if (!st.connected) connTextEl.textContent = "等待手势引擎（键鼠可用）";
+        else if (!st.controlEnabled) connTextEl.textContent = "引擎已连接（暂停中）";
+        else connTextEl.textContent = "手势引擎已连接";
+      });
+
+      ctrl.on("navigate", (ev) => { pulseDock("navigate"); selectPreset(state.presetIdx + (ev.dir >= 0 ? 1 : -1), ev.source_gesture_zh); });
+      ctrl.on("adjust", (ev) => { pulseDock("adjust"); stepCells(ev.delta >= 0 ? 1 : -1, ev.source_gesture_zh); });
+      ctrl.on("fine_tune", (ev) => { pulseDock("fine_tune"); stepFineTune(ev.delta >= 0 ? 1 : -1, ev.source_gesture_zh); });
+      ctrl.on("zoom", (ev) => { pulseDock("zoom"); stepZoom(ev.delta >= 0 ? 1 : -1, ev.source_gesture_zh); });
+      ctrl.on("toggle_play", (ev) => { pulseDock("toggle_play"); toggleMainSwitch(ev.state, ev.source_gesture_zh); });
+      ctrl.on("toggle_info", (ev) => { pulseDock("toggle_info"); toggleInfo(ev.source_gesture_zh); });
+      ctrl.on("confirm", (ev) => { pulseDock("confirm"); recordExperiment(ev.source_gesture_zh); });
+      ctrl.on("reset", (ev) => { pulseDock("reset"); resetLab(ev.source_gesture_zh); });
+
+      // ---------- 连续指针流隔空捏合直拖 (__airGrab) ----------
+      function initAirGrab() {
+        if (!window.PointerStreamClient) return;
+        const ptr = new window.PointerStreamClient({ hand: "Any" });
+        const badge = document.createElement("div");
+        badge.id = "airGrabBadge";
+        badge.style.cssText = [
+          "position:absolute",
+          "right:336px",
+          "bottom:14px",
+          "z-index:18",
+          "padding:6px 12px",
+          "border-radius:999px",
+          "font-size:12px",
+          "font-weight:600",
+          "color:#e2e8f0",
+          "background:rgba(15,23,42,.78)",
+          "border:1px solid rgba(148,163,184,.28)",
+          "backdrop-filter:blur(8px)",
+          "pointer-events:none"
+        ].join(";");
+        badge.textContent = "✋ 捏合左右拉变阻器 / 上下拨总开关";
+        stageEl.appendChild(badge);
+
+        let grabbing = false, frames = 0, grabs = 0, drags = 0, dyAccum = 0;
+        const setGrabbing = (active) => {
+          grabbing = active;
+          dyAccum = 0;
+          badge.textContent = active
+            ? "✊ 已捏住电路台 · 左右滑变阻器 / 上下拨闸刀"
+            : "✋ 捏合左右拉变阻器 / 上下拨总开关";
+          badge.style.background = active ? "rgba(16,185,129,.88)" : "rgba(15,23,42,.78)";
+        };
+
+        ptr.on("frame", () => { frames += 1; });
+        ptr.on("pinchstart", () => { grabs += 1; setGrabbing(true); });
+        ptr.on("pinchend", () => setGrabbing(false));
+        ptr.on("drag", ({ dx, dy }) => {
+          if (!grabbing) return;
+          drags += 1;
+          if (PRESETS[state.presetIdx].id === "series") {
+            state.useContinuousRheo = true;
+            state.rheostatContinuous = clamp(state.rheostatContinuous - dx * 22, 0, 12);
+          }
+          dyAccum += dy;
+          if (Math.abs(dyAccum) >= 0.085) {
+            state.mainClosed = dyAccum > 0;
+            dyAccum = 0;
+            SoundFX.playSwitch();
+          }
+          syncUI();
+        });
+        ptr.connect();
+
+        window.__airGrab = {
+          client: ptr,
+          get grabbing() { return grabbing; },
+          get stats() {
+            return { frames, grabs, drags, grabbing, rheostat: state.rheostatContinuous, mainClosed: state.mainClosed };
+          },
+          reset() {
+            state.rheostatContinuous = 0;
+            state.useContinuousRheo = false;
+            syncUI();
+          }
+        };
+      }
+
+      // ---------- 界面按钮与投影快捷键 ----------
+      canvas.addEventListener("click", () => toggleMainSwitch("toggle", "画布点击"));
+      document.getElementById("btnSwitchMain").onclick = () => toggleMainSwitch("toggle", "界面按钮");
+      document.getElementById("btnFineNext").onclick = () => stepFineTune(1, "界面按钮");
+      document.getElementById("btnCellUp").onclick = () => stepCells(1, "界面按钮");
+      document.getElementById("btnCellDown").onclick = () => stepCells(-1, "界面按钮");
+      document.getElementById("btnExportRecords").onclick = (ev) => {
+        if (ev.currentTarget) ev.currentTarget.blur();
+        exportRecords();
+      };
+      document.getElementById("btnClearRecords").onclick = () => {
+        state.records = [];
+        renderRecords();
+        SoundFX.playSwitch();
+        showToast("界面按钮", "已清空实验记录");
+      };
+
+      const btnSound = document.getElementById("btnSound");
+      btnSound.onclick = () => {
+        SoundFX.enabled = !SoundFX.enabled;
+        btnSound.classList.toggle("active", SoundFX.enabled);
+        btnSound.textContent = SoundFX.enabled ? "🔊 音效" : "🔇 静音";
+      };
+
+      function toggleProjection() {
+        state.projectionMode = !state.projectionMode;
+        document.body.classList.toggle("projection-mode", state.projectionMode);
+        document.getElementById("btnProjection").classList.toggle("active", state.projectionMode);
+        setTimeout(resize, 260);
+      }
+      document.getElementById("btnProjection").onclick = toggleProjection;
+      document.getElementById("exitProjBtn").onclick = toggleProjection;
+      window.addEventListener("keydown", (ev) => {
+        if (ev.target && /INPUT|TEXTAREA|SELECT/.test(ev.target.tagName)) return;
+        if (!ev.metaKey && !ev.ctrlKey && !ev.altKey && (ev.key === "f" || ev.key === "F")) {
+          ev.preventDefault();
+          toggleProjection();
+        }
+      });
+
+      const btnChallenge = document.getElementById("btnChallenge");
+      btnChallenge.onclick = () => {
+        state.challengeMode = !state.challengeMode;
+        btnChallenge.classList.toggle("active", state.challengeMode);
+        challengeBarEl.classList.toggle("show", state.challengeMode);
+        if (state.challengeMode) {
+          const next = state.challengeDone.findIndex((v) => !v);
+          state.challengeIdx = next < 0 ? CHALLENGES.length : next;
+          challengeBarEl.classList.toggle("done", state.challengeIdx >= CHALLENGES.length);
+          challengeTextEl.textContent = state.challengeIdx >= CHALLENGES.length
+            ? "🎉 全部闯关已完成！"
+            : CHALLENGES[state.challengeIdx].text;
+          SoundFX.playSwitch();
+          checkChallenges();
+        }
+      };
+
+      function resize() {
+        const rect = stageEl.getBoundingClientRect();
+        state.width = Math.max(320, rect.width);
+        state.height = Math.max(280, rect.height);
+        state.dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.floor(state.width * state.dpr);
+        canvas.height = Math.floor(state.height * state.dpr);
+        canvas.style.width = `${state.width}px`;
+        canvas.style.height = `${state.height}px`;
+      }
+
+      let lastTs = performance.now();
+      function loop(now) {
+        const dt = Math.min(0.05, Math.max(0, (now - lastTs) / 1000));
+        lastTs = now;
+        const s = solveCircuit();
+
+        // 电子漂移速度严格正比于真实支路电流
+        state.phaseMain += s.iTotal * 92 * dt;
+        state.phaseB1 += s.i1 * 92 * dt;
+        state.phaseB2 += (s.preset === "short" ? s.iShort : s.i2) * 92 * dt;
+
+        // 指针电表阻尼摆动
+        state.needleA = lerp(state.needleA, s.iTotal, Math.min(1, dt * 12));
+        state.needleV = lerp(state.needleV, state.mainClosed ? s.uTerm : s.E, Math.min(1, dt * 12));
+        state.zoom = lerp(state.zoom, state.targetZoom, Math.min(1, dt * 9));
+
+        // 短路保险丝焦耳热累积与熔断保护
+        if (s.preset === "short" && !state.fuseBlown && s.iTotal > FUSE_LIMIT_A) {
+          state.fuseHeat += dt * 1.85;
+          if (Math.random() < 0.45) {
+            spawnBurst(state.width * 0.48, state.height * 0.34, {
+              count: 3,
+              colors: ["#f87171", "#fbbf24", "#fef08a"],
+              speed: 150,
+              size: 3.5
+            });
+          }
+          if (state.fuseHeat >= 1.0) {
+            state.fuseBlown = true;
+            state.fuseHeat = 1.0;
+            SoundFX.playFusePop();
+            spawnBurst(state.width * 0.48, state.height * 0.34, {
+              count: 26,
+              colors: ["#f87171", "#fbbf24", "#fde68a"],
+              speed: 280,
+              size: 5
+            });
+            syncUI();
+            showToast("过流熔断保护", "💥 干路电流超 2.4A，保险丝发热熔断，成功保护电源！");
+          }
+        } else {
+          state.fuseHeat = Math.max(0, state.fuseHeat - dt * 1.5);
+        }
+
+        updateParticles(dt);
+        drawScene();
+        requestAnimationFrame(loop);
+      }
+
+      window.CIRCUIT_LAB = { state, solveCircuit, selectPreset, recordExperiment, resetLab };
+
+      resize();
+      buildPresetsUI();
+      buildDock();
+      renderRecords();
+      syncUI();
+      window.addEventListener("resize", resize);
+      ctrl.connect();
+      initAirGrab();
+      requestAnimationFrame(loop);
+      setTimeout(() => {
+        showToast("欢迎使用", "八手势+隔空捏合已就绪 · 左右划切串并联，上下划调电压");
+      }, 650);
+    })();
+  </script>
+</body>
+</html>

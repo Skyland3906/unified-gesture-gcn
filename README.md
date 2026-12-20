@@ -21,13 +21,15 @@
 
 - [ ] **防误触（#1 持续实录验证中）**。已上线置信度分档确认、短窗轨迹过滤与可选课堂 V 手势唤醒门控；60 秒/300 秒合成干扰流及 39 次双帧毛刺压力集误触发均降至 **0 次**，下一步继续积累真实大课堂长时录像验证。
 - [ ] **PPT 与隔空指针跟手度（#2 持续实录验证中）**。合成右挥触发 12/12（起手均值 358 ms、决策确认 P95 66.7 ms）；连续指针新增 30 ms 速度前瞻（`xa`/`ya`）与静止死区，扫掠亚帧滞后由 21.1 ms 降至 **1.3 ms**；`/replay` 视频评测台已支持多预设同片 A/B 对比与 `.clips.json` 实录基准集导出。
-- [x] **具体课程教学场景深度定制（小学基础科学场景，#3 已完成）**：已上线「🔬 互动实验室」案例共享与上传平台（`/cases`，支持 `ScienceCase v1.1` 八手势协议、AI 提示词生成与拖拽上传 HTML），并建成 **6 个官方标杆案例**（3D 太阳系、水的三态、3D 生物光学显微镜、光的反射与折射、单摆的秘密、凸透镜成像），统一视觉体系并打通 8 类语义手势。
+- [x] **具体课程教学场景深度定制（小学基础科学场景，#3 已完成）**：已上线「🔬 互动实验室」案例共享与上传平台（`/cases`，支持 `ScienceCase v1.1` 八手势协议、AI 提示词生成与拖拽上传 HTML），并建成 **7 个官方标杆案例**（3D 太阳系、水的三态、3D 生物光学显微镜、光的反射与折射、单摆的秘密、凸透镜成像、简单电路与串并联），全案例统一拉齐连续捏合直拖与 CSV 实验记录导出。
 - [x] **面向用户的自定义手势录入与动作绑定（#4 已完成）**：Web Studio 已上线多角度引导式录制（静态 6 秒慢转 4 视角 / 动态 3 条防回手连录）、3D 视角增强与左右手镜像、秒级原型试测 + 热启动增量融合微调，支持免重启热绑定 PPT 快捷键与科学实验语义动作。
 - [x] **远距离识别精度问题（#5 核心已解决）**：已上线远距离小手候选定位与 192px 滑窗 ROI 扫描（手占画面低至 2% 仍可检出）；多距离基准测试达 **0.5m 100.00% / 1.5m 100.00% / 2.5m 100.00%**，后续可按需结合真实大教室逆光样本继续微调。
 
 ---
 
 ## 最近更新（普通日志速览）
+
+- **2026-12-20 · 7 大标杆实验室体验拉齐与「简单电路与串并联」上线**。新增第 7 套官方标杆案例「⚡ 简单电路与串并联实验室」（`/circuit`，基尔霍夫/欧姆定律实时解算串联、并联、导体/绝缘体测试及短路熔断保护，联动指针电表、标准电路符号图与微观电子流）；同步为光学（`/optics`）、单摆（`/pendulum`）与凸透镜（`/lens`）补齐 `PointerStreamClient` 连续隔空捏合直拖与带 BOM 的 CSV 实验记录导出，全套 7 大官方案例交互完全对齐。
 
 - **2026-12-20 · 分档防误触、连续指针前瞻与视频评测 A/B 对比**。新增置信度分档确认（双帧毛刺误触 39→0）与远距上划先验校准（0.5m/1.5m/2.5m 全项 100%）；连续指针新增 30 ms 速度前瞻（亚帧滞后 21.1→1.3 ms）；全 WebSocket 广播补齐 0.5s 背压超时隔离，推理几何热路径向量化提速 2.25×；`/replay` 支持多预设同片 A/B 对比与 `.clips.json` 导出，并上线前后端模块化架构与 GitHub Actions 全栈 CI。[量化报告](docs/benchmarks/BENCHMARK_REPORT.md)
 
@@ -65,7 +67,7 @@
 | [`configs/`](configs/) | 模型/训练配置（[`default.yaml`](configs/default.yaml)）与手势控电脑按键映射（[`pc_control.yaml`](configs/pc_control.yaml)） |
 | [`docs/`](docs/) | 项目文档集合：普通更新日志（[`UPDATES.md`](docs/UPDATES.md)）、开发日志（[`CHANGELOG.md`](docs/CHANGELOG.md)）、功能规划（[`ROADMAP.md`](docs/ROADMAP.md)）、量化评测报告（[`benchmarks/`](docs/benchmarks/)）与部署运维指南（[`AGENT.md`](docs/AGENT.md)、[`AGENT_DEPLOY.md`](docs/AGENT_DEPLOY.md)） |
 | [`launchers/`](launchers/) | 跨平台一键启动脚本：macOS·Linux（[`launchers/macos/`](launchers/macos/)）与 Windows（[`launchers/windows/`](launchers/windows/)），含一键全套拉起 `start_all` |
-| [`src/gesture_gcn/`](src/gesture_gcn/) | 核心源码：骨架预处理（`data/`）、GCN + 相对形状分支网络（`models/`）、训练引擎（`engine/`）、实时推理与语义动作（`inference/`）、量化评测（`evaluation/`）、桌面圆形悬浮窗（`overlay/`）、Web Studio 与 6 大教学案例（`web/`） |
+| [`src/gesture_gcn/`](src/gesture_gcn/) | 核心源码：骨架预处理（`data/`）、GCN + 相对形状分支网络（`models/`）、训练引擎（`engine/`）、实时推理与语义动作（`inference/`）、量化评测（`evaluation/`）、桌面圆形悬浮窗（`overlay/`）、Web Studio 与 7 大教学案例（`web/`） |
 | [`scripts/`](scripts/) | 命令行脚本：环境自检（`preflight_check.py`）、量化评测（`eval_benchmark.py`）、下载本地 MediaPipe 资源（`download_assets.py`）、启动网页端（`run_web.py`）、手势控电脑客户端（`pc_controller.py`）、圆形状态悬浮窗（`gesture_overlay.py`）、基准演示（`run_demo.py`）与回归探针（[`probes/`](scripts/probes/)） |
 | [`tests/`](tests/) | 自动化测试套件（模型消融、相对形状分支、自定义录入、案例平台、跨平台控制与量化基准等单测） |
 

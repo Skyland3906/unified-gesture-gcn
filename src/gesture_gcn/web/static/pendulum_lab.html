@@ -433,7 +433,10 @@
         <section class="record-card">
           <div class="card-title">
             <span>📒 实验记录 <span class="count-pill" id="recordCount">0</span></span>
-            <button class="mini-btn" id="btnClearRecords">清空</button>
+            <span style="display:inline-flex;gap:6px">
+              <button class="mini-btn" id="btnExportRecords" hidden>导出 CSV</button>
+              <button class="mini-btn" id="btnClearRecords">清空</button>
+            </span>
           </div>
           <div class="record-list" id="recordList">
             <div class="record-empty">完成 1 次全振动后捏合 OK 手势保存一组数据；改变摆长 / 质量 / 摆幅会自动重新测量。</div>
@@ -1123,6 +1126,8 @@
 
     function renderRecords() {
       recordCountEl.textContent = String(state.records.length);
+      const exportBtn = document.getElementById("btnExportRecords");
+      if (exportBtn) exportBtn.hidden = state.records.length === 0;
       if (!state.records.length) {
         recordListEl.innerHTML =
           `<div class="record-empty">完成 1 次全振动后捏合 OK 手势保存一组数据；改变摆长 / 质量 / 摆幅会自动重新测量。</div>`;
@@ -1923,6 +1928,45 @@
       }
     };
 
+    function csvCell(val) {
+      const s = String(val ?? "");
+      return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    }
+
+    function exportRecords() {
+      if (!state.records.length) return;
+      const head = "序号,摆长(cm),质量(g),释放摆幅(°),振动次数,累计时间(s),实测周期(s),理论周期(s),控制变量结论\n";
+      const body = state.records
+        .map((r) =>
+          [
+            r.idx,
+            r.L,
+            r.m,
+            r.A,
+            r.count,
+            r.total.toFixed(2),
+            r.T.toFixed(3),
+            r.T0.toFixed(3),
+            r.compare,
+          ]
+            .map(csvCell)
+            .join(",")
+        )
+        .join("\n");
+      const blob = new Blob(["\uFEFF" + head + body], { type: "text/csv;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `单摆实验记录_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    document.getElementById("btnExportRecords").onclick = (ev) => {
+      if (ev.currentTarget) ev.currentTarget.blur();
+      exportRecords();
+    };
+
     document.getElementById("btnClearRecords").onclick = () => {
       if (!state.records.length) {
         showToast("界面按钮", "暂无实验记录");
@@ -1988,10 +2032,96 @@
       // 接入手势引擎：挂载键盘兜底监听 + 连接 /ws/actions。
       // 引擎没启动时 WebSocket 会自动重连，这段时间键盘与界面按钮照常可用。
       ctrl.connect();
+      initAirGrab();
       requestAnimationFrame(loop);
       setTimeout(() => {
         showToast("欢迎使用", "八组手势全部接入 · 左右划调摆长，握拳定格，OK 捏合记录");
       }, 700);
+    }
+
+    function initAirGrab() {
+      if (!window.PointerStreamClient) return;
+      const ptr = new window.PointerStreamClient({ hand: "Any" });
+      const badge = document.createElement("div");
+      badge.id = "airGrabBadge";
+      badge.style.cssText = [
+        "position:absolute",
+        "right:16px",
+        "bottom:14px",
+        "z-index:18",
+        "padding:6px 12px",
+        "border-radius:999px",
+        "font-size:12px",
+        "font-weight:600",
+        "color:#e2e8f0",
+        "background:rgba(15,23,42,.74)",
+        "border:1px solid rgba(148,163,184,.28)",
+        "backdrop-filter:blur(8px)",
+        "pointer-events:none",
+        "transition:background .16s ease,border-color .16s ease",
+      ].join(";");
+      badge.textContent = "✋ 捏合拉起摆球调摆幅/摆长 · 张开释放计时";
+      stageEl.appendChild(badge);
+
+      let grabbing = false;
+      let frames = 0;
+      let grabs = 0;
+      let drags = 0;
+      let rawAmp = state.A;
+
+      const setGrabbing = (active) => {
+        grabbing = active;
+        badge.textContent = active
+          ? "✊ 已拉住摆球 · 左右调释放角 / 上下调摆长 · 张开松手起摆"
+          : "✋ 捏合拉起摆球调摆幅/摆长 · 张开释放计时";
+        badge.style.background = active ? "rgba(16,185,129,.88)" : "rgba(15,23,42,.74)";
+      };
+
+      ptr.on("frame", () => { frames += 1; });
+      ptr.on("pinchstart", () => {
+        grabs += 1;
+        rawAmp = state.A;
+        captureGhost();
+        state.paused = true;
+        restartFromRelease();
+        setGrabbing(true);
+        syncAll();
+      });
+      ptr.on("pinchend", () => {
+        if (!grabbing) return;
+        setGrabbing(false);
+        state.paused = false;
+        restartFromRelease();
+        SoundFX.playSwitch();
+        showToast("隔空释放", `摆长 ${Math.round(state.L * 100)} cm · 摆幅 ${state.A}° 已松手起摆，开始 10 次全振动计时`);
+        syncAll();
+      });
+      ptr.on("drag", ({ dx, dy }) => {
+        if (!grabbing) return;
+        drags += 1;
+        rawAmp = clamp(rawAmp - dx * 48, AMP_MIN, AMP_MAX);
+        state.prevA = state.A;
+        state.A = Math.round(rawAmp);
+        state.L = Math.round(clamp(state.L + dy * 1.1, LEN_MIN, LEN_MAX) * 100) / 100;
+        state.hotParam = Math.abs(dy) > Math.abs(dx) ? "len" : "amp";
+        restartFromRelease();
+        syncAll();
+      });
+      ptr.connect();
+
+      window.__airGrab = {
+        client: ptr,
+        get grabbing() { return grabbing; },
+        get stats() {
+          return { frames, grabs, drags, grabbing, L: state.L, A: state.A };
+        },
+        reset() {
+          state.L = DEFAULTS.L;
+          state.A = DEFAULTS.A;
+          restartFromRelease();
+          syncAll();
+        },
+      };
     }
 
     init();

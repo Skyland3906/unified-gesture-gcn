@@ -32,7 +32,7 @@ profiles:
       enabled: true
     auto_rules:
       - process: ["chrome", "msedge", "microsoft edge", "firefox", "safari", "arc"]
-        title: ["互动实验室", "science", "microscope", "显微镜", "太阳系", "水的三态", "案例", "实验室"]
+        title: ["互动实验室", "science", "microscope", "显微镜", "太阳系", "水的三态", "光学", "单摆", "凸透镜", "简单电路", "串并联", "案例", "实验室"]
 
   - id: idle
     name: 纯演示

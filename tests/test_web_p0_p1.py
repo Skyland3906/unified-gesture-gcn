@@ -182,17 +182,24 @@ def test_index_ships_track_driven_frame_pump(tmp_path: Path) -> None:
 
 
 def test_labs_wire_pinch_air_grab(tmp_path: Path) -> None:
-    """Both 3D labs must subscribe to the pointer stream and rotate on pinch-drag."""
+    """All 3D and 2D labs must subscribe to the pointer stream for continuous pinch-drag."""
     client = _client(tmp_path)
 
-    for route, yaw in (("/science", "targetCamYaw"), ("/microscope", "targetOrbitYaw")):
+    for route, target_prop in (
+        ("/science", "targetCamYaw"),
+        ("/microscope", "targetOrbitYaw"),
+        ("/optics", "state.targetAngle"),
+        ("/pendulum", "state.L"),
+        ("/lens", "state.u"),
+        ("/circuit", "state.rheostatContinuous"),
+    ):
         html = client.get(route).text
         assert "PointerStreamClient" in html, route
         assert "__airGrab" in html, route
         assert '"pinchstart"' in html, route
         assert '"pinchend"' in html, route
         assert '"drag"' in html, route
-        assert yaw in html, route
+        assert target_prop in html, route
 
 
 def test_partial_control_toggle_keeps_responsive_settings(tmp_path: Path) -> None:
@@ -287,6 +294,7 @@ def test_foreground_changes_respect_manual_pause(tmp_path: Path) -> None:
     client.post("/api/control/config", json={"enabled": False})
     for process, title, profile in (
         ("Google Chrome", "凸透镜成像 · 小学科学手势互动实验室", "science"),
+        ("Google Chrome", "简单电路与串并联 · 小学科学手势互动实验室", "science"),
         ("Microsoft PowerPoint", "demo.pptx", "ppt"),
     ):
         res = client.post("/api/profiles/context", json={"process": process, "title": title}).json()

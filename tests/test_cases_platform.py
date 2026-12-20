@@ -74,9 +74,9 @@ def test_validate_detects_external_cdn_and_threejs() -> None:
 def test_store_crud_and_deduplication(tmp_path: Path) -> None:
     store = TeachingCaseStore(tmp_path / "cases")
     initial = store.list_cases()
-    # 6 个官方内置案例：太阳系、水的三态、3D 生物光学显微镜、光的反射与折射、
-    # 单摆、凸透镜成像
-    assert len(initial) == 6
+    # 7 个官方内置案例：太阳系、水的三态、3D 生物光学显微镜、光的反射与折射、
+    # 单摆、凸透镜成像、简单电路与串并联
+    assert len(initial) == 7
     assert all(c["builtin"] for c in initial)
     assert [c["id"] for c in initial] == [
         "builtin-solar-3d",
@@ -85,6 +85,7 @@ def test_store_crud_and_deduplication(tmp_path: Path) -> None:
         "builtin-light-optics",
         "builtin-pendulum",
         "builtin-convex-lens",
+        "builtin-simple-circuit",
     ]
     # 每个内置案例都应声明全部 8 类语义手势（含 v1.1 新增的 fine_tune）
     for case in initial:
@@ -144,7 +145,7 @@ def test_cases_platform_api_endpoints(tmp_path: Path) -> None:
     # List built-in cases
     r_list = client.get("/api/cases")
     assert r_list.status_code == 200
-    assert r_list.json()["total"] == 6
+    assert r_list.json()["total"] == 7
 
     # Unified /science lab keeps single-button scene switcher, embedded microscope, v1.1 fine_tune, and records panel
     r_science = client.get("/science")
@@ -193,6 +194,31 @@ def test_cases_platform_api_endpoints(tmp_path: Path) -> None:
     assert r_lens.status_code == 200
     assert "凸透镜成像" in r_lens.text
 
+    # 简单电路与串并联案例应可通过 /circuit 路由访问，且完整符合 ScienceCase v1.1
+    assert "builtin-simple-circuit" in ids
+    r_circuit = client.get("/circuit")
+    assert r_circuit.status_code == 200
+    assert "简单电路与串并联" in r_circuit.text
+    circuit_manifest = extract_manifest_from_html(r_circuit.text)
+    assert circuit_manifest["id"] == "builtin-simple-circuit"
+    assert circuit_manifest["schemaVersion"] == "1.1"
+    assert len(circuit_manifest["gestures"]) == 8
+    circuit_checks = validate_case_html(r_circuit.text)
+    assert circuit_checks["offline_ready"] is True
+    assert circuit_checks["gesture_ready"] is True
+    assert circuit_checks["warnings"] == []
+
+    # 所有独立 2D 实验室均对齐 UTF-8 BOM CSV 实验记录导出能力
+    for lab_route, resp in (
+        ("/optics", r_optics),
+        ("/pendulum", r_pendulum),
+        ("/lens", r_lens),
+        ("/circuit", r_circuit),
+    ):
+        assert "btnExportRecords" in resp.text, lab_route
+        assert "function exportRecords()" in resp.text, lab_route
+        assert "text/csv;charset=utf-8" in resp.text, lab_route
+
     # Prompt generator API
     r_prompt = client.get("/api/cases/prompt-template", params={"topic": "光的反射", "grade": "小学五年级"})
     assert r_prompt.status_code == 200
@@ -218,6 +244,7 @@ def test_cases_platform_api_endpoints(tmp_path: Path) -> None:
     r_del_builtin = client.delete("/api/cases/builtin-solar-3d")
     assert r_del_builtin.status_code == 400
     assert client.delete("/api/cases/builtin-microscope-3d").status_code == 400
+    assert client.delete("/api/cases/builtin-simple-circuit").status_code == 400
 
     # Delete uploaded case
     r_del = client.delete("/api/cases/simple-circuit")

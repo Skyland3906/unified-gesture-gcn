@@ -191,6 +191,37 @@ BUILTIN_CASES: list[dict[str, Any]] = [
         },
         "created_at": 0,
     },
+    {
+        "id": "builtin-simple-circuit",
+        "title": "简单电路与串并联实验室",
+        "emoji": "⚡",
+        "grade": "小学四年级 / 初中物理",
+        "subject": "物质科学 · 电路与欧姆定律",
+        "engine": "canvas2d",
+        "author": "官方标杆案例",
+        "version": "1.1.0",
+        "summary": (
+            "基于基尔霍夫与欧姆定律实时解算串联双灯、并联独立支路、5 种导体/绝缘体测试及短路保险丝熔断保护，"
+            "联动指针式电流/电压表与微观自由电子定向漂移。"
+        ),
+        "tags": ["简单电路", "串联", "并联", "导体与绝缘体", "短路保护", "欧姆定律"],
+        "url": "/circuit",
+        "builtin": True,
+        "offline_ready": True,
+        "gesture_ready": True,
+        "warnings": [],
+        "gestures": {
+            "navigate": "左右划切换 4 大教学电路（串联 / 并联 / 导体测试 / 短路保护）",
+            "adjust": "上下划增减干电池节数（1.5V / 3.0V / 4.5V / 6.0V）",
+            "fine_tune": "前推/后拉调节滑动变阻器、并联支路开关或待测材料",
+            "zoom": "双手拉开/合拢缩放实验台观察灯丝与电子漂移",
+            "toggle_play": "握拳/张掌断开或闭合主闸刀开关 S",
+            "toggle_info": "剪刀手显示/隐藏电表、电路符号图与知识面板",
+            "confirm": "OK 捏合记录当前电压/电流/灯泡功率数据（支持 CSV 导出）",
+            "reset": "双手握拳→张掌一键复位默认电路并更换熔断保险丝",
+        },
+        "created_at": 0,
+    },
 ]
 
 _EXTERNAL_ASSET_RE = re.compile(

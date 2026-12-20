@@ -4,7 +4,17 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 const dir = path.resolve(__dirname, "../src/gesture_gcn/web/static");
-for (const file of ["index.html", "microscope_lab.html", "science_lab.html"]) {
+const htmlFiles = [
+  "index.html",
+  "cases_hub.html",
+  "science_lab.html",
+  "microscope_lab.html",
+  "optics_lab.html",
+  "pendulum_lab.html",
+  "lens_lab.html",
+  "circuit_lab.html",
+];
+for (const file of htmlFiles) {
   const html = fs.readFileSync(path.join(dir, file), "utf8");
   const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
   new vm.Script(script, {filename: file});

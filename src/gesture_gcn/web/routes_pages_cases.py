@@ -51,6 +51,13 @@ def register_page_and_case_routes(app: FastAPI, state: AppState) -> None:
     async def lens_lab() -> FileResponse:
         return FileResponse(STATIC_DIR / "lens_lab.html", headers={"Cache-Control": "no-store"})
 
+    @app.get("/circuit")
+    async def circuit_lab() -> FileResponse:
+        return FileResponse(
+            STATIC_DIR / "circuit_lab.html",
+            headers={"Cache-Control": "no-store"},
+        )
+
     @app.get("/cases")
     @app.get("/hub")
     async def cases_hub() -> FileResponse:

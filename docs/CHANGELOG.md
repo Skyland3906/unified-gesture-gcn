@@ -8,6 +8,20 @@
 
 ## 2026-12-20
 
+### 2026-12-20 13:00 | `feat`: 既有独立实验室隔空捏合/CSV 导出全面拉齐，并新增第 7 套官方标杆案例「简单电路与串并联实验室」
+
+完成互动实验室演示体验拉齐与新标杆案例建设（方向 D）：
+
+- **既有 3 套独立 2D 实验室体验拉齐（D1）**（[src/gesture_gcn/web/static/optics_lab.html](src/gesture_gcn/web/static/optics_lab.html)、[src/gesture_gcn/web/static/pendulum_lab.html](src/gesture_gcn/web/static/pendulum_lab.html)、[src/gesture_gcn/web/static/lens_lab.html](src/gesture_gcn/web/static/lens_lab.html)）：
+  - **连续隔空捏合直拖（`PointerStreamClient` + `window.__airGrab`）**：与 `/science`、`/microscope` 对齐订阅 `/ws/pointer`（自动利用 30 ms `xa`/`ya` 速度前瞻与双手缩放防串台保护），新增浮动状态指示胶囊 `#airGrabBadge`。在 `/optics` 横向捏合连续扫掠入射角 `0°–89°`；在 `/pendulum` 横向连续调释放摆幅 `5°–30°`、纵向无级调摆长 `0.20–1.00 m`（松手自动重新计时）；在 `/lens` 横向连续推拉蜡烛物距 `u`、纵向连续推拉光屏位置 `s`。
+  - **实验记录一键 CSV 导出（`#btnExportRecords` + `exportRecords()`）**：三套实验室统一补齐带 `\uFEFF` UTF-8 BOM 的离线 `Blob` CSV 下载按钮（Excel 直开中文不乱码，含双引号安全转义与 `ObjectURL` 延迟释放）。
+- **新增第 7 套官方标杆教学案例「⚡ 简单电路与串并联实验室」（D2）**（[src/gesture_gcn/web/static/circuit_lab.html](src/gesture_gcn/web/static/circuit_lab.html)）：
+  - **真实直流电路物理引擎**：100% 离线高分屏 Canvas 2D，按基尔霍夫与欧姆定律实时解算 4 大课堂预设电路——① **串联双灯**（`I = U / (r + R₁ + R₂ + Rₚ)`，展示分压变暗与单灯断路全灭）、② **并联双灯**（独立支路开关 `S₁`/`S₂` 互不干扰，干路电流 `I = I₁ + I₂`）、③ **导体与绝缘体测试**（铜片、石墨铅笔芯、盐水、塑料尺、干木条 5 种待测物）、④ **短路与保险丝保护**（闭合旁路导线 `S_short` 触发大电流脉冲，0.55 秒热熔断保险丝并发出电火花粒子与警报音效，切断电源防烧毁）。
+  - **完整 `ScienceCase v1.1` 八手势 + 连续捏合直拖**：`navigate` 切 4 大电路预设、`adjust` 增减电池节数（`1.5V–6.0V`）、`fine_tune` 调节滑动变阻器 `Rₚ` / 支路开关 / 待测材料、`zoom` 缩放观察灯丝白炽发光与微观自由电子定向漂移、`toggle_play` 开合主闸刀开关 `S`、`toggle_info` 开关指针式电流/电压表 + 国标电路符号原理图小窗、`confirm` 记录实验数据（支持 CSV 导出）、`reset` 复位并更换新保险丝；同时接入 `PointerStreamClient` 隔空捏合无级滑动变阻器滑片与点击画布元件直接交互。
+  - **课堂教学增强**：内置 5 关循序渐进「🎯 课堂互动闯关」、零外部资源的 Web Audio 拟真音效（闸刀吸合、变阻器滑擦、熔断火花、过关和弦）及 `F` 键投影纯净模式。
+- **平台路由注册、自动场景规则与回归测试**（[src/gesture_gcn/web/routes_pages_cases.py](src/gesture_gcn/web/routes_pages_cases.py)、[src/gesture_gcn/web/case_store.py](src/gesture_gcn/web/case_store.py)、[configs/profiles.yaml](configs/profiles.yaml)、[tests/test_cases_platform.py](tests/test_cases_platform.py)、[tests/test_web_p0_p1.py](tests/test_web_p0_p1.py)、[tests/pointer_sdk.cjs](tests/pointer_sdk.cjs)）：
+  - 新增 `GET /circuit` 路由与 `builtin-simple-circuit` 官方内置案例（平台官方案例扩充至 **7 套**，均受删除保护）；`configs/profiles.yaml` `science` 自动切换规则补齐光学、单摆、凸透镜与简单电路标题关键字；`pointer_sdk.cjs` 扩展为对全部 8 个静态 HTML 页面执行 `vm.Script` 内联脚本编译校验。
+
 ### 2026-12-20 11:30 | `feat/perf`: 置信度分档防误触、连续指针前瞻、远距上划 100%、全通道背压隔离、回放 A/B 对比与模块化 CI
 
 集中完成算法与评测闭环（A）、实时链路与评测台加固（B）、工程化模块解耦与全栈 CI（C）三线升级：

@@ -427,7 +427,10 @@
         <section class="record-card" id="recordCard">
           <div class="card-title">
             <span>📒 实验记录 <span class="count-pill" id="recordCount">0</span></span>
-            <button class="mini-btn" id="btnClearRecords">清空</button>
+            <span style="display:inline-flex;gap:6px">
+              <button class="mini-btn" id="btnExportRecords" hidden>导出 CSV</button>
+              <button class="mini-btn" id="btnClearRecords">清空</button>
+            </span>
           </div>
           <div class="record-list" id="recordList">
             <div class="record-empty">捏合 OK 手势记录当前数据：<br>f / u / v / s、像的性质、放大率与光屏状态。<br>没有对焦也可以记录，模糊本身就是实验现象。</div>
@@ -2272,6 +2275,8 @@
 
     function renderRecords() {
       recordCountEl.textContent = String(state.records.length);
+      const exportBtn = document.getElementById("btnExportRecords");
+      if (exportBtn) exportBtn.hidden = state.records.length === 0;
       if (!state.records.length) {
         recordListEl.innerHTML =
           `<div class="record-empty">捏合 OK 手势记录当前数据：<br>f / u / v / s、像的性质、放大率与光屏状态。<br>没有对焦也可以记录，模糊本身就是实验现象。</div>`;
@@ -2603,6 +2608,46 @@
       }
     };
 
+    function csvCell(val) {
+      const s = String(val ?? "");
+      return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    }
+
+    function exportRecords() {
+      if (!state.records.length) return;
+      const head = "序号,焦距f(cm),物距u(cm),理论像距v(cm),光屏位置s(cm),离焦量(cm),放大率,典型应用,像的性质,光屏状态\n";
+      const body = state.records
+        .map((r) =>
+          [
+            r.idx,
+            r.f,
+            r.u,
+            r.atFocus ? "∞" : fmt1(r.v),
+            fmt1(r.s),
+            r.d === null ? "—" : fmt1(r.d),
+            r.m === null ? "—" : `${r.m > 0 ? "+" : "-"}${Math.abs(r.m).toFixed(2)}x`,
+            r.app,
+            r.nature,
+            `光屏${r.screen}`,
+          ]
+            .map(csvCell)
+            .join(",")
+        )
+        .join("\n");
+      const blob = new Blob(["\uFEFF" + head + body], { type: "text/csv;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `凸透镜成像实验记录_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    document.getElementById("btnExportRecords").onclick = (ev) => {
+      if (ev.currentTarget) ev.currentTarget.blur();
+      exportRecords();
+    };
+
     document.getElementById("btnClearRecords").onclick = () => {
       if (!state.records.length) {
         showToast("界面按钮", "暂无实验记录");
@@ -2669,6 +2714,7 @@
       syncAll();
       window.addEventListener("resize", resize);
       ctrl.connect();
+      initAirGrab();
       requestAnimationFrame(loop);
       setTimeout(() => {
         showToast("欢迎使用", "八组手势已就绪 · 左右划移动蜡烛，上下划换焦距，前推后拉对焦光屏");
@@ -2684,6 +2730,71 @@
       view: () => V,
       toPx: (cm) => X(cm),
     };
+
+    function initAirGrab() {
+      if (!window.PointerStreamClient) return;
+      const ptr = new window.PointerStreamClient({ hand: "Any" });
+      const badge = document.createElement("div");
+      badge.id = "airGrabBadge";
+      badge.style.cssText = [
+        "position:absolute",
+        "right:16px",
+        "bottom:14px",
+        "z-index:18",
+        "padding:6px 12px",
+        "border-radius:999px",
+        "font-size:12px",
+        "font-weight:600",
+        "color:#e2e8f0",
+        "background:rgba(15,23,42,.74)",
+        "border:1px solid rgba(148,163,184,.28)",
+        "backdrop-filter:blur(8px)",
+        "pointer-events:none",
+        "transition:background .16s ease,border-color .16s ease",
+      ].join(";");
+      badge.textContent = "✋ 捏合左右拖蜡烛 / 上下拖光屏对焦";
+      stageEl.appendChild(badge);
+
+      let grabbing = false;
+      let frames = 0;
+      let grabs = 0;
+      let drags = 0;
+
+      const setGrabbing = (active) => {
+        grabbing = active;
+        badge.textContent = active
+          ? "✊ 已捏住光具座 · 左右移蜡烛(u) / 上下移光屏(s) · 张开释放"
+          : "✋ 捏合左右拖蜡烛 / 上下拖光屏对焦";
+        badge.style.background = active ? "rgba(16,185,129,.88)" : "rgba(15,23,42,.74)";
+      };
+
+      ptr.on("frame", () => { frames += 1; });
+      ptr.on("pinchstart", () => { grabs += 1; setGrabbing(true); });
+      ptr.on("pinchend", () => setGrabbing(false));
+      ptr.on("drag", ({ dx, dy }) => {
+        if (!grabbing) return;
+        drags += 1;
+        state.u = Math.round(clamp(state.u + dx * 65, CFG.uMin, CFG.uMax) * 2) / 2;
+        state.s = Math.round(clamp(state.s - dy * 65, CFG.sMin, CFG.sMax) * 2) / 2;
+        state.lastAdjust = Math.abs(dy) > Math.abs(dx) ? "s" : "u";
+        hotKey(state.lastAdjust);
+        syncAll();
+      });
+      ptr.connect();
+
+      window.__airGrab = {
+        client: ptr,
+        get grabbing() { return grabbing; },
+        get stats() {
+          return { frames, grabs, drags, grabbing, u: state.u, s: state.s };
+        },
+        reset() {
+          state.u = 30;
+          state.s = 15;
+          syncAll();
+        },
+      };
+    }
 
     init();
   </script>

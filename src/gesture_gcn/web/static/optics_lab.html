@@ -414,7 +414,10 @@
         <section class="record-card" id="recordCard">
           <div class="card-title">
             <span>📒 实验记录 <span class="count-pill" id="recordCount">0</span></span>
-            <button class="mini-btn" id="btnClearRecords">清空</button>
+            <span style="display:inline-flex;gap:6px">
+              <button class="mini-btn" id="btnExportRecords" hidden>导出 CSV</button>
+              <button class="mini-btn" id="btnClearRecords">清空</button>
+            </span>
           </div>
           <div class="record-list" id="recordList">
             <div class="record-empty">捏合 OK 手势记录当前实验数据，对比不同角度与介质。</div>
@@ -1692,6 +1695,8 @@
 
     function renderRecords() {
       recordCountEl.textContent = String(state.records.length);
+      const exportBtn = document.getElementById("btnExportRecords");
+      if (exportBtn) exportBtn.hidden = state.records.length === 0;
       if (!state.records.length) {
         recordListEl.innerHTML =
           `<div class="record-empty">捏合 OK 手势记录当前实验数据，对比不同角度与介质。</div>`;
@@ -2018,6 +2023,43 @@
     document.getElementById("btnMediumDown").onclick = () =>
       stepMedium(-1, "界面按钮");
 
+    function csvCell(val) {
+      const s = String(val ?? "");
+      return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    }
+
+    function exportRecords() {
+      if (!state.records.length) return;
+      const head = "序号,光路方向,介质折射率,光学现象,入射角(°),反射角(°),折射角(°)\n";
+      const body = state.records
+        .map((r) =>
+          [
+            r.idx,
+            r.dir,
+            r.n,
+            r.phenom,
+            r.angle1.toFixed(1),
+            r.angleR.toFixed(1),
+            r.angle2 === null ? "全反射(无折射光)" : r.angle2.toFixed(1),
+          ]
+            .map(csvCell)
+            .join(",")
+        )
+        .join("\n");
+      const blob = new Blob(["\uFEFF" + head + body], { type: "text/csv;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `光学反射折射实验记录_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    document.getElementById("btnExportRecords").onclick = (ev) => {
+      if (ev.currentTarget) ev.currentTarget.blur();
+      exportRecords();
+    };
+
     document.getElementById("btnClearRecords").onclick = () => {
       if (!state.records.length) {
         showToast("界面按钮", "暂无实验记录");
@@ -2073,10 +2115,73 @@
       // 接入手势引擎：挂载键盘兜底监听 + 连接 /ws/actions。
       // 引擎没启动时 WebSocket 会自动重连，这段时间键盘与界面按钮照常可用。
       ctrl.connect();
+      initAirGrab();
       requestAnimationFrame(loop);
       setTimeout(() => {
         showToast("欢迎使用", "八组手势全部接入 · 左右划调角度，上下划换介质");
       }, 700);
+    }
+
+    function initAirGrab() {
+      if (!window.PointerStreamClient) return;
+      const ptr = new window.PointerStreamClient({ hand: "Any" });
+      const badge = document.createElement("div");
+      badge.id = "airGrabBadge";
+      badge.style.cssText = [
+        "position:absolute",
+        "right:16px",
+        "bottom:14px",
+        "z-index:18",
+        "padding:6px 12px",
+        "border-radius:999px",
+        "font-size:12px",
+        "font-weight:600",
+        "color:#e2e8f0",
+        "background:rgba(15,23,42,.74)",
+        "border:1px solid rgba(148,163,184,.28)",
+        "backdrop-filter:blur(8px)",
+        "pointer-events:none",
+        "transition:background .16s ease,border-color .16s ease",
+      ].join(";");
+      badge.textContent = "✋ 捏合左右拖动可连续调入射角";
+      stageEl.appendChild(badge);
+
+      let grabbing = false;
+      let frames = 0;
+      let grabs = 0;
+      let drags = 0;
+
+      const setGrabbing = (active) => {
+        grabbing = active;
+        badge.textContent = active
+          ? "✊ 已捏住入射光线 · 左右移手调角度 · 张开释放"
+          : "✋ 捏合左右拖动可连续调入射角";
+        badge.style.background = active ? "rgba(16,185,129,.88)" : "rgba(15,23,42,.74)";
+      };
+
+      ptr.on("frame", () => { frames += 1; });
+      ptr.on("pinchstart", () => { grabs += 1; setGrabbing(true); });
+      ptr.on("pinchend", () => setGrabbing(false));
+      ptr.on("drag", ({ dx }) => {
+        if (!grabbing) return;
+        drags += 1;
+        state.targetAngle = clamp(Math.round((state.targetAngle - dx * 115) * 2) / 2, 0, 89);
+        state.stopHits.crit = false;
+        syncAll();
+      });
+      ptr.connect();
+
+      window.__airGrab = {
+        client: ptr,
+        get grabbing() { return grabbing; },
+        get stats() {
+          return { frames, grabs, drags, grabbing, angle: state.targetAngle };
+        },
+        reset() {
+          state.targetAngle = 45;
+          syncAll();
+        },
+      };
     }
 
     init();
