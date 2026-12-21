@@ -478,7 +478,7 @@
   </div>
 
   <script src="/static/vendor/three.min.js"></script>
-  <script src="/static/gesture-sdk.js?v=2"></script>
+  <script src="/static/gesture-sdk.js?v=3"></script>
   <script src="/static/science-kit.js"></script>
   <script>
     // Standardized ScienceCase v1.0 Manifest (indexed by the Teacher Platform)
@@ -494,12 +494,12 @@
       version: "2.0.0",
       offlineReady: true,
       tags: ["显微镜", "洋葱细胞", "气孔", "草履虫", "血细胞", "光学调焦", "3D"],
-      summary: "全 3D 机械联动光学显微镜实体模型 + 实时目镜活体成像：旋转粗/细准焦螺旋驱动载物台升降、转动转换器切换 4×/10×/40×/100× DIN 色环物镜，支持 8 类语义手势（v1.1 新增前推/后拉细准焦）与离线 MediaPipe 单手直驱。",
+      summary: "全 3D 机械联动光学显微镜实体模型 + 实时目镜活体成像：旋转粗/细准焦螺旋驱动载物台升降、转动转换器切换 4×/10×/40×/100× DIN 色环物镜，支持 8 类语义手势（大拇指上/下细准焦）与离线 MediaPipe 单手直驱。",
       gestures: {
         navigate: "左右划切换 4 种生物玻片",
         adjust: "上下划旋转粗准焦螺旋升降载物台",
         zoom: "双手拉开/合拢转动转换器换物镜",
-        fine_tune: "前推/后拉微调细准焦螺旋，精确对焦",
+        fine_tune: "大拇指上/下（👍/👎）微调细准焦螺旋，精确对焦",
         toggle_play: "握拳/张掌定格活体微观运动",
         toggle_info: "剪刀手开关构造标注与原理卡",
         confirm: "OK 捏合切换明场/荧光照明",
@@ -2749,7 +2749,7 @@
           { action: "navigate", icon: "👋", title: "左右划", hint: "更换载玻片 (←/→)", run: () => ctrl.emitAction("navigate", { dir: 1 }, { source_gesture: "ui_button" }) },
           { action: "adjust", icon: "⚙️", title: "上下划 / 转手", hint: "拧准焦升降载物台 (↑/↓)", run: () => ctrl.emitAction("adjust", { delta: 1 }, { source_gesture: "ui_button" }) },
           { action: "zoom", icon: "🔍", title: "双手拉开/合拢", hint: "转转换器换物镜 (+/-)", run: () => ctrl.emitAction("zoom", { delta: 1 }, { source_gesture: "ui_button" }) },
-          { action: "fine_tune", icon: "👉👈", title: "前推 / 后拉", hint: "细准焦螺旋微调 ( [ / ] )", run: () => ctrl.emitAction("fine_tune", { delta: 1 }, { source_gesture: "ui_button" }) },
+          { action: "fine_tune", icon: "👍👎", title: "大拇指上 / 下", hint: "细准焦螺旋微调 ( [ / ] )", run: () => ctrl.emitAction("fine_tune", { delta: 1 }, { source_gesture: "ui_button" }) },
           { action: "toggle_play", icon: "✊", title: "握拳 / 张掌", hint: "定格活体运动 (Space)", run: () => ctrl.emitAction("toggle_play", { state: "toggle" }, { source_gesture: "ui_button" }) },
           { action: "toggle_info", icon: "✌️", title: "剪刀手", hint: "开关标注与卡片 (I)", run: () => ctrl.emitAction("toggle_info", {}, { source_gesture: "ui_button" }) },
           { action: "confirm", icon: "👌", title: "OK 捏合", hint: "明场/荧光光源 (Enter)", run: () => ctrl.emitAction("confirm", {}, { source_gesture: "ui_button" }) },
@@ -2902,7 +2902,7 @@
         showToast(source_gesture_zh, `转动转换器 → ${spec.ringName}（总倍率 ${state.targetMag}×）`);
       });
 
-      // v1.1 新增：前推 / 后拉 = 细准焦螺旋微调（步长约为粗调焦的 1/6，用于最后那一下对准焦点）
+      // v1.1：大拇指上 / 下（👍 / 👎）= 细准焦螺旋微调（步长约为粗调焦的 1/6，支持按住连续微调）
       ctrl.on("fine_tune", ({ delta, source_gesture_zh }) => {
         pulseDockKey("fine_tune");
         const step = state.mag >= 350 ? 0.4 : 0.7;

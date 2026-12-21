@@ -249,6 +249,40 @@ def test_frontend_defaults_and_reset_thresholds() -> None:
     assert "cooldown_sec:" not in sync_block
 
 
+def test_play_pause_static_poses_require_stricter_hold_and_cooldown() -> None:
+    engine = GestureEventEngine(DEFAULT_RESPONSIVE_CONFIG.model_copy())
+    # Warm up past entry_min_buffer_frames and mark neutral seen via resting idle.
+    idle_p = _pred("static_idle", 0.95, 0.01, False, _make_motion(resting=True))
+    assert engine.process("Right", idle_p, now=1.0, buffer_frames=8) is None
+
+    # Mid-confidence fist (0.80 < 0.86) never triggers toggle_play.
+    low_fist = _pred("static_fist", 0.80, 0.01, False, _make_motion(resting=True, open_hand=False, curled=True))
+    for i in range(15):
+        assert engine.process("Right", low_fist, now=2.0 + i * 0.05, buffer_frames=10 + i) is None
+
+    # High-confidence fist must hold >= 8 frames AND >= 0.45 s.
+    hi_fist = _pred("static_fist", 0.94, 0.01, False, _make_motion(resting=True, open_hand=False, curled=True))
+    for i in range(7):
+        assert engine.process("Right", hi_fist, now=5.0 + i * 0.08, buffer_frames=20 + i) is None
+    fired_fist = engine.process("Right", hi_fist, now=5.0 + 7 * 0.08, buffer_frames=27)
+    assert fired_fist is not None and fired_fist["gesture"] == "static_fist"
+
+    # Switching straight to open palm inside 1.20 s cooldown is suppressed.
+    hi_palm = _pred("static_open_palm", 0.95, 0.01, False, _make_motion(resting=True, open_hand=True))
+    # Prime rest_frames >= 9 first (all inside the cooldown window).
+    for i in range(10):
+        assert engine.process("Right", hi_palm, now=5.70 + i * 0.05, buffer_frames=30 + i) is None
+
+    # After cooldown expires (> 6.76 s), steady open palm fires after >= 8 frames and >= 0.45 s.
+    fired_palm = None
+    for i in range(12):
+        ev = engine.process("Right", hi_palm, now=6.90 + i * 0.07, buffer_frames=40 + i)
+        if ev is not None:
+            fired_palm = ev
+            break
+    assert fired_palm is not None and fired_palm["gesture"] == "static_open_palm"
+
+
 def test_control_config_api_supports_gentle_guard_fields(tmp_path: Path) -> None:
     app = create_app(
         checkpoint_path=Path(__file__).resolve().parents[1] / "checkpoints/unified_gesture_gcn.pt",

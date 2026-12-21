@@ -109,6 +109,12 @@ class ControlConfig(BaseModel):
     # Anti-conflict guards for single-hand static poses that share a shape with two-hand combos
     dual_conflict_static_dwell_sec: float | None = Field(default=None, ge=0.0, le=2.0)
     post_two_hand_cooldown_sec: float = Field(default=0.60, ge=0.0, le=3.0)
+    # Stricter gating for static_open_palm / static_fist (toggle_play) so raising/lowering hands
+    # does not accidentally pause or resume interactive simulations.
+    play_pause_confidence_threshold: float | None = Field(default=None, ge=0.30, le=0.99)
+    play_pause_hold_frames: int | None = Field(default=None, ge=1, le=30)
+    play_pause_dwell_sec: float | None = Field(default=None, ge=0.0, le=3.0)
+    play_pause_cooldown_sec: float | None = Field(default=None, ge=0.1, le=5.0)
     # --- Gentle false-trigger protection (opt-in on bare ControlConfig; on in DEFAULT_RESPONSIVE_CONFIG) ---
     return_stroke_guard: bool = False
     recovery_opposite_cooldown_sec: float | None = Field(default=None, ge=0.05, le=5.0)
@@ -122,6 +128,14 @@ class ControlConfig(BaseModel):
     active_zone_margin_x: float | None = Field(default=None, ge=0.0, le=0.4)
     active_zone_margin_top: float | None = Field(default=None, ge=0.0, le=0.4)
     active_zone_margin_bottom: float | None = Field(default=None, ge=0.0, le=0.4)
+    # Legacy Z-axis push/pull (retained in model/recognizer, disabled by default in live preset
+    # now that fine_tune is driven by static_thumb_up / static_thumb_down).
+    enable_depth_push_pull: bool = True
+    # Hold-to-repeat fine-tune parameters for static_thumb_up (👍) / static_thumb_down (👎).
+    thumb_hold_frames: int | None = Field(default=None, ge=1, le=30)
+    thumb_dwell_sec: float | None = Field(default=None, ge=0.0, le=3.0)
+    thumb_repeat_initial_delay_sec: float | None = Field(default=None, ge=0.1, le=5.0)
+    thumb_repeat_interval_sec: float | None = Field(default=None, ge=0.1, le=5.0)
 
     def hold_frames_for(self, is_dynamic: bool) -> int:
         if is_dynamic and self.dynamic_hold_frames is not None:
@@ -176,6 +190,15 @@ DEFAULT_RESPONSIVE_CONFIG = ControlConfig(
     active_zone_margin_x=0.08,
     active_zone_margin_top=0.04,
     active_zone_margin_bottom=0.16,
+    play_pause_confidence_threshold=0.86,
+    play_pause_hold_frames=8,
+    play_pause_dwell_sec=0.45,
+    play_pause_cooldown_sec=1.20,
+    enable_depth_push_pull=False,
+    thumb_hold_frames=4,
+    thumb_dwell_sec=0.22,
+    thumb_repeat_initial_delay_sec=0.55,
+    thumb_repeat_interval_sec=0.42,
 )
 
 
@@ -198,6 +221,8 @@ class _HandTracker:
     last_dynamic_trigger_ts: float = 0.0
     last_guard_reason: str = ""
     latched_static_label: str = ""
+    thumb_repeat_count: int = 0
+    thumb_last_repeat_ts: float = 0.0
     latest_label: str = ""
     latest_conf: float = 0.0
     latest_ts: float = 0.0
@@ -221,6 +246,10 @@ TWO_HAND_PEACE_COOLDOWN: float = 1.20      # Min seconds between consecutive two
 TWO_HAND_OK_HOLD_FRAMES: int = 3           # Consecutive frames of both-hand OK pinch (👌👌) to trigger toggle_hand_direct
 TWO_HAND_OK_COOLDOWN: float = 1.20         # Min seconds between consecutive two-hand OK triggers
 DUAL_CONFLICT_STATIC_GESTURES: frozenset[str] = frozenset({"static_peace", "static_ok_pinch"})
+PLAY_PAUSE_STATIC_GESTURES: frozenset[str] = frozenset({"static_open_palm", "static_fist"})
+THUMB_FINE_TUNE_GESTURES: frozenset[str] = frozenset({"static_thumb_up", "static_thumb_down"})
+LEGACY_DEPTH_GESTURES: frozenset[str] = frozenset({"dynamic_push", "dynamic_pull"})
+THUMB_SWITCH_COOLDOWN_SEC: float = 0.30
 OK_PINCH_STATIC_MAX_MOTION_ENERGY: float = 0.06  # Moving pinch = air-drag rotation, not static OK toggle
 
 
@@ -460,7 +489,14 @@ class GestureEventEngine:
         rc = _palm_center_2d(right_landmarks)
         raw_dist = math.hypot(rc[0] - lc[0], rc[1] - lc[1])
 
-        is_both_fist = left_open <= TWO_HAND_FIST_MAX and right_open <= TWO_HAND_FIST_MAX
+        left_is_thumb = bool(getattr(getattr(left_pred, "motion", None), "thumb_pose", None))
+        right_is_thumb = bool(getattr(getattr(right_pred, "motion", None), "thumb_pose", None))
+        is_both_fist = (
+            left_open <= TWO_HAND_FIST_MAX
+            and right_open <= TWO_HAND_FIST_MAX
+            and not left_is_thumb
+            and not right_is_thumb
+        )
         is_either_fist = (
             left_open < TWO_HAND_OPEN_MIN
             or right_open < TWO_HAND_OPEN_MIN
@@ -855,7 +891,12 @@ class GestureEventEngine:
             tr.rest_frames = tr.rest_frames + 1 if motion.resting else 0
 
         # Track whether the hand has visited a neutral state since entering frame.
-        if (
+        # Do not count a geometric thumbs-up/down pose (which the 12-class GCN maps to static_idle)
+        # as neutral, so entering the frame already forming 👍/👎 still honours entry holdoff.
+        has_thumb_pose = (
+            motion is not None and motion.thumb_pose in THUMB_FINE_TUNE_GESTURES
+        )
+        if not has_thumb_pose and (
             pred.label in IDLE_LABELS
             or pred.confidence < self.config.confidence_threshold
             or (motion is not None and motion.resting and pred.label == "static_open_palm")
@@ -888,6 +929,7 @@ class GestureEventEngine:
             return None
 
         early = False
+        thumb_geo = False
         if motion is not None:
             # One physical stroke must not repeatedly trigger as windows slide.
             if tr.rest_frames >= 3 and tr.stroke.startswith("dynamic_swipe_"):
@@ -897,6 +939,22 @@ class GestureEventEngine:
             if tr.stroke in ("dynamic_push", "dynamic_pull") and abs(motion.scale_change) < 0.08:
                 tr.stroke = ""
             if (
+                motion.thumb_pose in THUMB_FINE_TUNE_GESTURES
+                and motion.resting
+                and (
+                    pred.label in IDLE_LABELS
+                    or pred.label in ("static_fist", "dynamic_grab_close")
+                    or pred.label in THUMB_FINE_TUNE_GESTURES
+                )
+            ):
+                thumb_geo = True
+                pred = replace(
+                    pred,
+                    label=motion.thumb_pose,
+                    confidence=max(float(motion.thumb_score), 0.90),
+                    is_dynamic=False,
+                )
+            elif (
                 motion.swipe and motion.swipe in pred.probabilities
                 and (pred.label == "static_open_palm" or pred.label.startswith("dynamic_swipe_"))
                 and pred.label not in IDLE_LABELS
@@ -913,6 +971,9 @@ class GestureEventEngine:
                     not motion.open_hand or motion.swipe != pred.label
                 ))
                 or (pred.label == "static_peace" and not motion.peace)
+                or (pred.label in THUMB_FINE_TUNE_GESTURES and (
+                    not motion.resting or motion.thumb_pose != pred.label
+                ))
                 or (pred.label == "static_open_palm" and (
                     tr.rest_frames < 9 or not motion.open_hand
                     or abs(motion.scale_change) > 0.10
@@ -924,7 +985,17 @@ class GestureEventEngine:
             )
             if blocked:
                 self._reset_streak(tr)
+                if tr.latched_static_label in THUMB_FINE_TUNE_GESTURES:
+                    tr.latched_static_label = ""
+                    tr.thumb_repeat_count = 0
+                    tr.thumb_last_repeat_ts = 0.0
                 return None
+
+        # Legacy Z-axis push/pull gate: retained in model & recognizer, disabled when
+        # enable_depth_push_pull is False (default in live server preset).
+        if not self.config.enable_depth_push_pull and pred.label in LEGACY_DEPTH_GESTURES:
+            self._reset_streak(tr)
+            return None
 
         # Ignore idle/background poses and release any latched static gesture
         # P0-6: dynamic swipes use a lower acceptance bar than static poses
@@ -1064,13 +1135,51 @@ class GestureEventEngine:
         eff_threshold = self.config.confidence_threshold
         if is_dynamic_pred:
             eff_threshold = min(eff_threshold, self.config.dynamic_confidence_threshold)
+        is_play_pause_pose = pred.label in PLAY_PAUSE_STATIC_GESTURES
+        if is_play_pause_pose and self.config.play_pause_confidence_threshold is not None:
+            eff_threshold = max(eff_threshold, float(self.config.play_pause_confidence_threshold))
         if pred.label in IDLE_LABELS or pred.confidence < eff_threshold:
             tr.streak_label = ""
             tr.streak_count = 0
             tr.streak_start_ts = 0.0
             if pred.label in IDLE_LABELS:
                 tr.latched_static_label = ""
+                tr.thumb_repeat_count = 0
+                tr.thumb_last_repeat_ts = 0.0
             return None
+
+        is_thumb_pose = pred.label in THUMB_FINE_TUNE_GESTURES
+        # Hold-to-repeat for thumbs-up / thumbs-down (👍 / 👎): once the initial trigger has
+        # latched, keeping the pose steady repeats fine-tune steps at a controlled cadence.
+        if is_thumb_pose and tr.latched_static_label == pred.label:
+            repeat_delay = (
+                self.config.thumb_repeat_initial_delay_sec
+                if tr.thumb_repeat_count <= 1
+                else self.config.thumb_repeat_interval_sec
+            )
+            if repeat_delay is None or repeat_delay <= 0.0:
+                return None
+            if (ts - tr.thumb_last_repeat_ts) < float(repeat_delay):
+                return None
+            if not self._burst_allows(ts):
+                return None
+            tr.thumb_repeat_count += 1
+            tr.thumb_last_repeat_ts = ts
+            tr.last_trigger_ts = ts
+            tr.last_trigger_label = pred.label
+            tr.still_frames = 0
+            self._trigger_times.append(ts)
+            return {
+                "event": "gesture_triggered",
+                "hand": hand,
+                "gesture": pred.label,
+                "confidence_source": "geometry" if thumb_geo else "model",
+                "confidence": round(pred.confidence, 4),
+                "is_dynamic": False,
+                "motion_energy": pred.motion_energy,
+                "repeat": tr.thumb_repeat_count - 1,
+                "timestamp": round(ts, 3),
+            }
 
         # Suppress immediate opposite-direction return stroke (e.g. swipe_right -> returning hand left).
         # Dynamic gestures get a shorter opposite lock so an intentional reversal is not swallowed.
@@ -1084,7 +1193,25 @@ class GestureEventEngine:
             tr.streak_start_ts = 0.0
             return None
 
-        if (ts - tr.last_trigger_ts) < self.config.cooldown_for(is_dynamic_pred):
+        if (
+            is_play_pause_pose
+            and tr.last_trigger_label in PLAY_PAUSE_STATIC_GESTURES
+            and self.config.play_pause_cooldown_sec is not None
+            and (ts - tr.last_trigger_ts) < float(self.config.play_pause_cooldown_sec)
+        ):
+            tr.streak_label = ""
+            tr.streak_count = 0
+            tr.streak_start_ts = 0.0
+            return None
+
+        eff_cooldown = self.config.cooldown_for(is_dynamic_pred)
+        if (
+            is_thumb_pose
+            and tr.last_trigger_label in THUMB_FINE_TUNE_GESTURES
+            and pred.label != tr.last_trigger_label
+        ):
+            eff_cooldown = min(eff_cooldown, THUMB_SWITCH_COOLDOWN_SEC)
+        if (ts - tr.last_trigger_ts) < eff_cooldown:
             tr.streak_label = ""
             tr.streak_count = 0
             tr.streak_start_ts = 0.0
@@ -1098,9 +1225,31 @@ class GestureEventEngine:
             tr.streak_start_ts = ts
             if tr.latched_static_label and pred.label != tr.latched_static_label:
                 tr.latched_static_label = ""
+                tr.thumb_repeat_count = 0
+                tr.thumb_last_repeat_ts = 0.0
 
         required = self.config.required_frames(is_dynamic_pred, pred.confidence)
+        if is_play_pause_pose and self.config.play_pause_hold_frames is not None:
+            required = max(required, int(self.config.play_pause_hold_frames))
+        if is_thumb_pose and self.config.thumb_hold_frames is not None:
+            required = max(required, int(self.config.thumb_hold_frames))
         if tr.streak_count < required and not self._fast_path_allows(pred, is_dynamic_pred):
+            return None
+
+        if (
+            is_thumb_pose
+            and self.config.thumb_dwell_sec is not None
+            and self.config.thumb_dwell_sec > 0.0
+            and (ts - tr.streak_start_ts) < float(self.config.thumb_dwell_sec)
+        ):
+            return None
+
+        if (
+            is_play_pause_pose
+            and self.config.play_pause_dwell_sec is not None
+            and self.config.play_pause_dwell_sec > 0.0
+            and (ts - tr.streak_start_ts) < float(self.config.play_pause_dwell_sec)
+        ):
             return None
 
         dwell_sec = self.config.dual_conflict_static_dwell_sec
@@ -1150,13 +1299,19 @@ class GestureEventEngine:
         tr.streak_start_ts = 0.0
         if not is_dynamic_gesture:
             tr.latched_static_label = pred.label
+            if is_thumb_pose:
+                tr.thumb_repeat_count = 1
+                tr.thumb_last_repeat_ts = ts
+            else:
+                tr.thumb_repeat_count = 0
+                tr.thumb_last_repeat_ts = 0.0
         self._trigger_times.append(ts)
 
         return {
             "event": "gesture_triggered",
             "hand": hand,
             "gesture": pred.label,
-            "confidence_source": "trajectory" if early else "model",
+            "confidence_source": "trajectory" if early else ("geometry" if thumb_geo else "model"),
             "confidence": round(pred.confidence, 4),
             "is_dynamic": bool(is_dynamic_gesture),
             "motion_energy": pred.motion_energy,

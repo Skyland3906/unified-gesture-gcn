@@ -1101,14 +1101,39 @@ def test_semantic_actions_api_and_science_lab(tmp_path: Path) -> None:
         {
             "event": "gesture_triggered",
             "hand": "Right",
-            "gesture": "dynamic_push",
-            "confidence": 0.91,
+            "gesture": "static_thumb_up",
+            "confidence": 0.94,
             "timestamp": 1235.0,
         }
     )
     assert evt_ft is not None
     assert evt_ft["action"] == "fine_tune"
     assert evt_ft["params"] == {"delta": 1}
+    evt_ft_down = translate_gesture_event(
+        {
+            "event": "gesture_triggered",
+            "hand": "Right",
+            "gesture": "static_thumb_down",
+            "confidence": 0.93,
+            "timestamp": 1235.5,
+        }
+    )
+    assert evt_ft_down is not None
+    assert evt_ft_down["action"] == "fine_tune"
+    assert evt_ft_down["params"] == {"delta": -1}
+    # Legacy Z-axis push/pull is unbound from fine_tune by default
+    assert (
+        translate_gesture_event(
+            {
+                "event": "gesture_triggered",
+                "hand": "Right",
+                "gesture": "dynamic_push",
+                "confidence": 0.91,
+                "timestamp": 1236.0,
+            }
+        )
+        is None
+    )
     assert translate_gesture_event({"event": "connected"}) is None
 
     app = create_app(

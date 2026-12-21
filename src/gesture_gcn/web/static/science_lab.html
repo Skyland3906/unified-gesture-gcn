@@ -833,7 +833,7 @@
         <div class="preset-strip" id="presetStrip"></div>
         <!-- Classroom Challenge Banner (cleanly stacked below presets) -->
         <div class="challenge-bar" id="challengeBar">
-          <span class="challenge-badge" id="challengeBadge">任务 1/6</span>
+          <span class="challenge-badge" id="challengeBadge">任务 1/5</span>
           <span class="challenge-text" id="challengeText"></span>
           <button class="challenge-next" id="btnNextChallenge">换一题 →</button>
         </div>
@@ -866,7 +866,7 @@
           <div class="record-list" id="recordList">
             <div class="record-empty">
               捏合 OK 手势记录当前状态：<br>
-              太阳系记录地球节气与公转角度，水的三态记录温度与物态。<br>
+              记录温度与物态，最多 8 个曲线采样点。<br>
               记录会自动带上场景与时刻，可清空后重新采集。
             </div>
           </div>
@@ -880,7 +880,7 @@
 
   <!-- Local Offline Three.js + Gesture Interaction SDK -->
   <script src="/static/vendor/three.min.js" onerror="this.onerror=null;this.src='./vendor/three.min.js'"></script>
-  <script src="/static/gesture-sdk.js?v=2" onerror="this.onerror=null;this.src='./gesture-sdk.js?v=2'"></script>
+  <script src="/static/gesture-sdk.js?v=3" onerror="this.onerror=null;this.src='./gesture-sdk.js?v=3'"></script>
   <script src="/static/science-kit.js" onerror="this.onerror=null;this.src='./science-kit.js'"></script>
   <script>
     (function () {
@@ -1327,9 +1327,9 @@
         dragging: false,
         dragStartX: 0,
         dragStartY: 0,
-        // v1.1: OK 捏合在地球公转轨道钉金色节气观察点旗标（上限 6，投影纯净模式可见）
-        marks: [],
-        markSeq: 0,
+        // Smooth transition state for the active-planet highlight reticle
+        reticleAnim: { fromIdx: 0, toIdx: 0, fromSnap: null, elapsed: 1, duration: 0.48, rotAngle: 0 },
+        lastReticle: null,
         // Three.js objects
         ready: false,
         renderer: null,
@@ -1848,6 +1848,45 @@
               tiltGroup.add(ringMesh);
             }
 
+            // Active-follow highlight ring (3D equatorial halo around the planet)
+            const focusRadius = p.rings
+              ? p.radius * 2.62
+              : p.faintRing
+              ? p.radius * 2.02
+              : p.radius * 1.48;
+            const focusRingGroup = new THREE.Group();
+            const focusMainMat = new THREE.MeshBasicMaterial({
+              color: 0x38bdf8,
+              side: THREE.DoubleSide,
+              transparent: true,
+              opacity: 0.72,
+              blending: THREE.AdditiveBlending,
+              depthWrite: false,
+            });
+            const focusMainRing = new THREE.Mesh(
+              new THREE.RingGeometry(focusRadius, focusRadius + Math.max(0.16, p.radius * 0.11), 64),
+              focusMainMat
+            );
+            focusMainRing.rotation.x = Math.PI / 2;
+            focusRingGroup.add(focusMainRing);
+
+            const focusOuterMat = new THREE.MeshBasicMaterial({
+              color: 0x7dd3fc,
+              side: THREE.DoubleSide,
+              transparent: true,
+              opacity: 0.34,
+              blending: THREE.AdditiveBlending,
+              depthWrite: false,
+            });
+            const focusOuterRing = new THREE.Mesh(
+              new THREE.RingGeometry(focusRadius * 1.13, focusRadius * 1.13 + Math.max(0.10, p.radius * 0.06), 64),
+              focusOuterMat
+            );
+            focusOuterRing.rotation.x = Math.PI / 2;
+            focusRingGroup.add(focusOuterRing);
+            focusRingGroup.visible = false;
+            orbitGroup.add(focusRingGroup);
+
             solar.planetNodes.push({
               orbitGroup,
               tiltGroup,
@@ -1857,6 +1896,9 @@
               sunRaysGroup,
               moonGroup,
               moonMesh,
+              focusRingGroup,
+              focusMainMat,
+              focusOuterMat,
             });
           }
 
@@ -2051,10 +2093,30 @@
             if (node.cloudMesh) node.cloudMesh.rotation.y += dt * p.spinSpeed * 1.18 * solar.speedScale;
           }
 
-          // Highlight selected orbit
+          // Smoothly transition selected orbit line & 3D halo ring (runs even while paused)
           const isSel = solar.selectedIdx === i;
-          node.orbitLine.material.color.setHex(isSel ? 0x38bdf8 : 0x64748b);
-          node.orbitLine.material.opacity = isSel ? 0.78 : state.showInfo ? 0.26 : 0.10;
+          const targetAlpha = isSel ? 1.0 : 0.0;
+          node.focusAlpha = (node.focusAlpha || 0) + (targetAlpha - (node.focusAlpha || 0)) * Math.min(1, dt * 6.5);
+          if (Math.abs(node.focusAlpha - targetAlpha) < 0.004) node.focusAlpha = targetAlpha;
+          const aFocus = node.focusAlpha;
+
+          if (!node._orbitColorIdle) node._orbitColorIdle = new THREE.Color(0x64748b);
+          if (!node._orbitColorSel) node._orbitColorSel = new THREE.Color(0x38bdf8);
+          node.orbitLine.material.color.copy(node._orbitColorIdle).lerp(node._orbitColorSel, aFocus);
+          const baseOrbitOpacity = state.showInfo ? 0.26 : 0.10;
+          node.orbitLine.material.opacity = baseOrbitOpacity + (0.78 - baseOrbitOpacity) * aFocus;
+
+          if (node.focusRingGroup) {
+            node.focusRingGroup.visible = aFocus > 0.01;
+            if (aFocus > 0.01) {
+              const pulse = 0.5 + 0.5 * Math.sin(state.time * 4.0);
+              const introScale = 1.0 + (1.0 - aFocus) * (isSel ? 0.55 : -0.18);
+              const s = introScale * (1.0 + 0.04 * pulse);
+              node.focusRingGroup.scale.set(s, 1, s);
+              node.focusMainMat.opacity = aFocus * (0.58 + 0.30 * pulse);
+              node.focusOuterMat.opacity = aFocus * (0.18 + 0.24 * pulse);
+            }
+          }
 
           if (p.id === "earth") {
             const moonDist = 4.6;
@@ -2070,22 +2132,26 @@
           }
         }
 
-        // Smooth 3D camera tracking
+        // Smooth 3D camera tracking — Sun stays anchored at screen center while
+        // the camera orbits at a fixed side-rear angle following the selected planet.
         const desiredTarget = new THREE.Vector3(0, 0, 0);
+        solar.lookTarget.lerp(desiredTarget, Math.min(1, dt * 5.5));
+
         let baseDist = 148;
+        let cameraYaw = solar.camYaw;
         if (solar.selectedIdx > 0) {
           const p = PLANETS[solar.selectedIdx];
           const node = solar.planetNodes[solar.selectedIdx];
-          desiredTarget.copy(node.orbitGroup.position);
-          baseDist = p.id === "earth" ? 13.5 : Math.max(10.5, p.radius * 5.6);
+          cameraYaw = Math.atan2(node.orbitGroup.position.x, node.orbitGroup.position.z) + solar.camYaw;
+          baseDist = Math.max(50, p.orbit * 2.1);
         }
-        solar.lookTarget.lerp(desiredTarget, Math.min(1, dt * 5.5));
-
         const camDist = baseDist / Math.max(0.55, solar.zoom);
-        const cx = solar.lookTarget.x + camDist * Math.cos(solar.camPitch) * Math.sin(solar.camYaw);
-        const cy = solar.lookTarget.y + camDist * Math.sin(solar.camPitch);
-        const cz = solar.lookTarget.z + camDist * Math.cos(solar.camPitch) * Math.cos(solar.camYaw);
-        solar.camera.position.set(cx, cy, cz);
+        const desiredCamPos = new THREE.Vector3(
+          solar.lookTarget.x + camDist * Math.cos(solar.camPitch) * Math.sin(cameraYaw),
+          solar.lookTarget.y + camDist * Math.sin(solar.camPitch),
+          solar.lookTarget.z + camDist * Math.cos(solar.camPitch) * Math.cos(cameraYaw)
+        );
+        solar.camera.position.lerp(desiredCamPos, Math.min(1, dt * 6.5));
         solar.camera.lookAt(solar.lookTarget);
       }
 
@@ -2168,45 +2234,82 @@
           }
         }
 
-        // v1.1: 地球公转轨道上的金色节气观察点旗标（投影纯净模式依然可见）
-        if (solar.marks.length > 0) {
-          const eo = PLANETS[3].orbit;
-          for (const mk of solar.marks) {
-            const baseWorld = new THREE.Vector3(Math.cos(mk.angle) * eo, 0.0, -Math.sin(mk.angle) * eo);
-            const tipWorld = new THREE.Vector3(Math.cos(mk.angle) * eo, 2.6, -Math.sin(mk.angle) * eo);
-            const bSc = project3DToScreen(baseWorld);
-            const tSc = project3DToScreen(tipWorld);
-            if (!bSc.visible || !tSc.visible) continue;
-            if (tSc.x < -40 || tSc.x > w + 40 || tSc.y < -30 || tSc.y > h + 30) continue;
+        // Flying 2D highlight reticle — glides smoothly between planets on switch
+        const anim = solar.reticleAnim;
+        if (anim.elapsed < anim.duration) {
+          anim.elapsed = Math.min(anim.duration, anim.elapsed + dt);
+        }
+        const rawT = anim.duration > 0 ? Math.min(1, anim.elapsed / anim.duration) : 1;
+        const ease = 1 - Math.pow(1 - rawT, 3);
+        const flyArc = Math.sin(rawT * Math.PI);
 
-            ctx.save();
-            ctx.strokeStyle = "#fbbf24";
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            ctx.moveTo(bSc.x, bSc.y);
-            ctx.lineTo(tSc.x, tSc.y);
-            ctx.stroke();
-
-            ctx.fillStyle = "rgba(251, 191, 36, 0.28)";
-            ctx.beginPath();
-            ctx.arc(bSc.x, bSc.y, 7, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.fillStyle = "#fde047";
-            ctx.beginPath();
-            ctx.arc(bSc.x, bSc.y, 3.2, 0, Math.PI * 2);
-            ctx.fill();
-            ctx.restore();
-
-            hudPill(ctx, `🚩 #${mk.seq} ${mk.shortName}`, tSc.x, tSc.y - 11, {
-              font: "700 11px sans-serif",
-              color: "#fef08a",
-              bg: "rgba(38, 26, 6, 0.88)",
-              border: "rgba(251, 191, 36, 0.72)",
-              glow: "rgba(251, 191, 36, 0.45)",
-              height: 22,
-              padX: 9,
-            });
+        function planetReticleTarget(idx) {
+          if (idx <= 0 || idx >= PLANETS.length || !solar.planetNodes[idx]) {
+            return { x: w * 0.5, y: h * 0.5, r: 12, visible: true };
           }
+          const p = PLANETS[idx];
+          const nd = solar.planetNodes[idx];
+          const cSc = project3DToScreen(nd.orbitGroup.position);
+          const topWorld = nd.orbitGroup.position.clone().add(new THREE.Vector3(0, p.radius, 0));
+          const tSc = project3DToScreen(topWorld);
+          const pxRadius = tSc.visible ? Math.hypot(tSc.x - cSc.x, tSc.y - cSc.y) : 20;
+          const ringFactor = p.rings ? 1.85 : p.faintRing ? 1.55 : 1.38;
+          return {
+            x: cSc.x,
+            y: cSc.y,
+            r: Math.max(20, Math.min(200, pxRadius * ringFactor)),
+            visible: cSc.visible && cSc.x > -200 && cSc.x < w + 200 && cSc.y > -200 && cSc.y < h + 200,
+          };
+        }
+
+        const toTarget = planetReticleTarget(anim.toIdx);
+        const fromTarget = anim.fromSnap || planetReticleTarget(anim.fromIdx);
+        const rx = fromTarget.x + (toTarget.x - fromTarget.x) * ease;
+        const ry = fromTarget.y + (toTarget.y - fromTarget.y) * ease;
+        const rr = fromTarget.r + (toTarget.r - fromTarget.r) * ease + flyArc * 14;
+        const fade =
+          anim.toIdx === 0
+            ? (anim.fromIdx === 0 ? 0 : 1 - ease)
+            : (anim.fromIdx === 0 ? ease : 1);
+        solar.lastReticle = { x: rx, y: ry, r: rr, alpha: fade };
+
+        if (!state.paused || rawT < 1) {
+          anim.rotAngle += dt * (0.42 + flyArc * 2.6);
+        }
+        if (fade > 0.01 && (toTarget.visible || rawT < 1)) {
+          const pulse = 0.5 + 0.5 * Math.sin(state.time * 4.0);
+          ctx.save();
+          ctx.globalAlpha = fade;
+          ctx.translate(rx, ry);
+          ctx.shadowColor = "rgba(56, 189, 248, 0.78)";
+          ctx.shadowBlur = 10 + 6 * pulse + flyArc * 12;
+          ctx.strokeStyle = `rgba(125, 211, 252, ${(0.62 + 0.28 * pulse + flyArc * 0.1).toFixed(2)})`;
+          ctx.lineWidth = 1.9 + flyArc * 0.8;
+          ctx.beginPath();
+          ctx.arc(0, 0, Math.max(8, rr), 0, Math.PI * 2);
+          ctx.stroke();
+
+          ctx.save();
+          ctx.rotate(anim.rotAngle);
+          ctx.setLineDash([7, 7]);
+          ctx.strokeStyle = `rgba(56, 189, 248, ${(0.40 + 0.25 * pulse + flyArc * 0.2).toFixed(2)})`;
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.arc(0, 0, Math.max(12, rr + 6), 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.restore();
+
+          ctx.strokeStyle = "rgba(186, 230, 253, 0.88)";
+          ctx.lineWidth = 2;
+          for (let k = 0; k < 4; k++) {
+            const ang = (k * Math.PI) / 2;
+            ctx.beginPath();
+            ctx.moveTo(Math.cos(ang) * (rr - 3), Math.sin(ang) * (rr - 3));
+            ctx.lineTo(Math.cos(ang) * (rr + 9), Math.sin(ang) * (rr + 9));
+            ctx.stroke();
+          }
+          ctx.restore();
         }
 
         // Earth Live Inset Widgets: ☀️ 操场立竿见影 + 🌙 实时月相
@@ -3498,17 +3601,12 @@
         },
         {
           scene: "solar",
-          text: "观察地球公转至【北半球夏至】（操场影子最短）并用「握拳」定格画面！",
+          text: "观察地球公转至【北半球夏至】（操场影子最短）并「握拳」稳住定格画面！",
           check: () =>
             state.activeScene === "solar" &&
             solar.selectedIdx === 3 &&
             state.paused &&
             getEarthSeasonInfo(solar.angles[3]).name.includes("夏至"),
-        },
-        {
-          scene: "solar",
-          text: "用「OK 捏合」在地球公转轨道上标记至少 1 枚金色节气观察点旗标！",
-          check: () => state.activeScene === "solar" && state.records.some((r) => r.scene === "solar"),
         },
         {
           scene: "water",
@@ -3636,16 +3734,13 @@
 
       /**
        * 记录被挤出时同步回收它在画布上的标记。
-       * `state.records` 是跨场景共享的 24 条上限，而面板、清空按钮与画布旗标都按场景分；
-       * 若挤出时不回收旗标，就会出现「面板已无记录、画布仍插着旗标」——与 reset 分支
+       * 超限挤出时不回收标记，就会出现「面板已无记录、画布仍有采样点」——与 reset 分支
        * 注释里「记录列表与画布标记必须同步清（双清）」的约定相悖。
        */
       function pruneMark(rec) {
-        if (!rec) return;
-        const target = rec.scene === "solar" ? solar : rec.scene === "water" ? water : null;
-        if (!target) return;
-        const idx = target.marks.findIndex((m) => m.seq === rec.no);
-        if (idx >= 0) target.marks.splice(idx, 1);
+        if (!rec || rec.scene !== "water") return;
+        const idx = water.marks.findIndex((m) => m.seq === rec.no);
+        if (idx >= 0) water.marks.splice(idx, 1);
       }
 
       function pushRecord(rec) {
@@ -3670,22 +3765,19 @@
         if (!box || !listEl || !countEl || !titleEl) return;
 
         const scene = state.activeScene;
-        if (scene !== "solar" && scene !== "water") {
+        if (scene !== "water") {
           box.style.display = "none";
           return;
         }
         box.style.display = "";
-        const solarMode = scene === "solar";
-        titleEl.textContent = solarMode ? "🌍 地球轨道节气标记" : "🌡️ 温度—时间采样";
+        titleEl.textContent = "🌡️ 温度—时间采样";
 
         const rows = state.records.filter((r) => r.scene === scene);
         countEl.textContent = String(rows.length);
         if (exportBtn) exportBtn.hidden = rows.length < 3;
 
         if (!rows.length) {
-          listEl.innerHTML = `<div class="record-empty">捏合 OK 手势记录当前状态：<br>${
-            solarMode ? "记录地球节气与公转角度，最多 6 个画布旗标。" : "记录温度与物态，最多 8 个曲线采样点。"
-          }</div>`;
+          listEl.innerHTML = `<div class="record-empty">捏合 OK 手势记录当前状态：<br>记录温度与物态，最多 8 个曲线采样点。</div>`;
           return;
         }
         listEl.innerHTML = rows
@@ -3705,13 +3797,15 @@
         ScienceKit.downloadCsv({
           filename: `实验记录_${new Date().toISOString().slice(0, 10)}.csv`,
           headers: ["序号", "时间", "场景", "观测值", "备注"],
-          rows: state.records.map((r) => [
-            r.no,
-            new Date(r.t).toLocaleString("zh-CN"),
-            r.scene === "solar" ? "太阳系" : "水的三态",
-            r.label,
-            r.sub,
-          ]),
+          rows: state.records
+            .filter((r) => r.scene === "water")
+            .map((r) => [
+              r.no,
+              new Date(r.t).toLocaleString("zh-CN"),
+              "水的三态",
+              r.label,
+              r.sub,
+            ]),
         });
       }
 
@@ -3719,10 +3813,7 @@
         if (ev.currentTarget) ev.currentTarget.blur();
         const scene = state.activeScene;
         state.records = state.records.filter((r) => r.scene !== scene);
-        if (scene === "solar") {
-          solar.marks.length = 0;
-          solar.markSeq = 0;
-        } else if (scene === "water") {
+        if (scene === "water") {
           water.marks.length = 0;
           water.markSeq = 0;
         }
@@ -3779,11 +3870,7 @@
       const EARTH_IDX = PLANETS.findIndex((p) => p.id === "earth");
 
       function solarAdjustHint() {
-        // 上下划在太阳系里是「一 gesture 两义」：未聚焦地球调公转流速，聚焦地球拨节气。
-        // 手势坞文案按当前状态显示，避免把两种含义并列写在同一张卡上让老师猜。
-        return solar.selectedIdx === EARTH_IDX
-          ? "拨地球节气 ±15° (↑/↓)"
-          : "调公转流速 ±0.4x (↑/↓)";
+        return "调公转速度 ±0.4x (↑/↓)";
       }
 
       function syncDockHint() {
@@ -3799,18 +3886,17 @@
                 { action: "navigate", params: { dir: 1 }, icon: "👈👉", title: "左右划", hint: "切换 3D 行星 (←/→)" },
                 { action: "adjust", params: { delta: 1 }, icon: "👆👇", title: "上下划", hint: solarAdjustHint() },
                 { action: "zoom", params: { delta: 1 }, icon: "🙌", title: "双手拉开/合拢", hint: "缩放特写 (+/-)" },
-                { action: "fine_tune", params: { delta: 1 }, icon: "👉👈", title: "前推 / 后拉", hint: "环绕视角 ([/])" },
-                { action: "toggle_play", params: { state: "toggle" }, icon: "✊🖐", title: "握拳 / 张掌", hint: "暂停 / 继续 (Space)" },
+                { action: "fine_tune", params: { delta: 1 }, icon: "👍👎", title: "大拇指上 / 下", hint: "环绕视角 ([/])" },
+                { action: "toggle_play", params: { state: "toggle" }, icon: "✊🖐", title: "握拳 / 张掌", hint: "稳住 0.5s 暂停/继续 (Space)" },
                 { action: "toggle_info", params: {}, icon: "✌️", title: "剪刀手", hint: "科学标注开关 (I)" },
-                { action: "confirm", params: {}, icon: "👌", title: "OK 捏合", hint: "标记节气旗标 (Enter)" },
                 { action: "reset", params: {}, icon: "🔄", title: "双手握拳→张掌", hint: "全景复位 (R)" },
               ]
             : [
                 { action: "navigate", params: { dir: 1 }, icon: "👈👉", title: "左右划", hint: "宏观/微观/曲线 (←/→)" },
                 { action: "adjust", params: { delta: 1 }, icon: "👆👇", title: "向上/向下划", hint: "±5℃ 相变软停 (↑/↓)" },
                 { action: "zoom", params: { delta: 1 }, icon: "🙌", title: "双手拉开/合拢", hint: "缩放微观分子 (+/-)" },
-                { action: "fine_tune", params: { delta: 1 }, icon: "👉👈", title: "前推 / 后拉", hint: "时间流速 ([/])" },
-                { action: "toggle_play", params: { state: "toggle" }, icon: "✊🖐", title: "握拳 / 张掌", hint: "定格 / 继续 (Space)" },
+                { action: "fine_tune", params: { delta: 1 }, icon: "👍👎", title: "大拇指上 / 下", hint: "时间流速 ([/])" },
+                { action: "toggle_play", params: { state: "toggle" }, icon: "✊🖐", title: "握拳 / 张掌", hint: "稳住 0.5s 定格/继续 (Space)" },
                 { action: "toggle_info", params: {}, icon: "✌️", title: "剪刀手", hint: "科学原理卡片 (I)" },
                 { action: "confirm", params: {}, icon: "👌", title: "OK 捏合", hint: "曲线记录实验点 (Enter)" },
                 { action: "reset", params: {}, icon: "🔄", title: "双手握拳→张掌", hint: "复位默认状态 (R)" },
@@ -3837,9 +3923,8 @@
           const p = PLANETS[solar.selectedIdx];
           const seasonTag =
             solar.selectedIdx === 3 ? ` · ${getEarthSeasonInfo(solar.angles[3]).name}` : "";
-          const markTag = solar.marks.length ? ` · 🚩${solar.marks.length}/6` : "";
           hudMain.textContent = `${p.emoji} ${p.name}${seasonTag}`;
-          hudSub.textContent = `3D 缩放 ${solar.targetZoom.toFixed(1)}x · 流速 ${solar.speedScale.toFixed(1)}x${markTag} · ${
+          hudSub.textContent = `3D 缩放 ${solar.targetZoom.toFixed(1)}x · 流速 ${solar.speedScale.toFixed(1)}x · ${
             state.paused ? "已暂停" : "运行中"
           }`;
         } else if (state.activeScene === "water") {
@@ -3884,11 +3969,25 @@
       }
 
       function selectPlanet(idx) {
-        solar.selectedIdx = (idx + PLANETS.length) % PLANETS.length;
-        solar.targetZoom = solar.selectedIdx === 0 ? 1.0 : solar.selectedIdx === 3 ? 2.2 : 1.85;
-        if (solar.selectedIdx === 3) {
-          solar.targetCamPitch = 0.34; // Lower tilt angle to clearly admire 23.5° Earth axis & terminator
-        } else if (solar.selectedIdx === 0) {
+        const prevIdx = solar.selectedIdx;
+        const nextIdx = (idx + PLANETS.length) % PLANETS.length;
+        solar.selectedIdx = nextIdx;
+        if (prevIdx !== nextIdx) {
+          solar.reticleAnim = {
+            fromIdx: prevIdx,
+            toIdx: nextIdx,
+            fromSnap: solar.lastReticle ? { ...solar.lastReticle } : null,
+            elapsed: 0,
+            duration: 0.48,
+            rotAngle: solar.reticleAnim.rotAngle || 0,
+          };
+        }
+        solar.targetZoom = 1.0;
+        if (solar.selectedIdx > 0) {
+          solar.targetCamYaw = -0.88; // Side-rear chase offset (~50°): planet frames in lower-right foreground
+          solar.targetCamPitch = 0.43; // ~25° elevated pitch framing full orbit & inner planets
+        } else {
+          solar.targetCamYaw = 0.18;
           solar.targetCamPitch = 0.56;
         }
         spawnFxRing(state.width * 0.45, state.height * 0.5, "#38bdf8");
@@ -4076,18 +4175,10 @@
         }
         pulseDockAction("adjust");
         if (state.activeScene === "solar") {
-          if (solar.selectedIdx === 3) {
-            solar.angles[3] += delta * (Math.PI / 12);
-            SoundFX.playSwitch();
-            const season = getEarthSeasonInfo(solar.angles[3]);
-            syncUI();
-            showToast(ev.source_gesture_zh, `🌍 地球公转 ${delta > 0 ? "+15°" : "-15°"} · ${season.name}`);
-          } else {
-            solar.speedScale = Math.max(0.2, Math.min(4.0, +(solar.speedScale + delta * 0.4).toFixed(1)));
-            SoundFX.playZoom(delta);
-            syncUI();
-            showToast(ev.source_gesture_zh, `公转时间流速：${solar.speedScale.toFixed(1)}x`);
-          }
+          solar.speedScale = Math.max(0.2, Math.min(4.0, +(solar.speedScale + delta * 0.4).toFixed(1)));
+          SoundFX.playZoom(delta);
+          syncUI();
+          showToast(ev.source_gesture_zh, `公转速度：${solar.speedScale.toFixed(1)}x`);
         } else {
           stepWaterTemp(water.targetTemp + delta * 5, delta, ev.source_gesture_zh);
         }
@@ -4168,66 +4259,41 @@
           postToMicroscope({ type: "gestureAction", action: "confirm", params: {}, meta: { source_gesture: ev.source_gesture, source_gesture_zh: ev.source_gesture_zh } });
           return;
         }
+        if (state.activeScene !== "water") return;
         pulseDockAction("confirm");
         SoundFX.playSuccess();
-        if (state.activeScene === "solar") {
-          const season = getEarthSeasonInfo(solar.angles[3]);
-          const orbitDeg = ((season.angle * 180) / Math.PI).toFixed(1);
-          const { rec, evicted } = pushRecord({
-            scene: "solar",
-            label: season.name.split(" · ")[0],
-            sub: `公转角 ${orbitDeg}°`,
-            tone: "info",
-          });
-          solar.markSeq = rec.no;
-          solar.marks.push({
-            seq: rec.no,
-            angle: solar.angles[3],
-            shortName: season.name.split(" · ")[0],
-          });
-          if (solar.marks.length > 6) solar.marks.shift();
-          syncUI();
-          const evictNote = evicted
-            ? `（已满 ${RECORD_LIMIT} 条，挤出最早一条 #${evicted.no}·${evicted.scene === "solar" ? "太阳系" : "水的三态"}）`
-            : "";
-          showToast(
-            ev.source_gesture_zh,
-            `🚩 已在地球轨道标记 #${rec.no}：${season.name} · ${orbitDeg}°${evictNote}`
-          );
-        } else {
-          const info = getWaterPhaseInfo(water.temp);
-          const phaseShort =
-            info.phase === "solid"
-              ? "固态"
-              : info.phase === "melting"
-              ? "固液共存"
-              : info.phase === "liquid"
-              ? "液态"
-              : "气态";
-          const { rec, evicted } = pushRecord({
-            scene: "water",
-            label: `${Math.round(water.temp)}℃`,
-            sub: phaseShort,
-            tone: info.phase === "melting" || info.phase === "gas" ? "warn" : "ok",
-          });
-          water.markSeq = rec.no;
-          water.marks.push({
-            seq: rec.no,
-            temp: water.temp,
-            phaseShort,
-            sampleIdx: water.sampleCounter,
-          });
-          if (water.marks.length > 8) water.marks.shift();
-          water.viewMode = 2; // 自动平滑切至曲线视图展示刚记录的点
-          syncUI();
-          const evictNote = evicted
-            ? `（已满 ${RECORD_LIMIT} 条，挤出最早一条 #${evicted.no}·${evicted.scene === "solar" ? "太阳系" : "水的三态"}）`
-            : "";
-          showToast(
-            ev.source_gesture_zh,
-            `📌 曲线已记录 #${rec.no}：${Math.round(water.temp)}℃（${phaseShort}）${evictNote}`
-          );
-        }
+        const info = getWaterPhaseInfo(water.temp);
+        const phaseShort =
+          info.phase === "solid"
+            ? "固态"
+            : info.phase === "melting"
+            ? "固液共存"
+            : info.phase === "liquid"
+            ? "液态"
+            : "气态";
+        const { rec, evicted } = pushRecord({
+          scene: "water",
+          label: `${Math.round(water.temp)}℃`,
+          sub: phaseShort,
+          tone: info.phase === "melting" || info.phase === "gas" ? "warn" : "ok",
+        });
+        water.markSeq = rec.no;
+        water.marks.push({
+          seq: rec.no,
+          temp: water.temp,
+          phaseShort,
+          sampleIdx: water.sampleCounter,
+        });
+        if (water.marks.length > 8) water.marks.shift();
+        water.viewMode = 2; // 自动平滑切至曲线视图展示刚记录的点
+        syncUI();
+        const evictNote = evicted
+          ? `（已满 ${RECORD_LIMIT} 条，挤出最早一条 #${evicted.no}）`
+          : "";
+        showToast(
+          ev.source_gesture_zh,
+          `📌 曲线已记录 #${rec.no}：${Math.round(water.temp)}℃（${phaseShort}）${evictNote}`
+        );
       });
 
       ctrl.on("toggle_view", (ev) => {
@@ -4268,8 +4334,6 @@
           solar.speedScale = 1.0;
           solar.targetCamYaw = 0.18;
           solar.targetCamPitch = 0.56;
-          solar.marks = [];
-          solar.markSeq = 0;
         } else {
           water.targetTemp = 25;
           water.targetZoom = 1.0;

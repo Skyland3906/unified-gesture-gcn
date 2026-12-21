@@ -7,6 +7,7 @@ import contextlib
 import logging
 import math
 import time
+from dataclasses import replace
 from typing import Any
 from uuid import uuid4
 
@@ -19,9 +20,11 @@ from gesture_gcn.inference.buffer import SlidingWindowBuffer
 from gesture_gcn.inference.events import (
     DEFAULT_RESPONSIVE_CONFIG,
     PRESET_GESTURES,
+    THUMB_FINE_TUNE_GESTURES,
     ControlConfig,
     GestureEventEngine,
 )
+from gesture_gcn.inference.labels import IDLE_LABELS
 from gesture_gcn.inference.pointer import pointer_schema
 from gesture_gcn.overlay import OverlayDisplayConfig
 from gesture_gcn.web.schemas import (
@@ -158,7 +161,7 @@ def register_realtime_routes(app: FastAPI, state: AppState) -> None:
     @app.post("/api/profiles/active")
     async def set_active_profile(req: ProfileActivateRequest) -> dict[str, Any]:
         try:
-            snap = state.activate_profile(req.id)
+            snap = state.activate_profile(req.id, manual=True)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=f"场景不存在：{req.id}") from exc
         await _broadcast_profile(snap)
@@ -185,10 +188,19 @@ def register_realtime_routes(app: FastAPI, state: AppState) -> None:
             }
         )
         switched = False
-        if req.auto and matched and matched != state.profiles.active_id:
-            snap = state.activate_profile(matched)
-            await _broadcast_profile(snap)
-            switched = True
+        if req.auto:
+            guard_snap = state.sync_science_guard()
+            if guard_snap is not None:
+                await _broadcast_profile(guard_snap)
+                switched = True
+            elif (
+                matched
+                and matched != state.profiles.active_id
+                and not (matched != "science" and state.has_active_science_client())
+            ):
+                snap = state.activate_profile(matched, manual=False)
+                await _broadcast_profile(snap)
+                switched = True
         return {
             "context": dict(state.profile_context),
             "matched": matched,
@@ -306,6 +318,7 @@ def register_realtime_routes(app: FastAPI, state: AppState) -> None:
         if not _ws_origin_allowed(websocket):
             await websocket.close(code=1008, reason="cross-origin WebSocket rejected")
             return
+        conn_id = id(websocket)
         await state.action_broadcaster.connect(websocket)
         try:
             await websocket.send_json(
@@ -319,12 +332,29 @@ def register_realtime_routes(app: FastAPI, state: AppState) -> None:
             )
             while True:
                 msg = await websocket.receive_json()
-                if msg.get("action") == "ping":
+                act = msg.get("action")
+                if act == "ping":
                     await websocket.send_json({"event": "pong"})
+                elif act == "client_state":
+                    visible = bool(msg.get("visible", False))
+                    active = bool(msg.get("active", visible)) and visible
+                    page = str(msg.get("page") or "")
+                    guard_snap = state.update_action_client_state(
+                        conn_id,
+                        active=active,
+                        visible=visible,
+                        page=page,
+                    )
+                    if guard_snap is not None:
+                        await _broadcast_profile(guard_snap)
         except WebSocketDisconnect:
             return
         finally:
             state.action_broadcaster.disconnect(websocket)
+            guard_snap = state.remove_action_client(conn_id)
+            if guard_snap is not None:
+                with contextlib.suppress(RuntimeError):
+                    await _broadcast_profile(guard_snap)
 
     def _run_predict_batch(
         seqs_by_key: dict[str, torch.Tensor],
@@ -461,6 +491,24 @@ def register_realtime_routes(app: FastAPI, state: AppState) -> None:
                         engine.reset(name)
                 if hand is None and can_reset_shared_engine:
                     engine.reset(None)
+
+        def _display_pred(pred: Any, suppress: bool = False) -> Any:
+            if suppress:
+                return pred
+            motion = getattr(pred, "motion", None)
+            if (
+                motion is not None
+                and getattr(motion, "thumb_pose", None) in THUMB_FINE_TUNE_GESTURES
+                and motion.resting
+                and pred.label in IDLE_LABELS
+            ):
+                return replace(
+                    pred,
+                    label=motion.thumb_pose,
+                    confidence=max(float(motion.thumb_score), 0.90),
+                    is_dynamic=False,
+                )
+            return pred
 
         def serialize_pred(
             hand: str,
@@ -647,7 +695,7 @@ def register_realtime_routes(app: FastAPI, state: AppState) -> None:
                         if not replay:
                             results[hand] = serialize_pred(
                                 hand,
-                                pred,
+                                _display_pred(pred, suppress_single),
                                 triggered_event=evt,
                                 guard_status="" if suppress_single else engine.guard_reason(hand),
                             )
@@ -769,7 +817,7 @@ def register_realtime_routes(app: FastAPI, state: AppState) -> None:
                 evt = state.event_engine.process(hand, pred_single, buffer_frames=buf_len)
                 if evt is not None:
                     await state.emit_gesture(evt, capture_ts)
-                payload = serialize_pred(hand, pred_single, triggered_event=evt)
+                payload = serialize_pred(hand, _display_pred(pred_single), triggered_event=evt)
                 overlay_snap = state.overlay_hub.update_frame(
                     results_by_hand={hand: payload},
                     control_enabled=state.event_engine.config.enabled,

@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-20 03:43:56 UTC",
+  "generated_at": "2026-12-21 10:43:10 UTC",
   "environment": {
     "os": "Darwin 27.3.0",
     "machine": "arm64",
@@ -45,17 +45,38 @@
     "fast_path_motion": 0.18,
     "max_triggers_per_sec": 6,
     "dual_conflict_static_dwell_sec": null,
-    "post_two_hand_cooldown_sec": 0.6
+    "post_two_hand_cooldown_sec": 0.6,
+    "play_pause_confidence_threshold": 0.86,
+    "play_pause_hold_frames": 8,
+    "play_pause_dwell_sec": 0.45,
+    "play_pause_cooldown_sec": 1.2,
+    "return_stroke_guard": true,
+    "recovery_opposite_cooldown_sec": 0.95,
+    "recovery_static_holdoff_sec": 0.45,
+    "recovery_rest_frames": 10,
+    "recovery_dot_cutoff": 0.25,
+    "recovery_rearm_speed_ratio": 0.75,
+    "recovery_max_sec": 1.6,
+    "entry_min_buffer_frames": 6,
+    "entry_static_holdoff_frames": 12,
+    "active_zone_margin_x": 0.08,
+    "active_zone_margin_top": 0.04,
+    "active_zone_margin_bottom": 0.16,
+    "enable_depth_push_pull": false,
+    "thumb_hold_frames": 4,
+    "thumb_dwell_sec": 0.22,
+    "thumb_repeat_initial_delay_sec": 0.55,
+    "thumb_repeat_interval_sec": 0.42
   },
   "false_trigger_evaluation": {
     "baseline": {
       "total_frames": 1800,
       "duration_sec": 60.0,
-      "false_triggers": 20,
-      "false_triggers_per_min": 20.0,
-      "non_idle_frame_rate_pct": 77.52,
+      "false_triggers": 21,
+      "false_triggers_per_min": 21.0,
+      "non_idle_frame_rate_pct": 77.68,
       "triggered_breakdown": {
-        "static_peace": 11,
+        "static_peace": 12,
         "static_fist": 4,
         "static_ok_pinch": 4,
         "static_open_palm": 1
@@ -66,7 +87,7 @@
       "duration_sec": 60.0,
       "false_triggers": 0,
       "false_triggers_per_min": 0.0,
-      "non_idle_frame_rate_pct": 43.12,
+      "non_idle_frame_rate_pct": 43.34,
       "triggered_breakdown": {}
     },
     "false_trigger_reduction_pct": 100.0
@@ -74,35 +95,35 @@
   "latency_evaluation": {
     "single_hand_inference": {
       "samples": 80,
-      "mean_ms": 3.41,
-      "p50_ms": 3.314,
-      "p95_ms": 3.815,
-      "p99_ms": 4.137,
-      "max_ms": 4.648
+      "mean_ms": 3.623,
+      "p50_ms": 3.627,
+      "p95_ms": 3.739,
+      "p99_ms": 3.818,
+      "max_ms": 3.898
     },
     "dual_hand_inference": {
       "samples": 80,
-      "mean_ms": 6.671,
-      "p50_ms": 6.569,
-      "p95_ms": 7.111,
-      "p99_ms": 7.225,
-      "max_ms": 7.231
+      "mean_ms": 6.983,
+      "p50_ms": 6.975,
+      "p95_ms": 7.241,
+      "p99_ms": 7.27,
+      "max_ms": 7.326
     },
     "event_engine": {
       "samples": 80,
-      "mean_ms": 0.003,
-      "p50_ms": 0.003,
-      "p95_ms": 0.004,
-      "p99_ms": 0.01,
-      "max_ms": 0.012
+      "mean_ms": 0.005,
+      "p50_ms": 0.005,
+      "p95_ms": 0.008,
+      "p99_ms": 0.013,
+      "max_ms": 0.014
     },
     "websocket_roundtrip": {
       "samples": 40,
-      "mean_ms": 3.707,
-      "p50_ms": 3.562,
-      "p95_ms": 4.184,
-      "p99_ms": 4.32,
-      "max_ms": 4.376
+      "mean_ms": 4.223,
+      "p50_ms": 4.143,
+      "p95_ms": 4.838,
+      "p99_ms": 4.922,
+      "max_ms": 4.969
     },
     "swipe_onset_trigger": {
       "triggered_trials": 12,
@@ -374,27 +395,27 @@
     "one_euro": {
       "horizon_ms": 0.0,
       "rest_jitter_std": 0.00103,
-      "rest_max_drift": 0.00308,
+      "rest_max_drift": 0.00309,
       "anticipation_idle_delta_max": 0.0,
-      "sweep_rmse": 0.02226,
+      "sweep_rmse": 0.02225,
       "subframe_lag_ms": 21.07,
       "stop_overshoot_max": 0.00029
     },
     "predict_30ms": {
       "horizon_ms": 30.0,
-      "rest_jitter_std": 0.00104,
-      "rest_max_drift": 0.00308,
-      "anticipation_idle_delta_max": 0.00066,
-      "sweep_rmse": 0.01129,
-      "subframe_lag_ms": 1.27,
-      "stop_overshoot_max": 0.00422
+      "rest_jitter_std": 0.00105,
+      "rest_max_drift": 0.00309,
+      "anticipation_idle_delta_max": 0.00067,
+      "sweep_rmse": 0.01061,
+      "subframe_lag_ms": 2.22,
+      "stop_overshoot_max": 0.00184
     },
     "predict_60ms": {
       "horizon_ms": 60.0,
       "rest_jitter_std": 0.00107,
-      "rest_max_drift": 0.00308,
-      "anticipation_idle_delta_max": 0.00132,
-      "sweep_rmse": 0.02528,
+      "rest_max_drift": 0.00309,
+      "anticipation_idle_delta_max": 0.00134,
+      "sweep_rmse": 0.02243,
       "subframe_lag_ms": 0.0,
       "stop_overshoot_max": 0.01759
     }

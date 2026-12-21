@@ -6,6 +6,22 @@
 
 ---
 
+## 2026-12-21
+
+### 2026-12-21 21:00 | `feat`: 重构精细微调手势为竖大拇指向上/向下（👍/👎）并默认禁用旧 Z 轴推拉，补齐自动场景守护
+
+- **精细微调（`fine_tune`）改由纯 2D 竖大拇指向上/向下驱动**（[src/gesture_gcn/inference/motion.py](src/gesture_gcn/inference/motion.py)、[src/gesture_gcn/inference/events.py](src/gesture_gcn/inference/events.py)、[src/gesture_gcn/inference/actions.py](src/gesture_gcn/inference/actions.py)、[src/gesture_gcn/web/routes_realtime.py](src/gesture_gcn/web/routes_realtime.py)、[src/gesture_gcn/overlay/manager.py](src/gesture_gcn/overlay/manager.py)、[src/gesture_gcn/web/static/gesture-sdk.js](src/gesture_gcn/web/static/gesture-sdk.js)、[src/gesture_gcn/web/static/studio-labels.js](src/gesture_gcn/web/static/studio-labels.js)）：
+  - 在 `motion.py` 新增 `_detect_thumb_pose()` 尺度不变 2D 几何检测，复用四指握拳与拇指伸直/16 关节间隙门控，免重训 GCN 即可在 0.5m～2.5m 稳定识别 `static_thumb_up`（`delta: +1`）与 `static_thumb_down`（`delta: -1`），拒绝握拳、弯拇指、水平拇指及任一伸指干扰。
+  - 在 `events.py` 为 👍/👎 新增确认防抖（4 帧 + `0.22s`）与按住连发状态机（首次延迟 `0.55s`，后续每 `0.42s` 步进微调），且 👍↔👎 支持快速反向回调；Web Studio 与悬浮球同步展示 `大拇指向上`/`大拇指向下`（`拇指↑`/`拇指↓` · `微调+`/`微调-`）。
+  - **旧 Z 轴前推/后拉保留但默认不启用**：模型类别与底层运动学保留不变；`ControlConfig.enable_depth_push_pull` 在 `DEFAULT_RESPONSIVE_CONFIG` 默认设为 `False` 并从 `fine_tune` 默认映射解绑，后续可随时通过配置启用或复用。
+  - 全量更新案例广场（[src/gesture_gcn/web/case_store.py](src/gesture_gcn/web/case_store.py)、[src/gesture_gcn/web/static/cases_hub.html](src/gesture_gcn/web/static/cases_hub.html)）及全部科学实验室（`science_lab.html`、`microscope_lab.html`、`optics_lab.html`、`pendulum_lab.html`、`lens_lab.html`、`circuit_lab.html`）手势坞图标与文案；新增单元测试 [tests/test_thumb_fine_tune.py](tests/test_thumb_fine_tune.py) 并更新基准报告（防误触 `0.00 次/分`，`0.5m/1.5m/2.5m` 均 `100.0%`，单手延迟均值 `3.62 ms` / P95 `3.74 ms`）。
+- **双端启动默认开启自动切场景与科学实验前台守护**（[launchers/macos/start_all.sh](launchers/macos/start_all.sh)、[launchers/windows/start_all.bat](launchers/windows/start_all.bat)、[src/gesture_gcn/web/state.py](src/gesture_gcn/web/state.py)、[tests/gesture_sdk_keys.cjs](tests/gesture_sdk_keys.cjs)、[tests/test_web_p0_p1.py](tests/test_web_p0_p1.py)）：
+  - macOS / Windows 一键启动脚本为 `pc_controller.py` 默认追加 `--auto-profile`；后端 `AppState` 新增活跃教学案例标签页追踪（`sync_science_guard()`），切入或分屏停留教学实验页时自动切至 `science` 屏蔽系统快捷键，回到 PPT/Keynote 时自动恢复原场景。
+- **合入 `feature/classroom-p1.2` 课堂单手唤醒与远距补检优化**（提交 `026ac52`、`548686a`）：
+  - 整合课堂手势 P1.2 单手 V 字唤醒、远距 ROI 补检与视频回放门控，修复多人冷启动与 55ms 补检解锁死锁并统一 16:9 纵横比。
+
+---
+
 ## 2026-12-20
 
 ### 2026-12-20 13:00 | `feat`: 既有独立实验室隔空捏合/CSV 导出全面拉齐，并新增第 7 套官方标杆案例「简单电路与串并联实验室」

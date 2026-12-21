@@ -167,12 +167,11 @@ POSE_SPECS: dict[str, dict[str, Any]] = {
         "ring": "curl",
         "pinky": "curl",
     },
-    "interference_thumbs_up": {
+    "interference_pinky_only": {
         "index": "curl",
         "middle": "curl",
         "ring": "curl",
-        "pinky": "curl",
-        "thumb_tip": (0.98, 1.28),
+        "pinky": "open",
     },
     "interference_ring_only": {
         "index": "curl",
@@ -337,7 +336,7 @@ def evaluate_false_triggers(
     total_frames = max(seq_len * 2, round(duration_sec * fps))
     interference_keys = (
         "interference_single_point",
-        "interference_thumbs_up",
+        "interference_pinky_only",
         "interference_ring_only",
         "interference_index_pinky",
         "interference_three_fingers",

@@ -64,7 +64,7 @@ start "Unified Gesture GCN - 悬浮窗" /b "" "%PYTHON_BIN%" scripts\gesture_ove
 rem 5. 在当前窗口启动手势控电脑客户端（兼容 PowerPoint / WPS）
 echo [3/3] 正在启动手势控电脑客户端（支持 PowerPoint / WPS 全屏放映）...
 echo.
-"%PYTHON_BIN%" scripts\pc_controller.py --ws-url "%WS_EVENTS%" --app auto %*
+"%PYTHON_BIN%" scripts\pc_controller.py --ws-url "%WS_EVENTS%" --app auto --auto-profile %*
 
 echo.
 echo [已停止] 控机端已退出。如需关闭 Web Studio，请直接关闭对应终端窗口。

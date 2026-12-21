@@ -140,7 +140,7 @@ def test_cases_platform_api_endpoints(tmp_path: Path) -> None:
     r_hub = client.get("/cases")
     assert r_hub.status_code == 200
     assert "教师科学案例共享平台" in r_hub.text
-    assert 'fine_tune: "👉👈 前推/后拉"' in r_hub.text
+    assert 'fine_tune: "👍👎 大拇指上/下"' in r_hub.text
 
     # List built-in cases
     r_list = client.get("/api/cases")
@@ -155,7 +155,8 @@ def test_cases_platform_api_endpoints(tmp_path: Path) -> None:
     assert 'ctrl.on("fine_tune"' in r_science.text
     assert "scienceRecordBox" in r_science.text
     assert "btnExportRecords" in r_science.text
-    assert "season.angle * 180" in r_science.text
+    assert "地球轨道节气标记" not in r_science.text
+    assert "温度—时间采样" in r_science.text
     assert "solar.angles[3].toFixed(1)" not in r_science.text
 
     # 显微镜案例应可通过 /microscope 路由访问，且静态页与圆角路径正常
@@ -287,17 +288,15 @@ def test_uploaded_case_served_in_opaque_origin_sandbox(tmp_path: Path) -> None:
     assert "content-security-policy" not in client.get("/science").headers
 
 
-def test_science_dock_adjust_hint_is_state_aware() -> None:
-    """手势坞「上下划」文案按状态生成，不再是含糊的「流速 / 地球节气」。"""
+def test_science_dock_adjust_hint_matches_orbit_speed_control() -> None:
+    """太阳系手势坞「上下划」统一控制公转速度，提示文案与行为一致。"""
     app = create_app()
     client = TestClient(app)
     r = client.get("/science")
     assert r.status_code == 200
     assert "流速 / 地球节气" not in r.text
+    assert "拨地球节气 ±15° (↑/↓)" not in r.text
     assert "function solarAdjustHint()" in r.text
-    assert "function syncDockHint()" in r.text
-    assert "拨地球节气 ±15° (↑/↓)" in r.text
-    assert "调公转流速 ±0.4x (↑/↓)" in r.text
-    # selectPlanet -> syncUI -> syncDockHint：切换聚焦星球时文案即时刷新
+    assert "调公转速度 ±0.4x (↑/↓)" in r.text
     assert "syncDockHint();" in r.text
 

@@ -18,6 +18,8 @@ OVERLAY_ZH_MAP: dict[str, str] = {
     "static_fist": "握拳",
     "static_ok_pinch": "捏合",
     "static_peace": "剪刀手",
+    "static_thumb_up": "拇指↑",
+    "static_thumb_down": "拇指↓",
     "dynamic_swipe_right": "右划",
     "dynamic_swipe_left": "左划",
     "dynamic_swipe_up": "上划",
@@ -209,6 +211,11 @@ class OverlayStateHub:
                     return f"键{k[:3]}" if k else "按键"
                 if act == "hotkey":
                     return "快捷键"
+
+        if label == "static_thumb_up":
+            return "微调+"
+        if label == "static_thumb_down":
+            return "微调-"
 
         return "待命"
 

@@ -28,6 +28,8 @@
     static_fist: "握拳",
     static_ok_pinch: "拇指食指捏合",
     static_peace: "剪刀手",
+    static_thumb_up: "大拇指向上",
+    static_thumb_down: "大拇指向下",
     dynamic_swipe_right: "向右划",
     dynamic_swipe_left: "向左划",
     dynamic_swipe_up: "向上划",

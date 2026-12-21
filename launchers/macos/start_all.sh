@@ -94,4 +94,4 @@ PIDS+=("$!")
 # 5. 前台启动手势控电脑客户端（方便直接查看触发日志与 Ctrl+C 退出）
 echo "[3/3] 正在启动手势控电脑客户端 (放映软件模式: ${APP_PROFILE})..."
 echo ""
-"${PYTHON_BIN}" scripts/pc_controller.py --ws-url "${WS_EVENTS}" --app "${APP_PROFILE}" "$@"
+"${PYTHON_BIN}" scripts/pc_controller.py --ws-url "${WS_EVENTS}" --app "${APP_PROFILE}" --auto-profile "$@"

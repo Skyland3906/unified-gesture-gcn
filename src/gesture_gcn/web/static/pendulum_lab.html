@@ -481,13 +481,13 @@
       offlineReady: true,
       tags: ["单摆", "周期", "摆长", "摆幅", "质量", "控制变量", "重力加速度"],
       summary:
-        "侧视单摆实验台：左右划调摆长、上下划换摆球质量、前推后拉改释放摆幅，双手缩放视野，" +
+        "侧视单摆实验台：左右划调摆长、上下划换摆球质量、大拇指上/下改释放摆幅，双手缩放视野，" +
         "握拳定格，剪刀手开关标注，OK 捏合记录实验组，双手握拳→张掌复位。摆动与周期全部由 " +
         "θ'' = -(g/L)·sinθ 数值积分实时产生，自动测量 10 次全振动并计算平均周期。",
       gestures: {
         navigate: "向左 / 向右划：缩短 / 增大摆长（每次 10 cm，20～100 cm）",
         adjust: "向上 / 向下划：增大 / 减小摆球质量（50→100→200 g 循环）",
-        fine_tune: "前推 / 后拉：增大 / 减小释放摆幅（每次 5°，5°～30°）",
+        fine_tune: "大拇指上/下（👍/👎）：增大 / 减小释放摆幅（每次 5°，5°～30°）",
         zoom: "双手拉开 / 合拢：观察视野 0.8×～2.5×（只改变显示）",
         toggle_play: "握拳 / 张开手掌：定格 / 继续摆动与计时",
         toggle_info: "剪刀手：显示 / 隐藏角度盘、平衡位置与理论公式标注",
@@ -951,7 +951,7 @@
         },
       },
       {
-        text: "保持摆长 50 cm、质量不变，只用前推改变摆幅并记录：小摆幅下周期是否几乎不变？",
+        text: "保持摆长 50 cm、质量不变，只用大拇指向上（👍）改变摆幅并记录：小摆幅下周期是否几乎不变？",
         check: () => {
           const done = state.records.filter((r) => r.count === 10);
           for (let i = 0; i < done.length; i++) {
@@ -1637,7 +1637,7 @@
       const items = [
         { action: "navigate", icon: "👈👉", title: "左右划", hint: "摆长 ±10 cm (←/→)", params: { dir: 1 } },
         { action: "adjust", icon: "👆👇", title: "上下划", hint: "质量 50→100→200 g (↑/↓)", params: { delta: 1 } },
-        { action: "fine_tune", icon: "👉👈", title: "前推 / 后拉", hint: "摆幅 ±5° ( [ / ] )", params: { delta: 1 } },
+        { action: "fine_tune", icon: "👍👎", title: "大拇指上 / 下", hint: "摆幅 ±5° ( [ / ] )", params: { delta: 1 } },
         { action: "zoom", icon: "🙌", title: "双手拉开/合拢", hint: "视野 0.8×–2.5× (+/-)", params: { delta: 1 } },
         { action: "toggle_play", icon: "✊🖐", title: "握拳 / 张掌", hint: "定格 / 继续 (Space)", params: { state: "toggle" } },
         { action: "toggle_info", icon: "✌️", title: "剪刀手", hint: "标注显隐 (I)", params: {} },
@@ -1695,7 +1695,7 @@
       setMass(ev.delta >= 0 ? 1 : -1, ev.source_gesture_zh);
     });
 
-    // 前推 / 后拉 → 释放摆幅 ±5°
+    // 大拇指上 / 下 → 释放摆幅 ±5°
     ctrl.on("fine_tune", (ev) => {
       if (isDuplicate("fine_tune", ev)) return;
       pulseDockKey("fine_tune");

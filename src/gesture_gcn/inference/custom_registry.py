@@ -101,14 +101,14 @@ SEMANTIC_ACTION_PRESETS: list[dict[str, Any]] = [
     },
     {
         "id": "fine_tune_push",
-        "zh": "精细调节 + (前推：视角 / 流速 / 焦距)",
+        "zh": "精细调节 + (默认：大拇指向上 👍 · 视角 / 流速 / 焦距)",
         "short_zh": "微调+",
         "action": "fine_tune",
         "params": {"delta": 1},
     },
     {
         "id": "fine_tune_pull",
-        "zh": "精细调节 - (后拉：视角 / 流速 / 焦距)",
+        "zh": "精细调节 - (默认：大拇指向下 👎 · 视角 / 流速 / 焦距)",
         "short_zh": "微调-",
         "action": "fine_tune",
         "params": {"delta": -1},

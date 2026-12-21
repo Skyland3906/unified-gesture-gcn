@@ -369,7 +369,7 @@
       gestures: {
         navigate: "左右划切换 4 大教学电路（串联 / 并联 / 导体测试 / 短路保护）",
         adjust: "上下划增减干电池节数（1.5V / 3.0V / 4.5V / 6.0V）",
-        fine_tune: "前推/后拉调节滑动变阻器、并联支路开关或待测材料",
+        fine_tune: "大拇指上/下（👍/👎）调节滑动变阻器、并联支路开关或待测材料",
         zoom: "双手拉开/合拢缩放实验台观察灯丝与电子漂移",
         toggle_play: "握拳/张掌断开或闭合主闸刀开关 S",
         toggle_info: "剪刀手显示/隐藏电表、电路符号图与知识面板",
@@ -660,7 +660,7 @@
           check: (s) => s.preset === "parallel" && s.p1 > 0.9 && state.records.some((r) => r.presetId === "parallel")
         },
         {
-          text: "第 3 关：在并联模式用前推/后拉断开一条支路，验证另一盏灯仍独立发光",
+          text: "第 3 关：在并联模式用大拇指上/下（👍/👎）断开一条支路，验证另一盏灯仍独立发光",
           check: (s) => s.preset === "parallel" && state.mainClosed && ((s.p1 > 0.8 && s.p2 === 0) || (s.p2 > 0.8 && s.p1 === 0))
         },
         {
@@ -668,7 +668,7 @@
           check: () => state.records.some((r) => r.presetId === "material" && r.detail.includes("石墨"))
         },
         {
-          text: "第 5 关：切到「短路与保险丝」（至少 2 节电池），前推闭合旁路观察保险丝过流熔断保护！",
+          text: "第 5 关：切到「短路与保险丝」（至少 2 节电池），大拇指向上（👍）闭合旁路观察保险丝过流熔断保护！",
           check: (s) => s.preset === "short" && state.fuseBlown
         }
       ];
@@ -1310,7 +1310,7 @@
       const DOCK_ITEMS = [
         { action: "navigate", icon: "👋", title: "左右划", hint: "切串并联/测试模式", run: () => selectPreset(state.presetIdx + 1, "手势坞") },
         { action: "adjust", icon: "☝️", title: "上下划", hint: "增减干电池电压", run: () => stepCells(state.cells >= 4 ? -3 : 1, "手势坞") },
-        { action: "fine_tune", icon: "👉", title: "前推/后拉", hint: "调变阻器/支路/材料", run: () => stepFineTune(1, "手势坞") },
+        { action: "fine_tune", icon: "👍👎", title: "大拇指上/下", hint: "调变阻器/支路/材料", run: () => stepFineTune(1, "手势坞") },
         { action: "zoom", icon: "👐", title: "双手缩放", hint: "放大看灯丝与电子", run: () => stepZoom(state.targetZoom >= 1.5 ? -1 : 1, "手势坞") },
         { action: "toggle_play", icon: "✊", title: "握拳/张掌", hint: "断开/闭合总开关 S", run: () => toggleMainSwitch("toggle", "手势坞") },
         { action: "toggle_info", icon: "✌️", title: "剪刀手", hint: "显隐电表与电路图", run: () => toggleInfo("手势坞") },

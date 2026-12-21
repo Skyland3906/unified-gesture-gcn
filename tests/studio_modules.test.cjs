@@ -112,3 +112,214 @@ test("studio-roi pure geometry, remapping, plausibility, and stable two-hand ass
   assert.equal(assigned[0].side, "Right");
   assert.equal(assigned[1].side, "Left");
 });
+
+test("studio modules wire cleanly in browser-like global scope (top-level class export)", () => {
+  const noop = () => {};
+  const makeEl = () => ({
+    checked: false,
+    disabled: false,
+    value: "",
+    textContent: "",
+    innerHTML: "",
+    options: [],
+    style: {},
+    classList: { add: noop, remove: noop, toggle: noop, contains: () => false },
+    addEventListener: noop,
+    removeEventListener: noop,
+    appendChild: noop,
+    getContext: () => ({
+      save: noop, restore: noop, clearRect: noop, fillRect: noop, strokeRect: noop,
+      beginPath: noop, moveTo: noop, lineTo: noop, stroke: noop, arc: noop, fill: noop,
+      translate: noop, scale: noop, fillText: noop, measureText: () => ({ width: 10 }),
+      setLineDash: noop, drawImage: noop, getImageData: () => ({ data: new Uint8ClampedArray(32 * 24 * 4) }),
+    }),
+  });
+
+  const sandbox = {
+    console,
+    setTimeout,
+    clearTimeout,
+    setInterval: () => 0,
+    clearInterval: noop,
+    Math,
+    Date,
+    Object,
+    Array,
+    Number,
+    String,
+    Boolean,
+    JSON,
+    Promise,
+    Error,
+    Float32Array,
+    Uint8ClampedArray,
+    Map,
+    Set,
+    location: { protocol: "http:", host: "127.0.0.1:8000", search: "" },
+    localStorage: { getItem: () => null, setItem: noop, removeItem: noop },
+    performance: { now: () => 1000 },
+    navigator: { mediaDevices: { enumerateDevices: async () => [] } },
+    fetch: async () => ({ ok: false, status: 503, json: async () => ({}) }),
+    WebSocket: function MockWS() { this.readyState = 3; this.close = noop; },
+    document: {
+      hidden: false,
+      visibilityState: "visible",
+      activeElement: null,
+      documentElement: makeEl(),
+      getElementById: () => makeEl(),
+      createElement: () => makeEl(),
+      addEventListener: noop,
+    },
+    addEventListener: noop,
+    removeEventListener: noop,
+  };
+  sandbox.window = sandbox;
+  sandbox.globalThis = sandbox;
+  sandbox.self = sandbox;
+  vm.createContext(sandbox);
+
+  // Load scripts in exact index.html order; top-level `class` does not auto-attach to `window`.
+  const scripts = [
+    "classroom.js",
+    "studio-vision.js",
+    "studio-labels.js",
+    "studio-ws.js",
+    "studio-roi.js",
+    "studio-camera.js",
+    "studio-train.js",
+    "studio-custom.js",
+  ];
+  for (const file of scripts) {
+    const code = fs.readFileSync(path.join(STATIC_DIR, file), "utf8");
+    vm.runInContext(code, sandbox, { filename: file });
+  }
+
+  assert.equal(typeof sandbox.window.ClassroomGate, "function", "classroom.js must expose ClassroomGate on window");
+  assert.equal(typeof sandbox.window.classroomBatch, "function", "classroom.js must expose classroomBatch on window");
+  assert.equal(typeof sandbox.window.classroomToggle, "function", "classroom.js must expose classroomToggle on window");
+
+  const dom = {
+    video: makeEl(),
+    canvas: makeEl(),
+    ctx: makeEl().getContext("2d"),
+    camStatus: makeEl(),
+    videoStage: makeEl(),
+    recHud: makeEl(),
+    recBig: makeEl(),
+    recSub: makeEl(),
+    recPill: makeEl(),
+    recPillText: makeEl(),
+    recBarWrap: makeEl(),
+    recBarFill: makeEl(),
+    modelMeta: makeEl(),
+    labelInput: makeEl(),
+    presetChips: makeEl(),
+    statusLog: makeEl(),
+    btnStart: makeEl(),
+    btnStop: makeEl(),
+    btnReset: makeEl(),
+    btnPip: makeEl(),
+    btnOverlay: makeEl(),
+    btnRecord: makeEl(),
+    btnTrain: makeEl(),
+    btnClearOne: makeEl(),
+    btnClear: makeEl(),
+    useShapeBranchEl: makeEl(),
+    shapeBranchHintEl: makeEl(),
+    trainProgressWrap: makeEl(),
+    trainProgressText: makeEl(),
+    trainProgressPct: makeEl(),
+    trainProgressFill: makeEl(),
+    cameraSelect: makeEl(),
+    btnRefreshCams: makeEl(),
+    controlEnabledEl: makeEl(),
+    heroControlToggleEl: makeEl(),
+    heroControlBarEl: makeEl(),
+    heroControlPillEl: makeEl(),
+    heroControlSubEl: makeEl(),
+    stagePauseBadgeEl: makeEl(),
+    requireLeftLockEl: makeEl(),
+    controlStatusEl: makeEl(),
+    classroomMode: makeEl(),
+    swapHandsEl: makeEl(),
+    hqModeEl: makeEl(),
+    roiZoomEl: makeEl(),
+    autoEnhanceEl: makeEl(),
+    antiFaceEl: makeEl(),
+    ovDisplayEls: {},
+    handUI: {
+      Left: { name: "左手", panel: makeEl(), label: makeEl(), conf: makeEl(), latency: makeEl(), mode: makeEl(), energy: makeEl(), probList: makeEl() },
+      Right: { name: "右手", panel: makeEl(), label: makeEl(), conf: makeEl(), latency: makeEl(), mode: makeEl(), energy: makeEl(), probList: makeEl() },
+    },
+  };
+  const state = {
+    replayMode: false,
+    replayFrame: null,
+    video: dom.video,
+    ws: null,
+    stream: null,
+    running: false,
+    switchingCamera: false,
+    isProcessing: false,
+    activeSessionId: 0,
+    handLandmarker: null,
+    roiLandmarker: null,
+    faceDetector: null,
+    hands: null,
+    handsReady: false,
+    trackerEngineName: "",
+    mpVisionFileset: null,
+    mpHandLandmarkerClass: null,
+    handLandmarkerNeedsRebuild: false,
+    handLandmarkerRebuilding: false,
+    lastVideoTs: 0,
+    lastFaceTs: 0,
+    roiTsCounter: 0,
+    faceFrameCounter: 0,
+    cachedFaceBoxes: [],
+    cachedFaceTs: 0,
+    processingFrameTs: null,
+    consecutiveErrors: 0,
+    recording: false,
+    isRecordBusy: false,
+    recordedFrames: [],
+    recordedCounts: {},
+    recordingSide: "右手",
+    customGestures: [],
+    customGestureMap: {},
+    pcActionPresets: [],
+    semanticActionPresets: [],
+    handMissFrames: { Left: 0, Right: 0 },
+    handTrack: { Left: null, Right: null },
+    handAppearStreak: { Left: 0, Right: 0 },
+    lastPred: { Left: null, Right: null },
+    lastTwoHandZoom: { active: false },
+    controlConfig: sandbox.StudioWS.createDefaultControlConfig(),
+    classroom: null,
+  };
+  const studio = {
+    dom,
+    state,
+    labels: sandbox.StudioLabels,
+    closeAdvModal: noop,
+    trackingTime: () => 1000,
+    logMsg: (t) => { dom.statusLog.textContent = t; },
+    sleep: async () => {},
+    withTimeout: (p) => p,
+  };
+  studio.ws = sandbox.StudioWS.create(studio);
+  studio.roi = sandbox.StudioROI.create(studio);
+  studio.camera = sandbox.StudioCamera.create(studio);
+  studio.train = sandbox.StudioTrain.create(studio);
+  studio.custom = sandbox.StudioCustom.create(studio);
+
+  studio.ws.bindEvents();
+  studio.camera.bindEvents();
+  studio.train.bindEvents();
+  studio.custom.bindEvents();
+
+  assert.equal(typeof dom.btnStart.onclick, "function", "#btnStart onclick must be bound");
+  assert.equal(typeof dom.btnStop.onclick, "function", "#btnStop onclick must be bound");
+  assert.equal(typeof dom.btnReset.onclick, "function", "#btnReset onclick must be bound");
+  assert.equal(typeof dom.btnRecord.onclick, "function", "#btnRecord onclick must be bound");
+});

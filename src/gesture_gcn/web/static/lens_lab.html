@@ -477,12 +477,12 @@
       offlineReady: true,
       tags: ["凸透镜", "薄透镜公式", "实像", "虚像", "物距", "像距", "光屏对焦"],
       summary:
-        "水平光具座 + 实时薄透镜公式：左右划移动蜡烛、上下划换焦距、前推后拉移动光屏，" +
+        "水平光具座 + 实时薄透镜公式：左右划移动蜡烛、上下划换焦距、大拇指上/下移动光屏，" +
         "F / 2F 与清晰像距自动软停，光屏清晰度由离焦量真实计算，八组手势全部接入。",
       gestures: {
         navigate: "左右划移动蜡烛：物距 ∓5 cm（5～60 cm），跨过 F / 2F 时自动精确软停",
         adjust: "上下划切换焦距 5 / 10 / 15 cm，焦点、像距与像的性质立即重算",
-        fine_tune: "前推 / 后拉移动光屏 ±5 cm，跨过理论清晰像距时先停在 v",
+        fine_tune: "大拇指上/下（👍/👎）移动光屏 ±5 cm，跨过理论清晰像距时先停在 v",
         zoom: "双手拉开 / 合拢缩放光具座视野（0.8×～2.5×），不改变任何物理量",
         toggle_play: "握拳 / 张掌定格或继续烛光与光线传播动画",
         toggle_info: "剪刀手显示 / 隐藏主光轴刻度、F / 2F、光线名称与公式",
@@ -549,7 +549,7 @@
       },
       {
         id: "ch2",
-        text: "向左划停在 u=2f（自动软停），前推后拉让倒立等大的像清晰",
+        text: "向左划停在 u=2f（自动软停），大拇指上/下移动光屏让倒立等大的像清晰",
         check: () => {
           const p = calcOptics(state.f, state.u, state.s);
           return (
@@ -860,7 +860,7 @@
     }
 
     // =====================================================================
-    // 操作 ③：前推 / 后拉 → 光屏 ±5 cm（跨过清晰像距 v 时先软停）
+    // 操作 ③：大拇指上 / 下 → 光屏 ±5 cm（跨过清晰像距 v 时先软停）
     // =====================================================================
     function stepScreen(dir, source) {
       state.lastAdjust = "s";
@@ -1957,7 +1957,7 @@
       }
       if (p.real) {
         return {
-          text: `光屏离焦 ${fmt1(p.dFocus)} cm —— 前推 / 后拉光屏，把像调到 v = ${fmt1(p.v)} cm 才最清晰`,
+          text: `光屏离焦 ${fmt1(p.dFocus)} cm —— 大拇指上 / 下（👍 / 👎）移动光屏，把像调到 v = ${fmt1(p.v)} cm 才最清晰`,
           short: `光屏离焦 ${fmt1(p.dFocus)} cm —— 调到 v = ${fmt1(p.v)} cm`,
           color: "#cbd5e1",
           border: "rgba(148, 163, 184, 0.34)",
@@ -2189,7 +2189,7 @@
       const labels = {
         u: ["物距 u", "← / → 划动蜡烛"],
         f: ["焦距 f", "↑ / ↓ 切换 5 / 10 / 15"],
-        s: ["光屏 s", "[ / ] 或前推后拉"],
+        s: ["光屏 s", "[ / ] 或大拇指上/下"],
       };
       const cur = labels[state.lastAdjust] || labels.u;
       adjustTargetEl.textContent = cur[0];
@@ -2243,7 +2243,7 @@
       const items = [
         { action: "navigate", icon: "👈👉", title: "左右划", hint: "移动蜡烛 ±5 (←/→)", run: () => ctrl.emitAction("navigate", { dir: 1 }, { source_gesture: "ui_button" }) },
         { action: "adjust", icon: "👆👇", title: "上下划", hint: "焦距 5→15 (↑/↓)", run: () => ctrl.emitAction("adjust", { delta: 1 }, { source_gesture: "ui_button" }) },
-        { action: "fine_tune", icon: "👉👈", title: "前推 / 后拉", hint: "移动光屏 ±5 ([ ])", run: () => ctrl.emitAction("fine_tune", { delta: 1 }, { source_gesture: "ui_button" }) },
+        { action: "fine_tune", icon: "👍👎", title: "大拇指上 / 下", hint: "移动光屏 ±5 ([ ])", run: () => ctrl.emitAction("fine_tune", { delta: 1 }, { source_gesture: "ui_button" }) },
         { action: "zoom", icon: "🙌", title: "双手拉开/合拢", hint: "视野缩放 (+/-)", run: () => ctrl.emitAction("zoom", { delta: 1 }, { source_gesture: "ui_button" }) },
         { action: "toggle_play", icon: "✊🖐", title: "握拳 / 张掌", hint: "定格 / 继续 (空格)", run: () => ctrl.emitAction("toggle_play", { state: "toggle" }, { source_gesture: "ui_button" }) },
         { action: "toggle_info", icon: "✌️", title: "剪刀手", hint: "标注显隐 (I)", run: () => ctrl.emitAction("toggle_info", {}, { source_gesture: "ui_button" }) },
@@ -2320,7 +2320,7 @@
       stepFocal(ev.delta >= 0 ? 1 : -1, ev.source_gesture_zh);
     });
 
-    // 前推 / 后拉 → 光屏
+    // 大拇指上 / 下 → 光屏
     ctrl.on("fine_tune", (ev) => {
       pulseDockKey("fine_tune");
       stepScreen(ev.delta >= 0 ? 1 : -1, ev.source_gesture_zh);
@@ -2480,7 +2480,7 @@
       initAirGrab();
       requestAnimationFrame(loop);
       setTimeout(() => {
-        showToast("欢迎使用", "八组手势已就绪 · 左右划移动蜡烛，上下划换焦距，前推后拉对焦光屏");
+        showToast("欢迎使用", "八组手势已就绪 · 左右划移动蜡烛，上下划换焦距，大拇指上/下对焦光屏");
       }, 700);
     }
 

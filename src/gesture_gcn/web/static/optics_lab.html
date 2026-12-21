@@ -462,11 +462,11 @@
       tags: ["反射", "折射", "斯涅耳定律", "临界角", "全反射", "光路可逆"],
       summary:
         "两种透明介质的水平分界面 + 实时入射/反射/折射三条光线：左右划调入射角、上下划换介质、" +
-        "前推后拉反转光路验证可逆性、临界角自动软停、越过临界角自然发生全反射，八组手势全部接入。",
+        "大拇指上/下反转光路验证可逆性、临界角自动软停、越过临界角自然发生全反射，八组手势全部接入。",
       gestures: {
         navigate: "左右划调整入射角（每次 5°，0°～89°）",
         adjust: "上下划切换下方介质（水 / 玻璃 / 钻石）",
-        fine_tune: "前推 / 后拉反转光路方向（空气→介质 / 介质→空气）",
+        fine_tune: "大拇指上/下（👍/👎）反转光路方向（空气→介质 / 介质→空气）",
         zoom: "双手拉开/合拢缩放分界面观察视野",
         toggle_play: "握拳 / 张掌定格与继续光线传播",
         toggle_info: "剪刀手显示 / 隐藏科学标注",
@@ -481,7 +481,7 @@
       challenges: [
         { id: "ch1", title: "把入射角调到 30°，验证反射角始终等于入射角" },
         { id: "ch2", title: "保持入射角不变，把水换成玻璃，比较折射光偏折程度" },
-        { id: "ch3", title: "后拉反转光路，验证光路可逆（新入射角 = 原折射角）" },
+        { id: "ch3", title: "大拇指向下（👎）反转光路，验证光路可逆（新入射角 = 原折射角）" },
         { id: "ch4", title: "在介质 → 空气光路下找到临界角（折射角 90°）" },
         { id: "ch5", title: "越过临界角，观察全反射——折射光消失只剩反射光" },
       ],
@@ -1655,7 +1655,7 @@
       const items = [
         { action: "navigate", icon: "👈👉", title: "左右划", hint: "调入射角 ±5° (←/→)", run: () => ctrl.emitAction("navigate", { dir: 1 }, { source_gesture: "ui_button" }) },
         { action: "adjust", icon: "👆👇", title: "上下划", hint: "换下方介质 (↑/↓)", run: () => ctrl.emitAction("adjust", { delta: 1 }, { source_gesture: "ui_button" }) },
-        { action: "fine_tune", icon: "👉👈", title: "前推 / 后拉", hint: "反转光路方向 ( [ / ] )", run: () => ctrl.emitAction("fine_tune", { delta: 1 }, { source_gesture: "ui_button" }) },
+        { action: "fine_tune", icon: "👍👎", title: "大拇指上 / 下", hint: "反转光路方向 ( [ / ] )", run: () => ctrl.emitAction("fine_tune", { delta: 1 }, { source_gesture: "ui_button" }) },
         { action: "zoom", icon: "🙌", title: "双手拉开/合拢", hint: "缩放视野 (+/-)", run: () => ctrl.emitAction("zoom", { delta: 1 }, { source_gesture: "ui_button" }) },
         { action: "toggle_play", icon: "✊🖐", title: "握拳 / 张掌", hint: "定格 / 继续 (Space)", run: () => ctrl.emitAction("toggle_play", { state: "toggle" }, { source_gesture: "ui_button" }) },
         { action: "toggle_info", icon: "✌️", title: "剪刀手", hint: "开关标注 (I)", run: () => ctrl.emitAction("toggle_info", {}, { source_gesture: "ui_button" }) },
@@ -1678,7 +1678,7 @@
         check: () => state.lowerIdx >= 1,
       },
       {
-        text: "后拉反转光路（介质 → 空气）：光沿原路返回，新折射角应该回到你刚才的入射角！",
+        text: "大拇指向下（👎）反转光路（介质 → 空气）：光沿原路返回，新折射角应该回到你刚才的入射角！",
         check: () => {
           if (state.direction !== "up" || state.lastFlipFromAngle === null) return false;
           const o = getOptics();
@@ -1762,7 +1762,7 @@
       stepMedium(ev.delta >= 0 ? 1 : -1, ev.source_gesture_zh);
     });
 
-    // 前推 / 后拉 → 反转光路（不再是 zoom 别名）
+    // 大拇指上 / 下 → 反转光路（不再是 zoom 别名）
     ctrl.on("fine_tune", (ev) => {
       pulseDockKey("fine_tune");
       flipDirection(ev.delta >= 0, ev.source_gesture_zh);

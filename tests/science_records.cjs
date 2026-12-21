@@ -59,43 +59,38 @@ function load() {
 /** 复刻页面 ctrl.on("confirm") 里的写入顺序：先 pushRecord，再按 rec.no 落画布标记。 */
 function record(ctx, scene, label) {
   const { rec } = ctx.api.pushRecord({ scene, label, sub: "", tone: "info" });
-  const target = scene === "solar" ? ctx.solar : ctx.water;
-  target.marks.push({ seq: rec.no, label });
+  if (scene === "water") ctx.water.marks.push({ seq: rec.no, label });
   return rec;
 }
 
 test("未超限时既不挤出记录也不动画布标记", () => {
   const ctx = load();
-  for (let i = 0; i < RECORD_LIMIT; i++) record(ctx, "solar", `s${i}`);
+  for (let i = 0; i < RECORD_LIMIT; i++) record(ctx, "water", `w${i}`);
   assert.strictEqual(ctx.state.records.length, RECORD_LIMIT);
-  assert.strictEqual(ctx.solar.marks.length, RECORD_LIMIT);
+  assert.strictEqual(ctx.water.marks.length, RECORD_LIMIT);
 });
 
-test("跨场景挤出后，另一场景的画布旗标必须一并回收", () => {
+test("超限挤出后，对应的画布采样点必须一并回收", () => {
   const ctx = load();
-  for (let i = 0; i < 3; i++) record(ctx, "solar", `s${i}`);
-  assert.strictEqual(ctx.solar.marks.length, 3);
-
-  // 水的三态灌满 24 条 → 太阳系的 3 条记录会被全局挤出
-  for (let i = 0; i < RECORD_LIMIT - 3 + 3; i++) record(ctx, "water", `w${i}`);
+  for (let i = 0; i < RECORD_LIMIT + 3; i++) record(ctx, "water", `w${i}`);
 
   assert.strictEqual(ctx.state.records.length, RECORD_LIMIT);
   assert.strictEqual(
-    ctx.state.records.filter((r) => r.scene === "solar").length,
-    0,
-    "太阳系记录应已被全部挤出",
+    ctx.water.marks.length,
+    RECORD_LIMIT,
+    "挤出的旧记录应同步从画布采样点中回收",
   );
   assert.strictEqual(
-    ctx.solar.marks.length,
-    0,
-    "面板已无太阳系记录，画布上也不应残留节气旗标",
+    ctx.water.marks[0].seq,
+    4,
+    "保留的最早采样点应与记录列表首项对齐",
   );
 });
 
 test("被挤出的那一条要能告诉调用方它属于哪个场景", () => {
   const ctx = load();
   for (let i = 0; i < RECORD_LIMIT; i++) record(ctx, "water", `w${i}`);
-  const { rec, evicted } = ctx.api.pushRecord({ scene: "solar", label: "x", sub: "", tone: "info" });
+  const { rec, evicted } = ctx.api.pushRecord({ scene: "water", label: "x", sub: "", tone: "info" });
   assert.strictEqual(rec.no, RECORD_LIMIT + 1);
   assert.ok(evicted, "超限必须回报被挤出的记录");
   assert.strictEqual(evicted.no, 1);

@@ -26,8 +26,8 @@
     dynamic_swipe_down: { action: "adjust", params: { delta: -1 } },
     combo_two_hand_zoom_in: { action: "zoom", params: { delta: 1 } },
     combo_two_hand_zoom_out: { action: "zoom", params: { delta: -1 } },
-    dynamic_push: { action: "fine_tune", params: { delta: 1 } },
-    dynamic_pull: { action: "fine_tune", params: { delta: -1 } },
+    static_thumb_up: { action: "fine_tune", params: { delta: 1 } },
+    static_thumb_down: { action: "fine_tune", params: { delta: -1 } },
     static_fist: { action: "toggle_play", params: { state: "pause" } },
     static_open_palm: { action: "toggle_play", params: { state: "play" } },
     dynamic_grab_close: { action: "toggle_play", params: { state: "toggle" } },
@@ -43,6 +43,8 @@
     static_fist: "握拳",
     static_ok_pinch: "OK 捏合",
     static_peace: "剪刀手",
+    static_thumb_up: "大拇指向上",
+    static_thumb_down: "大拇指向下",
     dynamic_swipe_right: "向右划",
     dynamic_swipe_left: "向左划",
     dynamic_swipe_up: "向上划",
@@ -106,6 +108,9 @@
       };
       this._boundKeyDown = this._onKeyDown.bind(this);
       this._keyboardAttached = false;
+      this._boundReportState = () => this._reportClientState();
+      this._boundPageHide = () => this._reportClientState({ active: false, visible: false });
+      this._stateListenersAttached = false;
     }
 
     /** Subscribe to a semantic action or lifecycle event ('status', 'action', 'raw'). */
@@ -134,6 +139,7 @@
         window.addEventListener("keydown", this._boundKeyDown);
         this._keyboardAttached = true;
       }
+      this._attachStateListeners();
       this._openSocket();
       return this;
     }
@@ -142,7 +148,9 @@
     disconnect() {
       this._closedByUser = true;
       this._clearTimers();
+      this._detachStateListeners();
       if (this._ws) {
+        this._reportClientState({ active: false, visible: false });
         try {
           this._ws.close();
         } catch (_) {
@@ -155,6 +163,62 @@
         this._keyboardAttached = false;
       }
       this._setStatus({ connected: false });
+    }
+
+    _attachStateListeners() {
+      if (this._stateListenersAttached || typeof window === "undefined") return;
+      if (typeof window.addEventListener === "function") {
+        window.addEventListener("focus", this._boundReportState);
+        window.addEventListener("blur", this._boundReportState);
+        window.addEventListener("pagehide", this._boundPageHide);
+      }
+      if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+        document.addEventListener("visibilitychange", this._boundReportState);
+      }
+      this._stateListenersAttached = true;
+    }
+
+    _detachStateListeners() {
+      if (!this._stateListenersAttached || typeof window === "undefined") return;
+      if (typeof window.removeEventListener === "function") {
+        window.removeEventListener("focus", this._boundReportState);
+        window.removeEventListener("blur", this._boundReportState);
+        window.removeEventListener("pagehide", this._boundPageHide);
+      }
+      if (typeof document !== "undefined" && typeof document.removeEventListener === "function") {
+        document.removeEventListener("visibilitychange", this._boundReportState);
+      }
+      this._stateListenersAttached = false;
+    }
+
+    _reportClientState(overrides) {
+      if (!this._ws || this._ws.readyState !== 1) return;
+      let visible = true;
+      let active = true;
+      if (overrides && typeof overrides === "object") {
+        visible = Boolean(overrides.visible);
+        active = Boolean(overrides.active) && visible;
+      } else if (typeof document !== "undefined") {
+        visible = document.visibilityState !== "hidden";
+        const focused = typeof document.hasFocus === "function" ? document.hasFocus() : true;
+        active = visible && focused;
+      }
+      const page =
+        typeof window !== "undefined" && window.location
+          ? String(window.location.pathname || "")
+          : "";
+      try {
+        this._ws.send(
+          JSON.stringify({
+            action: "client_state",
+            active,
+            visible,
+            page,
+          })
+        );
+      } catch (_) {
+        // ignore
+      }
     }
 
     /** Manually emit a semantic action (used by keyboard fallback, UI buttons, or tests). */
@@ -229,10 +293,12 @@
       ws.onopen = () => {
         this._reconnectAttempts = 0;
         this._setStatus({ connected: true, lastError: null });
+        this._reportClientState();
         this._pingTimer = setInterval(() => {
           if (this._ws && this._ws.readyState === WebSocket.OPEN) {
             try {
               this._ws.send(JSON.stringify({ action: "ping" }));
+              this._reportClientState();
             } catch (_) {
               // ignore
             }

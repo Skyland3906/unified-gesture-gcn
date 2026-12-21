@@ -104,6 +104,9 @@ class AppState:
         }
         self.broadcaster = EventBroadcaster()
         self.action_broadcaster = EventBroadcaster()
+        self.action_client_states: dict[int, dict[str, Any]] = {}
+        self._auto_guarded_from: str | None = None
+        self._manual_profile_override = False
         self.overlay_hub = OverlayStateHub(
             control_enabled=self.event_engine.config.enabled,
             pc_control_path=project_root / "configs" / "pc_control.yaml",
@@ -157,9 +160,76 @@ class AppState:
         elif len(tasks) > 1:
             await asyncio.gather(*tasks)
 
-    def activate_profile(self, profile_id: str) -> dict[str, Any]:
+    def has_active_science_client(self) -> bool:
+        """Return True if any connected teaching-case tab is currently visible and focused."""
+        return any(bool(info.get("active")) for info in self.action_client_states.values())
+
+    def _science_guard_engaged(self) -> bool:
+        """Whether connected teaching-case tabs should currently mute system PC control."""
+        if not self.action_client_states:
+            return False
+        if self.has_active_science_client():
+            return True
+        # Split-screen support: when a case tab is still visible while the user clicks Web Studio
+        # (no PPT/Keynote foreground), keep system keys muted; yield immediately once PPT is active.
+        if any(bool(info.get("visible")) for info in self.action_client_states.values()):
+            ctx = self.profile_context
+            if float(ctx.get("updated_at") or 0.0) > 0.0:
+                return ctx.get("matched") != "ppt"
+        return False
+
+    def sync_science_guard(self) -> dict[str, Any] | None:
+        """Automatically switch into/out of 'science' profile while teaching cases are in use.
+
+        Returns a profile snapshot when the active profile changes so callers can broadcast it.
+        """
+        if self.profiles.get("science") is None:
+            return None
+        engaged = self._science_guard_engaged()
+        if engaged:
+            if (
+                not self._manual_profile_override
+                and self.profiles.active_id not in ("science", "idle")
+            ):
+                self._auto_guarded_from = self.profiles.active_id
+                return self.activate_profile("science", manual=False)
+            return None
+
+        if not self.has_active_science_client():
+            self._manual_profile_override = False
+        if self._auto_guarded_from is not None:
+            restore_id = self._auto_guarded_from
+            self._auto_guarded_from = None
+            if self.profiles.active_id == "science" and self.profiles.get(restore_id) is not None:
+                return self.activate_profile(restore_id, manual=False)
+        return None
+
+    def update_action_client_state(
+        self,
+        conn_id: int,
+        *,
+        active: bool,
+        visible: bool,
+        page: str = "",
+    ) -> dict[str, Any] | None:
+        self.action_client_states[conn_id] = {
+            "active": bool(active),
+            "visible": bool(visible),
+            "page": str(page)[:160],
+        }
+        return self.sync_science_guard()
+
+    def remove_action_client(self, conn_id: int) -> dict[str, Any] | None:
+        if self.action_client_states.pop(conn_id, None) is None:
+            return None
+        return self.sync_science_guard()
+
+    def activate_profile(self, profile_id: str, *, manual: bool = False) -> dict[str, Any]:
         previous = self.profiles.active_id
         self.profiles.activate(profile_id)
+        if manual:
+            self._auto_guarded_from = None
+            self._manual_profile_override = self.has_active_science_client()
         if previous != profile_id:
             self.event_engine.reset()
         control = self.sync_profile_control()

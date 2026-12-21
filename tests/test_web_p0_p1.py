@@ -304,3 +304,79 @@ def test_foreground_changes_respect_manual_pause(tmp_path: Path) -> None:
         res = client.post("/api/profiles/context", json={"process": process, "title": title}).json()
         assert res["active"] == profile and res["control"]["enabled"] is False
     assert client.post("/api/control/config", json={"enabled": True}).json()["enabled"]
+
+
+def test_active_science_case_auto_guards_pc_control(tmp_path: Path, monkeypatch) -> None:
+    def fake_predict(self, seqs):
+        pred = PredictionResult("dynamic_swipe_right", 0.98, {}, 0.3, True, 1.0, 0.8)
+        return {k: pred for k in seqs}
+
+    monkeypatch.setattr(GestureRecognizer, "predict_batch", fake_predict)
+
+    with _client(tmp_path) as client:
+        client.post("/api/profiles/active", json={"id": "ppt"})
+        with (
+            client.websocket_connect("/ws/events") as pc,
+            client.websocket_connect("/ws/actions") as case_ws,
+            client.websocket_connect("/ws/predict") as predict,
+        ):
+            assert pc.receive_json()["event"] == case_ws.receive_json()["event"] == "connected"
+
+            # Case tab opens & focuses -> automatically enters science guard (no OS key bleed)
+            case_ws.send_json({"action": "client_state", "active": True, "visible": True, "page": "/cases/custom"})
+            assert pc.receive_json()["active"] == "science"
+            assert case_ws.receive_json()["active"] == "science"
+
+            # Even if --auto-profile transiently reports PowerPoint while the case is focused, stay in science
+            ctx_blocked = client.post(
+                "/api/profiles/context",
+                json={"process": "Microsoft PowerPoint", "title": "slides.pptx", "auto": True},
+            ).json()
+            assert ctx_blocked["active"] == "science"
+
+            # Swiping drives ONLY /ws/actions, never /ws/events (sentinel verifies pc got no gesture)
+            predict.send_json({"hands": {"Right": _hand()}})
+            predict.receive_json()
+            assert case_ws.receive_json()["action"] == "navigate"
+
+            # Manual override to ppt is respected until the active case leaves
+            assert client.post("/api/profiles/active", json={"id": "ppt"}).json()["active"] == "ppt"
+            assert pc.receive_json()["event"] == "profile_changed"
+            assert case_ws.receive_json()["event"] == "profile_changed"
+            case_ws.send_json({"action": "client_state", "active": True, "visible": True, "page": "/cases/custom"})
+            assert client.get("/api/profiles").json()["active"] == "ppt"
+
+            # Case hides/blurs -> clears override and lets subsequent focus re-engage auto guard
+            case_ws.send_json({"action": "client_state", "active": False, "visible": False, "page": "/cases/custom"})
+            case_ws.send_json({"action": "client_state", "active": True, "visible": True, "page": "/cases/custom"})
+            assert pc.receive_json()["active"] == "science"
+            assert case_ws.receive_json()["active"] == "science"
+
+            # Split-screen: visible but unfocused stays guarded while browser is foreground
+            client.post("/api/profiles/context", json={"process": "Google Chrome", "title": "Studio", "auto": True})
+            case_ws.send_json({"action": "client_state", "active": False, "visible": True, "page": "/cases/custom"})
+            assert client.get("/api/profiles").json()["active"] == "science"
+
+            # Focusing PowerPoint in dual-screen mode yields immediately back to ppt
+            ctx_ppt = client.post(
+                "/api/profiles/context",
+                json={"process": "Microsoft PowerPoint", "title": "slides.pptx", "auto": True},
+            ).json()
+            assert ctx_ppt["active"] == "ppt"
+            assert pc.receive_json()["active"] == "ppt"
+            assert case_ws.receive_json()["active"] == "ppt"
+
+            # Idle profile is never forcibly overridden when a case opens
+            assert client.post("/api/profiles/active", json={"id": "idle"}).json()["active"] == "idle"
+            assert pc.receive_json()["active"] == "idle"
+            assert case_ws.receive_json()["active"] == "idle"
+            case_ws.send_json({"action": "client_state", "active": True, "visible": True, "page": "/cases/custom"})
+            assert client.get("/api/profiles").json()["active"] == "idle"
+
+        # After disconnect & reset back to ppt, leaving a guarded session restores ppt automatically
+        client.post("/api/profiles/active", json={"id": "ppt"})
+        with client.websocket_connect("/ws/actions") as case_ws:
+            case_ws.receive_json()
+            case_ws.send_json({"action": "client_state", "active": True, "visible": True, "page": "/optics"})
+            assert client.get("/api/profiles").json()["active"] == "science"
+        assert client.get("/api/profiles").json()["active"] == "ppt"

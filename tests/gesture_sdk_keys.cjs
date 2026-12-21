@@ -173,4 +173,77 @@ function run(client, onKeyDown, key) {
   console.log("ok  INPUT / modifier guards intact");
 }
 
+// --- 6. client_state reports active/visible lifecycle to /ws/actions --------
+{
+  const sent = [];
+  const winListeners = new Map();
+  const docListeners = new Map();
+  const mockDoc = {
+    visibilityState: "visible",
+    hasFocus: () => true,
+    addEventListener(name, fn) { docListeners.set(name, fn); },
+    removeEventListener(name) { docListeners.delete(name); },
+  };
+  const mockWin = {
+    location: { protocol: "http:", host: "127.0.0.1:8000", pathname: "/cases/custom" },
+    addEventListener(name, fn) { winListeners.set(name, fn); },
+    removeEventListener(name) { winListeners.delete(name); },
+  };
+  function MockWebSocket() {
+    this.readyState = 1;
+    this.send = (s) => sent.push(JSON.parse(s));
+    this.close = () => { this.readyState = 3; };
+  }
+  MockWebSocket.OPEN = 1;
+  const ctx = {
+    window: mockWin,
+    document: mockDoc,
+    WebSocket: MockWebSocket,
+    console,
+    setTimeout: () => 0,
+    clearTimeout: () => {},
+    setInterval: () => 0,
+    clearInterval: () => {},
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(dir, "gesture-sdk.js"), "utf8"), ctx);
+  const client = new mockWin.GestureControlClient({ enableKeyboardFallback: false });
+  client.connect();
+  client._ws.onopen();
+  assert.deepEqual(sent.at(-1), {
+    action: "client_state",
+    active: true,
+    visible: true,
+    page: "/cases/custom",
+  });
+  mockDoc.hasFocus = () => false;
+  winListeners.get("blur")();
+  assert.deepEqual(sent.at(-1), {
+    action: "client_state",
+    active: false,
+    visible: true,
+    page: "/cases/custom",
+  });
+  mockDoc.visibilityState = "hidden";
+  docListeners.get("visibilitychange")();
+  assert.deepEqual(sent.at(-1), {
+    action: "client_state",
+    active: false,
+    visible: false,
+    page: "/cases/custom",
+  });
+  mockDoc.visibilityState = "visible";
+  mockDoc.hasFocus = () => true;
+  winListeners.get("pagehide")();
+  assert.deepEqual(sent.at(-1), {
+    action: "client_state",
+    active: false,
+    visible: false,
+    page: "/cases/custom",
+  });
+  client.disconnect();
+  assert.equal(winListeners.size, 0, "disconnect must detach window listeners");
+  assert.equal(docListeners.size, 0, "disconnect must detach document listeners");
+  console.log("ok  client_state lifecycle reporting (focus/blur/visibilitychange/pagehide/disconnect)");
+}
+
 console.log("\nAll gesture-sdk keydown guard tests passed.");
