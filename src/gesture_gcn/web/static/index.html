@@ -330,7 +330,7 @@
           </div>
           <div class="options-bar">
             <div class="check-grid">
-              <label><input type="checkbox" id="classroomMode" /> 课堂防误触（中央保持 V 0.6 秒，收起后操作 6 秒，移开主手休眠）</label>
+              <label><input type="checkbox" id="classroomMode" /> 课堂防误触与远距增强（启动前选择优先 1080p，单手 V 保持 0.6 秒后原地张掌）</label>
               <label><input type="checkbox" id="controlEnabled" checked /> 操控事件推送 (/ws/events)</label>
               <label><input type="checkbox" id="requireLeftLock" /> 左手张掌安全锁</label>
             </div>
@@ -532,7 +532,11 @@
     } catch (_) {}
 
     const replayMode = window.parent !== window && location.search === "?replay";
+    if (!replayMode && new URLSearchParams(location.search).get("classroom")==="1") {
+      dom.classroomMode.checked=true;
+    }
     const state = {
+      recovered: 0, lifted: 0,
       replayMode,
       replayFrame: null,
       video: videoEl,
@@ -637,7 +641,9 @@
 
     if (replayMode) {
       window.replayTracker = {
-        async init(source) {
+        async init(source, classroomEnabled=false) {
+          dom.classroomMode.checked = classroomEnabled;
+          state.classroom.reset();
           state.video = source;
           await studio.camera.ensureHandsReady();
           state.running = true;
@@ -647,7 +653,7 @@
             roi: studio.roi.roiIsEnabled(),
             enhance: dom.autoEnhanceEl.checked,
             antiFace: dom.antiFaceEl.checked,
-            swapHands: dom.swapHandsEl.checked,
+            swapHands: dom.swapHandsEl.checked, classroom: classroomEnabled,
           };
         },
         async detect(ms) {

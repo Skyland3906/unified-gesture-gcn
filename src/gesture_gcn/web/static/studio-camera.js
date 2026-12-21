@@ -206,6 +206,10 @@
           ];
 
       let lastErr = null;
+      if (dom.classroomMode.checked) {
+        const fullHD = {width:{ideal:1920},height:{ideal:1080}};
+        candidates.unshift(deviceId ? {deviceId:{exact:deviceId}, ...fullHD} : fullHD);
+      }
       for (const videoConstraint of candidates) {
         try {
           return await withTimeout(
@@ -695,7 +699,7 @@
         dom.canvas.height = srcH;
       }
 
-      const maxProcWidth = (dom.hqModeEl && dom.hqModeEl.checked) ? MAX_PROC_WIDTH_HQ : MAX_PROC_WIDTH_FAST;
+      const maxProcWidth = dom.classroomMode.checked ? 720 : (dom.hqModeEl && dom.hqModeEl.checked) ? MAX_PROC_WIDTH_HQ : MAX_PROC_WIDTH_FAST;
       const scale = Math.min(1, maxProcWidth / srcW);
       const pw = Math.max(160, Math.round(srcW * scale));
       const ph = Math.max(120, Math.round(srcH * scale));
@@ -795,7 +799,7 @@
           const rawHanded = res.handednesses || res.handedness || [];
           const frameLms = res.landmarks || [];
           const frameWorldLms = res.worldLandmarks || [];
-          const roiFlags = studio.roi.runRoiCascade(frameLms, rawHanded);
+          const roiFlags = studio.roi.runRoiCascade(frameLms, rawHanded, frameWorldLms);
 
           studio.roi.onHandResults({
             multiHandLandmarks: frameLms,

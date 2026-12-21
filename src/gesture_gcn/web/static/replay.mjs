@@ -22,7 +22,7 @@ function status(text, error = false) {
 }
 function lock(busy) {
   $("open").disabled = $("record").disabled = busy;
-  for (const id of ["save", "back", "next", "run", "compare", "preset", "editor"])
+  for (const id of ["save", "back", "next", "run", "compare", "classroomReplay", "preset", "editor"])
     $(id).disabled = busy || !duration;
   $("export").disabled = busy || !report;
   $("exportClips").disabled = busy || !cachedBatches?.length;
@@ -288,8 +288,8 @@ function showReport(comparisonRows = null) {
   }
   const cacheHint = r.reusedLandmarks ? "（复用已缓存关键点）" : "";
   $("details").textContent = "预设：" + (r.presetTitle || r.preset || "当前服务") +
-    " · 共处理 " + r.frames + " 帧，检测到手 " + r.handFrames +
-    " 帧" + cacheHint + "。单帧处理平均 " + fmtMs(r.processingMs.mean) + "，P95 " + fmtMs(r.processingMs.p95) +
+    " · 共处理 " + r.frames + " 帧，推理输入含手 " + r.handFrames +
+    " 帧" + cacheHint + (r.tracking?.classroom ? "（课堂门控开启）" : "") + "。单帧处理平均 " + fmtMs(r.processingMs.mean) + "，P95 " + fmtMs(r.processingMs.p95) +
     "（不含视频定位和控机执行）。";
 
   if (comparisonRows?.length) {
@@ -329,8 +329,16 @@ async function receive(socket, signal) {
   return response;
 }
 
+$("classroomReplay").onchange = () => {
+  cachedKey = "";
+  cachedBatches = cachedTracking = cachedExtractTimes = null;
+  clearReport();
+  $("exportClips").disabled = true;
+};
+
 async function ensureLandmarks(signal) {
-  const videoKey = file.name + ":" + file.size + ":" + duration;
+  const classroomEnabled = $("classroomReplay").checked;
+  const videoKey = classroomEnabled + ":" + file.name + ":" + file.size + ":" + duration;
   if (cachedKey === videoKey && cachedBatches?.length) {
     return {
       batches: cachedBatches,
@@ -349,7 +357,7 @@ async function ensureLandmarks(signal) {
     document.body.append(iframe);
     await loaded;
     tracker = iframe.contentWindow.replayTracker;
-    const tracking = await tracker.init(clip);
+    const tracking = await tracker.init(clip, classroomEnabled);
     signal.throwIfAborted();
     const batches = [], extractTimes = [];
     let last = -1;

@@ -10,6 +10,7 @@ function hand(x, v=false, size=0.04) {
     p[8] = [x-size/3,0.5-size,0];
     p[12] = [x+size/3,0.5-size,0];
   }
+  if (!v) for (const i of [8,12,16,20]) p[i][1]-=size;
   return p;
 }
 function activate() {
@@ -112,4 +113,188 @@ test("Studio sends ordinary frames by default, resets on opt-in and suppresses r
   send({Right:hand(0.5)},1100);
   assert.deepEqual(sent.pop(),{action:"reset",hand:undefined,at:1100});
   assert.equal(sent.length,before);
+});
+const landmarks = x=>hand(x).map(([x,y,z])=>({x,y,z}));
+
+test("owner crop is requested despite two visible background hands",()=>{
+  const g=activate();
+  const hunt=g.recovery([landmarks(.15),landmarks(.8)],960,1920,1080);
+  assert.ok(hunt.primary && hunt.near(landmarks(.52)));
+  assert.ok(!hunt.near(landmarks(.8)));
+  const [x,y,w,h]=hunt.rect;
+  assert.ok(x>=0 && y>=0 && x+w<=1920 && y+h<=1080 && w===h);
+  assert.equal(g.recovery([],975,1920,1080),null);
+  assert.equal(g.recovery([landmarks(.5)],1050,1920,1080),null);
+  assert.equal(g.recovery([],1300,1920,1080),null);
+});
+test("recover zoom partner without repeating a frozen pose",()=>{
+  const g=activate();
+  for(const t of [1000,1200]) g.step({Right:hand(.5),Left:hand(.7)},t);
+  const hunt=g.recovery([landmarks(.5)],1260,1280,720);
+  assert.ok(!hunt.primary && hunt.near(landmarks(.7)));
+  assert.ok(!g.step({Right:hand(.5)},1260).batch.Left);
+});
+test("face proximity rejects student hand despite matching scale",()=>{
+  const g=new Gate();
+  const faces=[.46,.69].map(x=>({x0:x-.05,x1:x+.05,y0:.30,y1:.45}));
+  for(let t=0;t<=800;t+=100) g.step({Right:hand(.5,true)},t,faces);
+  for(let t=900;t<=1300;t+=100) {
+    const result=g.step({Right:hand(.5),Left:hand(.7)},t,faces);
+    if(t>=1000) assert.deepEqual(Object.keys(result.batch),["Right"]);
+  }
+  for(let t=1400;t<=1700;t+=100)
+    g.step({Right:hand(.5),Left:hand(.38)},t,faces);
+  assert.ok(g.peer.active);
+});
+test("backlight correction preserves white, black and alpha; skips normal light",()=>{
+  const data=new Uint8ClampedArray(64*64*4).fill(255);
+  const ctx={getImageData:()=>({data}),putImageData:()=>{}};
+  assert.equal(Gate.liftShadows(ctx,64,64),false);
+  for(let y=16;y<49;y++) for(let x=16;x<49;x++){
+    const i=(y*64+x)*4;
+    data.fill(45,i,i+3);
+  }
+  data[0]=0;
+  assert.equal(Gate.liftShadows(ctx,64,64),true);
+  const i=(32*64+32)*4;
+  assert.ok(data[i]>70 && data[i+3]===255 && data[0]===0 && data[1]===255);
+});
+test("short detection gap tolerates wake jitter without emitting missing frames",()=>{
+  const g=new Gate();
+  for(let t=0;t<=700;t+=50)
+    assert.ok(!g.step(t===300?{}:{Right:hand(.5,true)},t).batch);
+  assert.ok(g.owner);
+});
+test("small hand filter reduces resting jitter at multiple frame rates",()=>{
+  for (const fps of [15,30,60]) {
+    const g=activate();
+    let raw=0,filtered=0;
+    for(let i=1;i<=fps*3;i++){
+      const x=.5+.003*Math.sin(i*2.7);
+      const out=g.step({Right:hand(x)},900+i*1000/fps);
+      raw+=(x-.5)**2;
+      filtered+=(out.batch.Right[9][0]-.5)**2;
+    }
+    assert.ok(filtered<raw*.5);
+  }
+});
+
+test("cold start searches for a central V even with occupied slots",()=>{
+  const g=new Gate(), crowd=[landmarks(.1),landmarks(.9)];
+  const hunt=g.recovery(crowd,0,1920,1080);
+  assert.ok(hunt.cold);
+  assert.ok(hunt.near(hand(.5,true).map(([x,y,z])=>({x,y,z}))));
+  assert.ok(!hunt.near(landmarks(.5)));
+  g.step({},100);
+  assert.equal(g.recovery(crowd,200,1920,1080),null);
+  assert.ok(g.recovery(crowd,260,1920,1080));
+});
+
+function cameraHand(aspect, wake, mirror=false) {
+  return hand(.5,wake).map(([x,y,z])=>[.5+(x-.5)*(mirror?-1:1)/aspect,y,z]);
+}
+
+for (const [w,h] of [[1920,1080],[1280,720],[640,480],[640,640],[720,1280]]) {
+  for (const side of ["Left","Right"]) {
+    test("single "+side+" wake and release at "+w+"x"+h,()=>{
+      const g=new Gate(), aspect=w/h;
+      const pose=cameraHand(aspect,true,side==="Left");
+      const roi=g.recovery([landmarks(.9)],0,w,h);
+      assert.ok(roi.near(pose.map(([x,y,z])=>({x,y,z}))));
+      for(let t=0;t<=800;t+=50) {
+        assert.ok(!g.step({[side]:pose},t,[],aspect).batch);
+        if(t<600) assert.ok(!g.owner);
+      }
+      assert.equal(g.owner?.side,side);
+      const released=cameraHand(aspect,false);
+      assert.ok(!g.step({[side]:released},850,[],aspect).batch);
+      assert.deepEqual(g.step({[side]:released},950,[],aspect).batch,{[side]:released});
+      const narrow=pose.map(p=>p.slice());
+      narrow[8][0]=.5-.005/aspect;
+      narrow[12][0]=.5+.005/aspect;
+      assert.equal(Gate.isWake(narrow,aspect),false);
+    });
+  }
+}
+
+test("show progress and distinguish missing hand, wrong pose and outside ROI",()=>{
+  const g=new Gate();
+  g.step({},0);
+  assert.match(g.status,/未检测到/);
+  g.step({Left:hand(.5)},100);
+  assert.match(g.status,/单手比 V/);
+  g.step({Left:hand(.1,true)},200);
+  assert.match(g.status,/移到画面中央/);
+  for(const t of [300,450,600]) g.step({Left:hand(.5,true)},t);
+  assert.match(g.status,/50%/);
+  g.step({Left:hand(.5,true)},900);
+  assert.match(g.status,/原地张掌/);
+});
+
+test("closed fist cannot release the V lock; a palm must remain open",()=>{
+  const g=new Gate();
+  for(let i=0;i<=700;i+=100)g.step({Left: hand(.5,true)},i);
+  const fist=hand(.5);
+  for(const i of [8,12,16,20]) fist[i][1]=.5;
+  for(let i=800;i<=1200;i+=100)assert.ok(!g.step({Left:fist},i).batch);
+  assert.ok(!g.step({Left:hand(.5)},1300).batch);
+  assert.ok(g.step({Left:hand(.5)},1400).batch.Left);
+});
+test("reject damaged finger joints and nonfinite coordinates",()=>{
+  const g=new Gate();
+  for(const bad of [null,[0,NaN,1],[0,0],[0,0,Infinity]]) {
+    const h=hand(.5,true); h[8]=bad;
+    assert.deepEqual(g.step({Left:h},0),{});
+  }
+});
+test("recovered primary replaces the farthest hand and skips duplicates",()=>{
+  const g=activate(), crowd=[landmarks(.11),landmarks(.8)];
+  const hunt=g.recovery(crowd,980,1920,1080);
+  assert.equal(Gate.recoverySlot(hunt,crowd,landmarks(.5),g.owner),0);
+  assert.equal(Gate.recoverySlot(hunt,[landmarks(.5)],landmarks(.5),g.owner),-1);
+});
+
+test("Studio live and replay paths agree on a 16:9 V, palm, and reset",()=>{
+  const vm=require("node:vm"), fs=require("node:fs");
+  const ctx=vm.createContext({
+    document:{hidden:true,createElement:()=>({getContext:()=>({})})},
+    WebSocket:{OPEN:1},performance:{now:()=>0},console,
+  });
+  for (const name of ["classroom","studio-ws","studio-roi"]) {
+    vm.runInContext(fs.readFileSync(require.resolve("../src/gesture_gcn/web/static/"+name+".js"),"utf8"),ctx);
+  }
+  function run(replay) {
+    let time=0;
+    const sent=[];
+    const dom={ctx:{clearRect(){}},canvas:{width:1920,height:1080},
+      classroomMode:{checked:true},antiFaceEl:{checked:true},camStatus:{}};
+    const state={running:true,controlConfig:{enabled:true},cachedFaceBoxes:[],
+      handTrack:{},handAppearStreak:{Left:0,Right:0},handMissFrames:{Left:0,Right:0},
+      video:{videoWidth:1920,videoHeight:1080},lastPred:{},
+      ws:replay?null:{readyState:1,send:s=>sent.push(JSON.parse(s))}};
+    const studio={dom,state,trackingTime:()=>time};
+    studio.ws=ctx.StudioWS.create(studio);
+    studio.ws.resetHandPanel=()=>{};
+    const roi=ctx.StudioROI.create(studio);
+    const outputs=[];
+    for(time=0;time<=1100;time+=100){
+      const h=cameraHand(16/9,time<900);
+      h[5][0]=.49;h[17][0]=.51;
+      const lm=h.map(([x,y,z])=>({x,y,z}));
+      if(replay)state.replayFrame={ms:time,reset:[]};
+      sent.length=0;
+      roi.onHandResults({multiHandLandmarks:[lm],multiHandedness:[{label:"Right",score:.99}],roiFlags:[true]});
+      if (replay) {
+        assert.equal(sent.length,0);
+        if(state.replayFrame.hands.Right)outputs.push(time);
+        if(state.replayFrame.reset.includes("Right"))outputs.push("reset");
+      } else {
+        if(sent.some(m=>m.hands?.Right))outputs.push(time);
+        if(sent.some(m=>m.action==="reset"&&!m.hand))outputs.push("reset");
+      }
+    }
+    return outputs;
+  }
+  assert.deepEqual(run(true),["reset",1000,1100]);
+  assert.deepEqual(run(false),run(true));
 });

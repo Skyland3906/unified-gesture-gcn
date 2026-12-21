@@ -437,7 +437,9 @@
     }
 
     function sendHandsBatch(handsBatch, worldBatch) {
-      handsBatch = root.classroomBatch(classroom, handsBatch, performance.now(), {
+      handsBatch = root.classroomBatch(classroom, handsBatch, studio.trackingTime(), {
+        aspect: state.video?.videoWidth / state.video?.videoHeight || 1,
+        faces: dom.antiFaceEl.checked ? state.cachedFaceBoxes : [],
         classroomMode: dom.classroomMode.checked,
         controlEnabled: state.controlConfig.enabled,
         isRecordBusy: state.isRecordBusy,
@@ -677,7 +679,10 @@
       }
       if (dom.requireLeftLockEl) dom.requireLeftLockEl.onchange = syncControlConfig;
       if (dom.classroomMode) {
-        dom.classroomMode.onchange = () => root.classroomToggle(classroom, clearInference);
+        dom.classroomMode.onchange = () => {
+        state.lifted = state.recovered = 0;
+        root.classroomToggle(classroom, clearInference);
+      };
       }
       const profileSel = document.getElementById("profileSelect");
       if (profileSel) {

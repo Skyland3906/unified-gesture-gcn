@@ -362,6 +362,7 @@
 
     function resetRoiState() {
       if (state.classroom) state.classroom.reset();
+      state.lifted = state.recovered = 0;
       roiHandSeenFrames = 0;
       roiLastBox.Left = null;
       roiLastBox.Right = null;
@@ -413,6 +414,10 @@
         roiCtx.imageSmoothingQuality = "high";
         roiCtx.drawImage(video, sx, sy, sw, sh, 0, 0, rw, rh);
         roiCtx.restore();
+        if (dom.classroomMode.checked && dom.autoEnhanceEl.checked) {
+          try { if (root.ClassroomGate.liftShadows(roiCtx,rw,rh)) state.lifted++; }
+          catch (_) { /* Retain original pixels if canvas readback fails. */ }
+        }
       } catch (_) {
         return null;
       }
@@ -756,7 +761,7 @@
     }
 
     /** Run stages 2..5 of the far-field ROI cascade in place on (frameLms, rawHanded). */
-    function runRoiCascade(frameLms, rawHanded) {
+    function runRoiCascade(frameLms, rawHanded, frameWorldLms=[]) {
       const roiFlags = [];
       if (!roiIsEnabled()) return roiFlags;
 
@@ -776,10 +781,30 @@
       }
 
       // 第 3 级：追踪式 ROI 搜索
-      if (!frameLms.length && ROI_TRACK_SEARCH && (roiLastBox.Left || roiLastBox.Right)) {
+      const video=state.video;
+      const hunt = dom.classroomMode.checked && (state.replayFrame || state.controlConfig.enabled)
+        && state.roiLandmarker && !state.isRecordBusy
+        ? state.classroom.recovery(frameLms,studio.trackingTime(),video.videoWidth,video.videoHeight)
+        : null;
+      if (hunt) {
+        const hit=detectInRoi(...hunt.rect,nextMpegTs(),hunt.x,hunt.y);
+        if (hit && hit.lms.length===21 && hit.handed.score>=.40) {
+          const lm=remapLandmarksToFullFrame(hit.lms,hit.rect);
+          const slot=root.ClassroomGate.recoverySlot(hunt,frameLms,lm,state.classroom.owner);
+          if (slot>=0) {
+            frameLms[slot]=lm;
+            rawHanded[slot]=hit.handed;
+            // Never reuse another person's world landmarks after replacing a slot.
+            frameWorldLms[slot]=null;
+            roiFlags[slot]=true;
+            state.recovered++;
+          }
+        }
+      }
+      if (!hunt && !frameLms.length && ROI_TRACK_SEARCH && (roiLastBox.Left || roiLastBox.Right)) {
         try {
           roiTrackFrame += 1;
-          if (roiTrackHoldLms && roiTrackHoldCount > 0) {
+          if (!dom.classroomMode.checked && roiTrackHoldLms && roiTrackHoldCount > 0) {
             roiTrackHoldCount -= 1;
             frameLms.push(roiTrackHoldLms);
             rawHanded.push(roiTrackHoldHanded || { label: roiTrackedSide || "Right", score: 0.5 });
@@ -1037,7 +1062,17 @@
         studio.ws.drawTwoHandZoomOverlay(seenLms.Left, seenLms.Right);
       }
 
-      if (state.replayFrame) state.replayFrame.hands = handsBatch;
+      if (state.replayFrame) {
+        const frame=state.replayFrame;
+        frame.hands=root.classroomBatch(state.classroom,handsBatch,now,{
+          classroomMode:dom.classroomMode.checked,controlEnabled:true,wsOpen:true,
+          aspect:state.video.videoWidth/state.video.videoHeight || 1,
+          faces:dom.antiFaceEl.checked ? state.cachedFaceBoxes : [],
+        }, side=>{
+          for (const key of side ? [side] : ["Left","Right"])
+            if (!frame.reset.includes(key)) frame.reset.push(key);
+        }) || {};
+      }
       else studio.ws.sendHandsBatch(handsBatch, worldBatch);
 
       // 某只手离开画面：3 帧（~100ms）快速释放连续捏合指针，10 帧（~330ms）清空滑动窗口
@@ -1061,7 +1096,7 @@
       if (seen.Left) found.push("左手");
       if (seen.Right) found.push("右手");
       if (dom.classroomMode.checked && !state.isRecordBusy) {
-        dom.camStatus.textContent = state.controlConfig.enabled ? state.classroom.status : "操控已关闭（G）";
+        dom.camStatus.textContent = state.controlConfig.enabled ? state.classroom.status + " · " + state.video.videoWidth + "×" + state.video.videoHeight + " · 补检候选 " + state.recovered + " · 提亮 " + state.lifted : "操控已关闭（G）";
       } else if (found.length === 0) {
         dom.camStatus.textContent = "未检测到手部";
       } else {
