@@ -206,9 +206,9 @@
           ];
 
       let lastErr = null;
-      if (dom.classroomMode.checked) {
-        const fullHD = {width:{ideal:1920},height:{ideal:1080}};
-        candidates.unshift(deviceId ? {deviceId:{exact:deviceId}, ...fullHD} : fullHD);
+      if (dom.classroomMode?.checked) {
+        const fullHD = { width: { ideal: 1920 }, height: { ideal: 1080 } };
+        candidates.unshift(deviceId ? { deviceId: { exact: deviceId }, ...fullHD } : fullHD);
       }
       for (const videoConstraint of candidates) {
         try {
@@ -699,7 +699,9 @@
         dom.canvas.height = srcH;
       }
 
-      const maxProcWidth = dom.classroomMode.checked ? 720 : (dom.hqModeEl && dom.hqModeEl.checked) ? MAX_PROC_WIDTH_HQ : MAX_PROC_WIDTH_FAST;
+      const maxProcWidth = (dom.classroomMode?.checked || (dom.hqModeEl && dom.hqModeEl.checked))
+        ? MAX_PROC_WIDTH_HQ
+        : MAX_PROC_WIDTH_FAST;
       const scale = Math.min(1, maxProcWidth / srcW);
       const pw = Math.max(160, Math.round(srcW * scale));
       const ph = Math.max(120, Math.round(srcH * scale));

@@ -25,7 +25,11 @@ function lock(busy) {
   for (const id of ["save", "back", "next", "run", "compare", "classroomReplay", "preset", "editor"])
     $(id).disabled = busy || !duration;
   $("export").disabled = busy || !report;
-  $("exportClips").disabled = busy || !cachedBatches?.length;
+  const gatedCache = Boolean(cachedTracking?.classroom);
+  $("exportClips").disabled = busy || !cachedBatches?.length || gatedCache;
+  $("exportClips").title = gatedCache
+    ? "课堂门控会过滤未唤醒片段并平滑关键点；如需导出原始实录集，请先取消勾选「课堂门控」再评测"
+    : "";
   clip.controls = !busy && !!duration;
   clip.inert = busy;
 }
@@ -256,6 +260,10 @@ $("json").onchange = async e => {
 };
 $("export").onclick = () => saveJSON(report, ".report.json");
 $("exportClips").onclick = () => {
+  if (cachedTracking?.classroom) {
+    status("请先取消勾选「课堂门控」重新提取原始骨架，再导出实录集。", true);
+    return;
+  }
   try {
     const dataset = buildRealClips(segments, cachedBatches, {durationMs: duration});
     const total = Object.values(dataset.clips).reduce((acc, arr) => acc + arr.length, 0);

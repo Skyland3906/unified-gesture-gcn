@@ -298,3 +298,126 @@ test("Studio live and replay paths agree on a 16:9 V, palm, and reset",()=>{
   assert.deepEqual(run(true),["reset",1000,1100]);
   assert.deepEqual(run(false),run(true));
 });
+
+test("bystander cold-start recovery picks teacher V hand and completes wake through StudioROI",()=>{
+  const vm=require("node:vm"), fs=require("node:fs");
+  const mockCtx={
+    save(){}, restore(){}, drawImage(){}, clearRect(){},
+    getImageData:()=>({data:new Uint8ClampedArray(64*64*4).fill(200)}),
+    putImageData(){},
+  };
+  const ctx=vm.createContext({
+    document:{hidden:true,createElement:()=>({width:0,height:0,getContext:()=>mockCtx})},
+    WebSocket:{OPEN:1},performance:{now:()=>0},console,Uint8ClampedArray,
+  });
+  for (const name of ["classroom","studio-ws","studio-roi"]) {
+    vm.runInContext(fs.readFileSync(require.resolve("../src/gesture_gcn/web/static/"+name+".js"),"utf8"),ctx);
+  }
+
+  // Convert full-frame landmarks into ROI-local coordinates for the mock roiLandmarker
+  let lastCrop=null;
+  mockCtx.drawImage=(_v,sx,sy,sw,sh)=>{ lastCrop={x0:sx/1920,y0:sy/1080,w:sw/1920,h:sh/1080}; };
+  const toRoiLocal=(pts)=>pts.map(([x,y,z])=>({
+    x:(x-lastCrop.x0)/lastCrop.w,
+    y:(y-lastCrop.y0)/lastCrop.h,
+    z:z/lastCrop.w,
+  }));
+
+  let time=0, teacherOpen=false;
+  const sent=[];
+  const bystanderFull=cameraHand(16/9,false).map(([x,y,z])=>[x-0.35,y,z]);
+  const centerBystander=cameraHand(16/9,false); // non-V right at (0.5, 0.5)
+  const makeTeacher=()=>{
+    const h=cameraHand(16/9,!teacherOpen).map(([x,y,z])=>[x+0.06,y,z]);
+    h[5][0]=h[0][0]-0.01; h[17][0]=h[0][0]+0.01;
+    return h;
+  };
+  const dom={
+    ctx:mockCtx, canvas:{width:1920,height:1080},
+    classroomMode:{checked:true}, antiFaceEl:{checked:false},
+    autoEnhanceEl:{checked:true}, roiZoomEl:{checked:true}, camStatus:{},
+  };
+  const state={
+    running:true, controlConfig:{enabled:true}, cachedFaceBoxes:[],
+    handTrack:{Left:null,Right:null}, handAppearStreak:{Left:0,Right:0}, handMissFrames:{Left:0,Right:0},
+    video:{videoWidth:1920,videoHeight:1080}, lastPred:{Left:null,Right:null},
+    lastVideoTs:0, roiTsCounter:0, recovered:0, lifted:0,
+    ws:{readyState:1,send:s=>sent.push(JSON.parse(s))},
+    roiLandmarker:{
+      detect(){
+        const teacherPts=makeTeacher();
+        // Return closer non-V bystander FIRST, teacher V hand SECOND to verify matchFn selection!
+        return {
+          landmarks:[toRoiLocal(centerBystander), toRoiLocal(teacherPts)],
+          handednesses:[[{categoryName:"Left",score:0.95}],[{categoryName:"Right",score:0.95}]],
+        };
+      },
+    },
+  };
+  const studio={dom,state,trackingTime:()=>time};
+  studio.ws=ctx.StudioWS.create(studio);
+  studio.ws.resetHandPanel=()=>{};
+  const roi=ctx.StudioROI.create(studio);
+
+  let wokeAt=-1, unlockedAt=-1;
+  for (time=0; time<=1200; time+=33) {
+    if (wokeAt>=0 && time>=wokeAt+100) teacherOpen=true;
+    const frameLms=[bystanderFull.map(([x,y,z])=>({x,y,z}))];
+    const rawHanded=[[{categoryName:"Left",score:0.95}]];
+    const frameWorldLms=[null];
+    const roiFlags=roi.runRoiCascade(frameLms,rawHanded,frameWorldLms);
+    sent.length=0;
+    roi.onHandResults({
+      multiHandLandmarks:frameLms,
+      multiWorldLandmarks:frameWorldLms,
+      multiHandedness:rawHanded.map(h=>{
+        const top=Array.isArray(h)?(h[0]||{}):(h||{});
+        return {label:top.categoryName||top.label||"Right",score:top.score??0};
+      }),
+      roiFlags,
+    });
+    if (wokeAt<0 && state.classroom.owner) wokeAt=time;
+    if (unlockedAt<0 && sent.some(m=>m.hands?.Right)) unlockedAt=time;
+  }
+  assert.ok(wokeAt>=600 && wokeAt<=760, `teacher should wake despite bystander, got wokeAt=${wokeAt}`);
+  assert.ok(unlockedAt>wokeAt, `teacher should unlock after opening palm, got unlockedAt=${unlockedAt}`);
+});
+
+test("16:9 faceFor uses aspect-scaled horizontal distance and presenter latches after delayed face",()=>{
+  const aspect=16/9;
+  // Adjacent student face is dx=0.22 in normalized width (= 0.391 in height units > 2.4 * 0.15 = 0.36)
+  const studentFace={x0:0.67,x1:0.77,y0:0.30,y1:0.45}; // center x=0.72, height=0.15
+  assert.equal(Gate.faceFor({p:[0.50,0.50]}, [studentFace], aspect), null);
+
+  // Teacher wakes when BlazeFace has not yet run (faces=[]), then faces arrive later
+  const g=new Gate();
+  const vPose=cameraHand(aspect,true);
+  const openPose=cameraHand(aspect,false);
+  for (let t=0; t<=700; t+=100) g.step({Right:vPose}, t, [], aspect);
+  assert.ok(g.owner && g.presenter===null);
+  const teacherFace={x0:0.45,x1:0.55,y0:0.30,y1:0.45};
+  const farStudentFace={x0:0.75,x1:0.85,y0:0.30,y1:0.45};
+  // Late face frame latches teacherFace onto g.presenter
+  g.step({Right:openPose}, 800, [teacherFace, farStudentFace], aspect);
+  assert.ok(g.presenter && Math.abs(g.presenter.x-0.50)<0.01);
+  // Once unlocked, bystander's hand near farStudentFace is rejected as zoom peer
+  const studentHand=cameraHand(aspect,false).map(([x,y,z])=>[x+0.28,y,z]);
+  let res;
+  for (let t=900; t<=1300; t+=100) {
+    res=g.step({Right:openPose, Left:studentHand}, t, [teacherFace, farStudentFace], aspect);
+  }
+  assert.deepEqual(Object.keys(res.batch), ["Right"]);
+});
+
+test("liftShadows guards tiny canvases and reset(true) clears cold-start throttle",()=>{
+  const tinyCtx={getImageData:()=>({data:new Uint8ClampedArray(4*4*4)}), putImageData:()=>{}};
+  assert.equal(Gate.liftShadows(tinyCtx, 4, 4), false);
+
+  const g=new Gate(), crowd=[landmarks(.1)];
+  assert.ok(g.recovery(crowd, 5000, 1920, 1080));
+  assert.equal(g.recovery(crowd, 5100, 1920, 1080), null);
+  g.reset(true);
+  assert.ok(g.recovery(crowd, 5100, 1920, 1080));
+  // Clock jump backward (e.g., replay restart) also clears throttle safely
+  assert.ok(g.recovery(crowd, 100, 1920, 1080));
+});

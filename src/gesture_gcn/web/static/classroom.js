@@ -1,10 +1,11 @@
 // Coordinates use the original frame, including after ROI refinement.
 class ClassroomGate {
-  reset() {
+  reset(clearTimers = false) {
     this.ready = false;
     this.until = 0;
     this.releaseAt = null;
     this.lastSearch = -Infinity;
+    if (clearTimers) this.lastCold = -Infinity;
     this.presenter = null;
     this.paused = this.readyBefore = false;
     this.pending = this.owner = this.peer = null;
@@ -12,8 +13,8 @@ class ClassroomGate {
   }
 
   constructor() {
-    this.lastCold=-Infinity;
-    this.reset();
+    this.lastCold = -Infinity;
+    this.reset(true);
   }
 
   // MediaPipe normalizes x and y by different dimensions. Measure hand
@@ -57,6 +58,7 @@ class ClassroomGate {
         inner+=luma; n++;
       } else { outer+=luma; m++; }
     }
+    if (!n || !m) return false;
     inner/=n; outer/=m;
     if (inner>=108 || (inner>=80 && outer-inner<30)) return false;
     const gamma=Math.max(.58, Math.log(112/255)/Math.log(Math.max(1,inner)/255));
@@ -76,6 +78,7 @@ class ClassroomGate {
     if (!primary) {
       // Existing whole-frame recovery handles an empty scene. When a bystander
       // is visible, independently probe the central wake zone at most 4 Hz.
+      if (now < this.lastCold) this.lastCold = -Infinity;
       if (!lms.length || now-this.lastCold<250) return null;
       this.lastCold=now;
       const side=Math.floor(Math.min(w,h)*.68);
@@ -83,13 +86,15 @@ class ClassroomGate {
         x:.5,y:.5,primary:true,cold:true,
         near:lm=>ClassroomGate.isWake(lm.map(p=>[p.x,p.y,p.z??0]),w/h)};
     }
+    if (now < this.lastSearch) this.lastSearch = -Infinity;
     if (now-this.lastSearch<55) return null;
     for (const hand of [primary,this.peer]) {
       if (!hand || now-hand.now>350) continue;
       const near = lm => {
-        const scale=Math.hypot((lm[0].x-lm[9].x)*w/h,lm[0].y-lm[9].y)/hand.size;
+        const aspect = w / h || 1;
+        const scale=Math.hypot((lm[0].x-lm[9].x)*aspect,lm[0].y-lm[9].y)/hand.size;
         return scale>.55 && scale<1.8 &&
-          Math.hypot(lm[9].x-hand.p[0],lm[9].y-hand.p[1])<Math.max(.055,1.25*hand.size);
+          Math.hypot((lm[9].x-hand.p[0])*aspect,lm[9].y-hand.p[1])<Math.max(.055,1.25*hand.size);
       };
       if (lms.some(near)) continue;
       this.lastSearch=now;
@@ -111,11 +116,12 @@ class ClassroomGate {
     return dist(lms[0])>dist(lms[1]) ? 0 : 1;
   }
 
-  static faceFor(hand, faces) {
+  static faceFor(hand, faces, aspect=1) {
     let best=null, score=Infinity;
     for (const box of faces) {
       const x=(box.x0+box.x1)/2, y=(box.y0+box.y1)/2, height=box.y1-box.y0;
-      const dx=Math.abs(hand.p[0]-x), dy=hand.p[1]-y;
+      if (height <= 1e-4) continue;
+      const dx=Math.abs(hand.p[0]-x)*aspect, dy=hand.p[1]-y;
       if (dx>2.4*height || dy < -1.5*height || dy>3*height) continue;
       const cost=Math.hypot(dx,dy*.5)/height;
       if (cost<score) { best={x,y,height}; score=cost; }
@@ -124,7 +130,7 @@ class ClassroomGate {
   }
 
   step(batch, now, faces=[], aspect=1) {
-    const distance = (a,b) => Math.hypot(a[0]-b[0], a[1]-b[1]);
+    const distance = (a,b) => ClassroomGate.span(a, b, aspect);
     const hands = Object.entries(batch || {}).filter(([side,p])=>
       (side==="Left" || side==="Right") && ClassroomGate.valid(p)).map(([side, points]) => {
       const p = points[9], size = ClassroomGate.span(points[0],p,aspect);
@@ -135,10 +141,10 @@ class ClassroomGate {
     if (this.presenter && now-this.presenter.ts>750) this.presenter=null;
     const belongs = a => {
       if (!this.presenter || faces.length<2) return true;
-      const f=ClassroomGate.faceFor(a,faces);
+      const f=ClassroomGate.faceFor(a,faces,aspect);
       if (!f) return true;
       const r=this.presenter;
-      return Math.hypot(f.x-r.x,f.y-r.y)<.85*r.height && f.height/r.height>.6 && f.height/r.height<1.65;
+      return Math.hypot((f.x-r.x)*aspect,f.y-r.y)<.85*r.height && f.height/r.height>.6 && f.height/r.height<1.65;
     };
     const similar = (a,b) => a.size / b.size > 0.55 && a.size / b.size < 1.8;
     const follows = (a,b) => b && a.side === b.side && similar(a,b)
@@ -166,7 +172,7 @@ class ClassroomGate {
         this.pending = {...h, anchor:prev.anchor, start:prev.start};
         if (now-prev.start >= 600) {
           this.owner = h;
-          const face=ClassroomGate.faceFor(h,faces);
+          const face=ClassroomGate.faceFor(h,faces,aspect);
           if (face) this.presenter={...face,ts:now};
           this.until = now+2500;
           this.ready = false;
@@ -180,6 +186,8 @@ class ClassroomGate {
     }
     const main = hands.find(a => follows(a,old) && belongs(a));
     if (!main) {
+      // Tolerate a single <65ms recovery-throttle gap so 55ms ROI recovery can confirm palm & accumulate frames.
+      if (now - old.now < 65) return {};
       this.releaseAt = null;
       this.peer = null;
       this.status = "主手丢失，暂停";
@@ -189,9 +197,12 @@ class ClassroomGate {
       return {reset};
     }
     this.paused = false;
-    const face=ClassroomGate.faceFor(main,faces);
-    if (face && this.presenter && Math.hypot(face.x-this.presenter.x,face.y-this.presenter.y)<.85*this.presenter.height)
-      this.presenter={...face,ts:now};
+    const face=ClassroomGate.faceFor(main,faces,aspect);
+    if (face) {
+      if (!this.presenter || Math.hypot((face.x-this.presenter.x)*aspect,face.y-this.presenter.y)<.85*this.presenter.height) {
+        this.presenter={...face,ts:now};
+      }
+    }
     this.owner = main;
     if (!this.ready) {
       if (!ClassroomGate.isPalm(main.points,aspect)) {
@@ -229,7 +240,7 @@ class ClassroomGate {
     const output = {[main.side]:smooth(main,this.readyBefore ? old : null)};
     this.readyBefore = true;
     const peer = hands.find(a => a !== main && belongs(a) && similar(a,main)
-      && distance(a.p,main.p)<Math.min(0.68,12*main.size)
+      && distance(a.p,main.p)<Math.min(0.68*Math.max(1,aspect),12*main.size)
       && Math.abs(a.p[1]-main.p[1]) < 3*main.size);
     const last = this.peer;
     this.peer = peer;
@@ -263,7 +274,7 @@ function classroomBatch(gate, handsBatch, now, env, clearInference) {
 
 /** Studio 接线：勾选或取消「课堂防误触」时清空门控与后端缓冲。 */
 function classroomToggle(gate, clearInference) {
-  gate.reset();
+  gate.reset(true);
   clearInference();
 }
 

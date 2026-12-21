@@ -643,7 +643,7 @@
       window.replayTracker = {
         async init(source, classroomEnabled=false) {
           dom.classroomMode.checked = classroomEnabled;
-          state.classroom.reset();
+          state.classroom.reset(true);
           state.video = source;
           await studio.camera.ensureHandsReady();
           state.running = true;

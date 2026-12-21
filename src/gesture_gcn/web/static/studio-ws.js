@@ -439,8 +439,8 @@
     function sendHandsBatch(handsBatch, worldBatch) {
       handsBatch = root.classroomBatch(classroom, handsBatch, studio.trackingTime(), {
         aspect: state.video?.videoWidth / state.video?.videoHeight || 1,
-        faces: dom.antiFaceEl.checked ? state.cachedFaceBoxes : [],
-        classroomMode: dom.classroomMode.checked,
+        faces: dom.antiFaceEl?.checked ? state.cachedFaceBoxes : [],
+        classroomMode: Boolean(dom.classroomMode?.checked),
         controlEnabled: state.controlConfig.enabled,
         isRecordBusy: state.isRecordBusy,
         wsOpen: Boolean(state.ws && state.ws.readyState === WebSocket.OPEN),

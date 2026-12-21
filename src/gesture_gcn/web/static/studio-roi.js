@@ -294,7 +294,7 @@
     const motionPrevCanvas = document.createElement("canvas");
     const motionPrevCtx = motionPrevCanvas.getContext("2d", { willReadFrequently: true });
     const roiCanvas = document.createElement("canvas");
-    const roiCtx = roiCanvas.getContext("2d", { willReadFrequently: false });
+    const roiCtx = roiCanvas.getContext("2d", { willReadFrequently: true });
 
     let motionPrevReady = false;
     let roiCandHitCount = 0;
@@ -361,7 +361,7 @@
     }
 
     function resetRoiState() {
-      if (state.classroom) state.classroom.reset();
+      if (state.classroom) state.classroom.reset(true);
       state.lifted = state.recovered = 0;
       roiHandSeenFrames = 0;
       roiLastBox.Left = null;
@@ -387,7 +387,7 @@
       motionPrevReady = false;
     }
 
-    function detectInRoi(sx, sy, sw, sh, ts, refCx, refCy) {
+    function detectInRoi(sx, sy, sw, sh, ts, refCx, refCy, opts = null) {
       const video = state.video;
       if (!state.roiLandmarker || !video || !video.videoWidth || !video.videoHeight) return null;
       const frameW = video.videoWidth;
@@ -408,14 +408,16 @@
         roiCanvas.height = rh;
       }
 
+      const allowLift = Boolean(opts && opts.allowLift);
+      const matchFn = opts && typeof opts.matchFn === "function" ? opts.matchFn : null;
       try {
         roiCtx.save();
         roiCtx.imageSmoothingEnabled = true;
         roiCtx.imageSmoothingQuality = "high";
         roiCtx.drawImage(video, sx, sy, sw, sh, 0, 0, rw, rh);
         roiCtx.restore();
-        if (dom.classroomMode.checked && dom.autoEnhanceEl.checked) {
-          try { if (root.ClassroomGate.liftShadows(roiCtx,rw,rh)) state.lifted++; }
+        if (allowLift && dom.classroomMode?.checked && dom.autoEnhanceEl?.checked && root.ClassroomGate?.liftShadows) {
+          try { if (root.ClassroomGate.liftShadows(roiCtx, rw, rh)) state.lifted++; }
           catch (_) { /* Retain original pixels if canvas readback fails. */ }
         }
       } catch (_) {
@@ -437,7 +439,21 @@
       const rect = { x0: sx / frameW, y0: sy / frameH, w: sw / frameW, h: sh / frameH, scale: rw / sw };
 
       let bestIdx = -1;
-      if (refCx !== undefined && refCy !== undefined) {
+      if (matchFn) {
+        let bestD = Infinity;
+        for (let idx = 0; idx < roiLms.length; idx++) {
+          const cand = roiLms[idx];
+          if (!cand || cand.length < 21) continue;
+          const remapped = remapLandmarksToFullFrame(cand, rect);
+          if (!matchFn(remapped)) continue;
+          const c = palmCenter(remapped);
+          const d = (refCx !== undefined && refCy !== undefined)
+            ? Math.hypot(c.cx - refCx, c.cy - refCy)
+            : 0;
+          if (d < bestD) { bestD = d; bestIdx = idx; }
+        }
+      }
+      if (bestIdx < 0 && refCx !== undefined && refCy !== undefined) {
         let bestD = Infinity;
         for (let idx = 0; idx < roiLms.length; idx++) {
           const cand = roiLms[idx];
@@ -498,7 +514,7 @@
       const sx = Math.max(0, Math.min(frameW - sw, cx - sw / 2));
       const sy = Math.max(0, Math.min(frameH - sh, cy - sh / 2));
 
-      const found = detectInRoi(sx, sy, sw, sh, ts, cx / frameW, cy / frameH);
+      const found = detectInRoi(sx, sy, sw, sh, ts, cx / frameW, cy / frameH, { allowLift: true });
       if (!found) return null;
 
       const remapped = remapLandmarksToFullFrame(found.lms, found.rect);
@@ -781,22 +797,27 @@
       }
 
       // 第 3 级：追踪式 ROI 搜索
-      const video=state.video;
-      const hunt = dom.classroomMode.checked && (state.replayFrame || state.controlConfig.enabled)
+      const video = state.video;
+      const hunt = dom.classroomMode?.checked && (state.replayFrame || state.controlConfig.enabled)
         && state.roiLandmarker && !state.isRecordBusy
-        ? state.classroom.recovery(frameLms,studio.trackingTime(),video.videoWidth,video.videoHeight)
+        && video && video.videoWidth > 0 && video.videoHeight > 0
+        ? state.classroom.recovery(frameLms, studio.trackingTime(), video.videoWidth, video.videoHeight)
         : null;
       if (hunt) {
-        const hit=detectInRoi(...hunt.rect,nextMpegTs(),hunt.x,hunt.y);
-        if (hit && hit.lms.length===21 && hit.handed.score>=.40) {
-          const lm=remapLandmarksToFullFrame(hit.lms,hit.rect);
-          const slot=root.ClassroomGate.recoverySlot(hunt,frameLms,lm,state.classroom.owner);
-          if (slot>=0) {
-            frameLms[slot]=lm;
-            rawHanded[slot]=hit.handed;
+        const hit = detectInRoi(...hunt.rect, nextMpegTs(), hunt.x, hunt.y, {
+          allowLift: true,
+          matchFn: hunt.near,
+        });
+        if (hit && hit.lms.length === 21 && hit.handed.score >= 0.40) {
+          const lm = remapLandmarksToFullFrame(hit.lms, hit.rect);
+          const slot = root.ClassroomGate.recoverySlot(hunt, frameLms, lm, state.classroom.owner);
+          if (slot >= 0) {
+            frameLms[slot] = lm;
+            rawHanded[slot] = hit.handed;
             // Never reuse another person's world landmarks after replacing a slot.
-            frameWorldLms[slot]=null;
-            roiFlags[slot]=true;
+            frameWorldLms[slot] = null;
+            // Mark as classroom-verified recovery so throttled cold/peer probes pass directly to ClassroomGate.
+            roiFlags[slot] = "classroom";
             state.recovered++;
           }
         }
@@ -804,7 +825,7 @@
       if (!hunt && !frameLms.length && ROI_TRACK_SEARCH && (roiLastBox.Left || roiLastBox.Right)) {
         try {
           roiTrackFrame += 1;
-          if (!dom.classroomMode.checked && roiTrackHoldLms && roiTrackHoldCount > 0) {
+          if (!dom.classroomMode?.checked && roiTrackHoldLms && roiTrackHoldCount > 0) {
             roiTrackHoldCount -= 1;
             frameLms.push(roiTrackHoldLms);
             rawHanded.push(roiTrackHoldHanded || { label: roiTrackedSide || "Right", score: 0.5 });
@@ -999,7 +1020,8 @@
         const nearExisting =
           (aliveL && dist2D(center, state.handTrack.Left) < PLAUSIBLE_TRACK_DIST) ||
           (aliveR && dist2D(center, state.handTrack.Right) < PLAUSIBLE_TRACK_DIST);
-        const relaxed = !!(roiFlags && roiFlags[i]);
+        const relaxed = Boolean(roiFlags && roiFlags[i]);
+        const classroomRecovered = Boolean(roiFlags && roiFlags[i] === "classroom");
 
         if (!isPlausibleHand(lm, score, nearExisting, relaxed, dom.canvas.width, dom.canvas.height)) {
           continue;
@@ -1013,6 +1035,7 @@
           cy: center.cy,
           inFace,
           roiFlag: relaxed,
+          classroomRecovered,
         });
       }
 
@@ -1028,7 +1051,7 @@
         if (item.flippedFrom) resetHand(item.flippedFrom);
         const side = item.side;
         const prevTrack = state.handTrack[side];
-        state.handAppearStreak[side] = item.wasTracked
+        state.handAppearStreak[side] = (item.wasTracked || item.classroomRecovered)
           ? HAND_CONFIRM_FRAMES
           : (item.roiFlag
               ? Math.min(HAND_CONFIRM_FRAMES, Math.max(state.handAppearStreak[side] + 1, HAND_CONFIRM_FRAMES - 1))
@@ -1063,17 +1086,21 @@
       }
 
       if (state.replayFrame) {
-        const frame=state.replayFrame;
-        frame.hands=root.classroomBatch(state.classroom,handsBatch,now,{
-          classroomMode:dom.classroomMode.checked,controlEnabled:true,wsOpen:true,
-          aspect:state.video.videoWidth/state.video.videoHeight || 1,
-          faces:dom.antiFaceEl.checked ? state.cachedFaceBoxes : [],
-        }, side=>{
-          for (const key of side ? [side] : ["Left","Right"])
+        const frame = state.replayFrame;
+        frame.hands = root.classroomBatch(state.classroom, handsBatch, now, {
+          classroomMode: Boolean(dom.classroomMode?.checked),
+          controlEnabled: true,
+          wsOpen: true,
+          aspect: state.video.videoWidth / state.video.videoHeight || 1,
+          faces: dom.antiFaceEl?.checked ? state.cachedFaceBoxes : [],
+        }, (side) => {
+          for (const key of side ? [side] : ["Left", "Right"]) {
             if (!frame.reset.includes(key)) frame.reset.push(key);
+          }
         }) || {};
+      } else {
+        studio.ws.sendHandsBatch(handsBatch, worldBatch);
       }
-      else studio.ws.sendHandsBatch(handsBatch, worldBatch);
 
       // 某只手离开画面：3 帧（~100ms）快速释放连续捏合指针，10 帧（~330ms）清空滑动窗口
       for (const side of ["Left", "Right"]) {
@@ -1095,7 +1122,7 @@
       const found = [];
       if (seen.Left) found.push("左手");
       if (seen.Right) found.push("右手");
-      if (dom.classroomMode.checked && !state.isRecordBusy) {
+      if (dom.classroomMode?.checked && !state.isRecordBusy) {
         dom.camStatus.textContent = state.controlConfig.enabled ? state.classroom.status + " · " + state.video.videoWidth + "×" + state.video.videoHeight + " · 补检候选 " + state.recovered + " · 提亮 " + state.lifted : "操控已关闭（G）";
       } else if (found.length === 0) {
         dom.camStatus.textContent = "未检测到手部";
