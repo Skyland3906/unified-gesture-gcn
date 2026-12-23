@@ -421,3 +421,17 @@ test("liftShadows guards tiny canvases and reset(true) clears cold-start throttl
   // Clock jump backward (e.g., replay restart) also clears throttle safely
   assert.ok(g.recovery(crowd, 100, 1920, 1080));
 });
+
+test("recoverySlot scales horizontal distances by aspect ratio on 16:9",()=>{
+  const shift=(lm,dx,dy)=>lm.map(p=>({...p,x:p.x+dx,y:p.y+dy}));
+  const g=activate();
+  const base=landmarks(.5);
+  const crowd=[shift(base,.06,0), shift(base,0,.09)];
+  const hunt=g.recovery(crowd,980,1920,1080);
+  // In 16:9, dx=0.06 spans 0.1067 frame-heights (> dy=0.09), so slot 0 is physically farther.
+  assert.equal(Gate.recoverySlot(hunt,crowd,base,g.owner),0);
+  // dx=0.02 spans 0.0356 frame-heights (>= 0.025), so it must not be dropped as a duplicate.
+  assert.equal(Gate.recoverySlot(hunt,[shift(base,.02,0)],base,g.owner),1);
+  // dx=0.01 spans 0.0178 frame-heights (< 0.025), so it is still skipped as a duplicate.
+  assert.equal(Gate.recoverySlot(hunt,[shift(base,.01,0)],base,g.owner),-1);
+});

@@ -74,6 +74,7 @@ class ClassroomGate {
 
   // Project only the crop center. Never synthesize landmarks for inference.
   recovery(lms, now, w, h) {
+    const aspect = w / h || 1;
     const primary=this.owner || this.pending;
     if (!primary) {
       // Existing whole-frame recovery handles an empty scene. When a bystander
@@ -83,15 +84,14 @@ class ClassroomGate {
       this.lastCold=now;
       const side=Math.floor(Math.min(w,h)*.68);
       return {rect:[Math.floor((w-side)/2),Math.floor((h-side)/2),side,side],
-        x:.5,y:.5,primary:true,cold:true,
-        near:lm=>ClassroomGate.isWake(lm.map(p=>[p.x,p.y,p.z??0]),w/h)};
+        x:.5,y:.5,primary:true,cold:true,aspect,
+        near:lm=>ClassroomGate.isWake(lm.map(p=>[p.x,p.y,p.z??0]),aspect)};
     }
     if (now < this.lastSearch) this.lastSearch = -Infinity;
     if (now-this.lastSearch<55) return null;
     for (const hand of [primary,this.peer]) {
       if (!hand || now-hand.now>350) continue;
       const near = lm => {
-        const aspect = w / h || 1;
         const scale=Math.hypot((lm[0].x-lm[9].x)*aspect,lm[0].y-lm[9].y)/hand.size;
         return scale>.55 && scale<1.8 &&
           Math.hypot((lm[9].x-hand.p[0])*aspect,lm[9].y-hand.p[1])<Math.max(.055,1.25*hand.size);
@@ -102,17 +102,17 @@ class ClassroomGate {
       const x=hand.p[0]+dt*(hand.vx||0), y=hand.p[1]+dt*(hand.vy||0);
       const side=Math.round(Math.min(w,h,Math.max(96,hand.size*h*(5+dt*.018))));
       const start=(v,len)=>Math.max(0,Math.min(len-side,Math.round(v*len-side/2)));
-      return {rect:[start(x,w),start(y,h),side,side],x,y,near,primary:hand===primary};
+      return {rect:[start(x,w),start(y,h),side,side],x,y,near,primary:hand===primary,aspect};
     }
     return null;
   }
 
-  static recoverySlot(hunt,lms,lm,owner) {
+  static recoverySlot(hunt,lms,lm,owner,aspect=hunt.aspect||1) {
     if (!hunt.near(lm) || lms.some(other=>
-      Math.hypot(other[9].x-lm[9].x,other[9].y-lm[9].y)<.025)) return -1;
+      Math.hypot((other[9].x-lm[9].x)*aspect,other[9].y-lm[9].y)<.025)) return -1;
     if (lms.length<2) return lms.length;
     const ref=hunt.primary ? [hunt.x,hunt.y] : owner.p;
-    const dist=a=>Math.hypot(a[9].x-ref[0],a[9].y-ref[1]);
+    const dist=a=>Math.hypot((a[9].x-ref[0])*aspect,a[9].y-ref[1]);
     return dist(lms[0])>dist(lms[1]) ? 0 : 1;
   }
 
